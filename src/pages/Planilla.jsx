@@ -18,6 +18,7 @@ import { Tag } from "primereact/tag";
 import {
   getPlanillas,
   getPlanillaById,
+  getBoletaMensual,
   generarPlanilla,
   regenerarPlanilla,
   corregirConceptoPlanilla,
@@ -89,6 +90,23 @@ const Planilla = ({ ruta }) => {
 
   const mostrarError = (error, accionFallida) => {
     toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, accionFallida), life: 6000 });
+  };
+
+  // Boleta mensual: el mes se toma de la fecha fin de la planilla, igual que AFPnet y PLAME
+  const abrirBoletaMensual = async (planilla, trabajador) => {
+    try {
+      const fin = new Date(planilla.fechaFin);
+      setBoletaPdf(
+        await getBoletaMensual({
+          empresaId: planilla.empresaId || planilla.empresa?.id,
+          personalId: trabajador.personalId || trabajador.personal?.id,
+          anio: fin.getUTCFullYear(),
+          mes: fin.getUTCMonth() + 1,
+        }),
+      );
+    } catch (error) {
+      mostrarError(error, "No se pudo armar la boleta mensual");
+    }
   };
 
   const denegar = (accion) =>
@@ -458,9 +476,12 @@ const Planilla = ({ ruta }) => {
           <Column header="Neto a pagar" body={(t) => <strong>{formatearMonto(t.totalNeto)}</strong>} style={{ width: 130, textAlign: "right" }} />
           <Column
             body={(t) => (
-              <Button icon="pi pi-file-pdf" rounded outlined severity="danger" onClick={() => setBoletaPdf({ planilla: detalle, trabajador: t })} tooltip="Boleta de pago (PDF)" tooltipOptions={{ position: "top" }} />
+              <div style={{ display: "flex", gap: 4 }}>
+                <Button icon="pi pi-file-pdf" rounded outlined severity="danger" onClick={() => setBoletaPdf({ planilla: detalle, trabajador: t })} tooltip="Boleta de esta planilla (PDF, formato R08)" tooltipOptions={{ position: "top" }} />
+                <Button icon="pi pi-calendar" rounded outlined severity="info" onClick={() => abrirBoletaMensual(detalle, t)} tooltip="Boleta mensual: consolida todas las planillas del mes (formato R08)" tooltipOptions={{ position: "top" }} />
+              </div>
             )}
-            style={{ width: 70 }}
+            style={{ width: 110 }}
           />
         </DataTable>
         <small style={{ color: "#666" }}>

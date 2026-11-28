@@ -71,6 +71,8 @@ const Vacaciones = ({ ruta }) => {
   const [empresaId, setEmpresaId] = useState(null);
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [fechaCorte, setFechaCorte] = useState(new Date());
+  // Inicio del control vacacional en el sistema: la historia anterior no se importa, así que no se generan los periodos que terminaron antes
+  const [inicioControl, setInicioControl] = useState(new Date(new Date().getFullYear(), 0, 1));
   const [cargando, setCargando] = useState(false);
   const [tipos, setTipos] = useState([]);
   const [personal, setPersonal] = useState([]);
@@ -139,7 +141,8 @@ const Vacaciones = ({ ruta }) => {
   const generarPeriodos = async () => {
     try {
       setCargando(true);
-      const r = await generarPeriodosVacacionales({ empresaId, creadoPor: usuarioId });
+      if (!inicioControl) throw new Error("Indique desde qué fecha se controlan las vacaciones.");
+      const r = await generarPeriodosVacacionales({ empresaId, creadoPor: usuarioId, desde: new Date(inicioControl).toISOString() });
       const omitidos = r.omitidos?.length ? ` No se pudieron generar ${r.omitidos.length}: ${r.omitidos.map((o) => `${o.trabajador} (${o.motivo})`).join("; ")}` : "";
       toast.current?.show({
         severity: r.omitidos?.length ? "warn" : "success",
@@ -323,8 +326,16 @@ const Vacaciones = ({ ruta }) => {
       {aviso}
       <TabView>
         <TabPanel header="Saldos y control vacacional">
-          <div className="flex gap-2 mb-2">
-            {permisos.puedeCrear && <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} size="small" />}
+          <div className="flex gap-2 mb-2 align-items-end">
+            {permisos.puedeCrear && (
+              <>
+                <div>
+                  <label>Controlar desde</label>
+                  <Calendar value={inicioControl} onChange={(e) => setInicioControl(e.value)} dateFormat="dd/mm/yy" showIcon tooltip="Los periodos que terminaron antes de esta fecha no se generan (la historia no se importa)" />
+                </div>
+                <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} size="small" style={{ width: "auto" }} />
+              </>
+            )}
             <Button label="Excel" icon="pi pi-file-excel" severity="success" outlined size="small" onClick={excelSaldos} disabled={!saldos.length} />
           </div>
           <DataTable

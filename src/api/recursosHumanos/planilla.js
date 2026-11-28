@@ -22,6 +22,12 @@ export async function getPlanillaById(id) {
   return res.data;
 }
 
+/** Boleta mensual de un trabajador (formato R08 de PLAME): consolida todas las planillas del mes de la empresa. */
+export async function getBoletaMensual(params) {
+  const res = await axios.get(`${API_URL}/boleta-mensual`, { headers: getAuthHeaders(), params });
+  return res.data;
+}
+
 /** Crea la planilla en PENDIENTE y calcula las boletas. */
 export async function generarPlanilla(data) {
   const res = await axios.post(API_URL, data, { headers: getAuthHeaders() });

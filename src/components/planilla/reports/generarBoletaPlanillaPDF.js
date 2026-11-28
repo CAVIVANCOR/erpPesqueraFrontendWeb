@@ -7,14 +7,22 @@ const formatearMonto = (valor) =>
 const formatearFecha = (fecha) =>
   fecha ? new Date(fecha).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-";
 
+// Periodo en el formato de PLAME: MM/AAAA, tomado de la fecha fin (igual que AFPnet y PLAME)
+const periodoPlame = (fechaFin) => {
+  if (!fechaFin) return "-";
+  const f = new Date(fechaFin);
+  return `${String(f.getUTCMonth() + 1).padStart(2, "0")}/${f.getUTCFullYear()}`;
+};
+
 /**
- * Genera la boleta de pago en PDF de un trabajador de una planilla.
- * Es lo único que recibe el trabajador: ingresos, descuentos, aportes del empleador y neto a pagar.
+ * Genera la boleta de pago en PDF de un trabajador con el formato del reporte R08 de PLAME
+ * ("Trabajador - Datos de boleta de pago"): encabezado del empleador, datos del trabajador, jornada (días laborados, no laborados,
+ * subsidiados y horas), motivos de suspensión, ingresos con su código PLAME, descuentos, neto y aportes del empleador.
  * Los conceptos ocultos en boleta y las provisiones no se imprimen.
  *
  * @param {Object} data
- * @param {Object} data.planilla - Detalle de la planilla (empresa, descripción, fechas)
- * @param {Object} data.trabajador - Boleta del trabajador con su personal y conceptos
+ * @param {Object} data.planilla - Planilla (empresa, descripción, fechas); en la boleta mensual, el periodo del mes
+ * @param {Object} data.trabajador - Boleta del trabajador con su personal, conceptos y suspensiones
  * @returns {Promise<Blob>} PDF generado
  */
 export async function generarBoletaPlanillaPDF(data) {
@@ -22,92 +30,152 @@ export async function generarBoletaPlanillaPDF(data) {
   const pdfDoc = await PDFDocument.create();
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const fontNormal = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const pagina = pdfDoc.addPage([595, 842]);
-  const { width, height } = pagina.getSize();
-  const margen = 40;
-  const anchoUtil = width - margen * 2;
-  let y = height - 40;
+  const ANCHO = 595;
+  const ALTO = 842;
+  const margen = 36;
+  const anchoUtil = ANCHO - margen * 2;
+  const gris = rgb(0.3, 0.3, 0.3);
+  let pagina = pdfDoc.addPage([ANCHO, ALTO]);
+  let numeroPagina = 1;
+  let y = ALTO - 40;
 
-  const texto = (valor, x, yPos, { size = 9, bold = false, color = rgb(0, 0, 0) } = {}) =>
+  const texto = (valor, x, yPos, { size = 8.5, bold = false, color = rgb(0, 0, 0) } = {}) =>
     pagina.drawText(String(valor ?? ""), { x, y: yPos, size, font: bold ? fontBold : fontNormal, color });
   const textoDerecha = (valor, xDerecha, yPos, opciones = {}) => {
-    const size = opciones.size || 9;
     const font = opciones.bold ? fontBold : fontNormal;
-    texto(valor, xDerecha - font.widthOfTextAtSize(String(valor), size), yPos, opciones);
+    texto(valor, xDerecha - font.widthOfTextAtSize(String(valor), opciones.size || 8.5), yPos, opciones);
   };
   const linea = (yPos, grosor = 0.5) =>
-    pagina.drawLine({ start: { x: margen, y: yPos }, end: { x: width - margen, y: yPos }, thickness: grosor, color: rgb(0.3, 0.3, 0.3) });
+    pagina.drawLine({ start: { x: margen, y: yPos }, end: { x: ANCHO - margen, y: yPos }, thickness: grosor, color: gris });
+  const fondo = (yPos, alto, color = rgb(0.9, 0.93, 0.98)) =>
+    pagina.drawRectangle({ x: margen, y: yPos, width: anchoUtil, height: alto, color });
+  const encabezadoPagina = () => {
+    texto("R08: Trabajador - Datos de boleta de pago", margen, y, { size: 11, bold: true });
+    textoDerecha(`Página ${numeroPagina}`, ANCHO - margen, y, { size: 8 });
+    y -= 16;
+  };
+  // Si no cabe lo que sigue, continúa en otra hoja con el mismo encabezado
+  const asegurarEspacio = (necesario) => {
+    if (y - necesario > 50) return;
+    pagina = pdfDoc.addPage([ANCHO, ALTO]);
+    numeroPagina += 1;
+    y = ALTO - 40;
+    encabezadoPagina();
+  };
 
-  // Encabezado
-  const titulo = "BOLETA DE PAGO";
-  texto(planilla.empresa?.razonSocial || "", margen, y, { size: 12, bold: true });
-  texto(`RUC: ${planilla.empresa?.ruc || "-"}`, margen, y - 14);
-  texto(titulo, (width - fontBold.widthOfTextAtSize(titulo, 14)) / 2, y - 40, { size: 14, bold: true });
-  const periodo = `${planilla.descripcion}  |  Periodo: ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`;
-  texto(periodo, (width - fontNormal.widthOfTextAtSize(periodo, 9)) / 2, y - 56);
-  y -= 76;
-  linea(y);
+  // Encabezado del empleador
+  encabezadoPagina();
+  fondo(y - 6, 18);
+  texto("RUC:", margen + 4, y - 1, { bold: true });
+  texto(planilla.empresa?.ruc || "-", margen + 30, y - 1);
+  texto("Empleador:", margen + 110, y - 1, { bold: true });
+  texto(planilla.empresa?.razonSocial || "-", margen + 160, y - 1);
+  textoDerecha(`Periodo (MM/AAAA): ${periodoPlame(planilla.fechaFin)}`, ANCHO - margen - 4, y - 1, { bold: true });
+  y -= 14;
+  texto(`PDT Planilla Electrónica - PLAME   |   ${planilla.descripcion || ""}   |   ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`, margen, y - 4, { size: 7.5, color: gris });
+  y -= 18;
 
   // Datos del trabajador
   const personal = trabajador.personal || {};
   const categoria = trabajador.esPescador ? "PESCADOR" : trabajador.esObrero ? "OBRERO" : "EMPLEADO";
-  y -= 16;
-  texto("Trabajador:", margen, y, { bold: true });
-  texto(`${personal.apellidos || ""} ${personal.nombres || ""}`, margen + 70, y);
-  texto("Documento:", margen + 330, y, { bold: true });
-  texto(personal.numeroDocumento || "-", margen + 395, y);
-  y -= 14;
-  texto("Cargo:", margen, y, { bold: true });
-  texto(personal.cargo?.descripcion || "-", margen + 70, y);
-  texto("Categoría:", margen + 330, y, { bold: true });
-  texto(categoria, margen + 395, y);
-  y -= 14;
-  texto("Ingreso:", margen, y, { bold: true });
-  texto(formatearFecha(personal.fechaIngreso), margen + 70, y);
-  texto("Días trabajados:", margen + 330, y, { bold: true });
-  texto(String(Number(trabajador.diasTrabajados)), margen + 420, y);
-  y -= 14;
-  texto("Pensión:", margen, y, { bold: true });
-  texto(`${personal.entidadPension?.descripcion || "-"}${personal.cuspp ? `  (CUSPP ${personal.cuspp})` : ""}`, margen + 70, y);
-  texto("Remuneración:", margen + 330, y, { bold: true });
-  texto(`S/ ${formatearMonto(trabajador.remuneracionBasica)}`, margen + 420, y);
-  y -= 10;
+  const campo = (etiqueta, valor, x, yPos, anchoEtiqueta) => {
+    texto(etiqueta, x, yPos, { bold: true });
+    texto(valor, x + anchoEtiqueta, yPos);
+  };
+  campo("Documento:", personal.numeroDocumento || "-", margen, y, 56);
+  campo("Nombres y apellidos:", `${personal.apellidos || ""} ${personal.nombres || ""}`.trim(), margen + 170, y, 92);
+  y -= 13;
+  campo("Fecha de ingreso:", formatearFecha(personal.fechaIngreso), margen, y, 78);
+  campo("Cargo:", personal.cargo?.descripcion || "-", margen + 170, y, 34);
+  campo("Categoría:", categoria, margen + 400, y, 48);
+  y -= 13;
+  campo("Régimen pensionario:", personal.entidadPension?.descripcion || "-", margen, y, 92);
+  campo("CUSPP:", personal.cuspp || "-", margen + 260, y, 36);
+  campo("Remuneración básica:", `S/ ${formatearMonto(trabajador.remuneracionBasica)}`, margen + 400, y, 92);
+  y -= 8;
   linea(y);
 
-  // Secciones: ingresos, descuentos y aportes del empleador (sin conceptos ocultos ni provisiones)
+  // Jornada laboral: días laborados, no laborados, subsidiados y horas de jornada ordinaria
+  y -= 14;
+  texto("Jornada laboral", margen, y, { size: 9.5, bold: true });
+  y -= 13;
+  campo("Días laborados:", String(Number(trabajador.diasTrabajados)), margen, y, 66);
+  campo("Días no laborados:", String(Number(trabajador.diasNoLaborados || 0)), margen + 130, y, 76);
+  campo("Días subsidiados:", String(Number(trabajador.diasSubsidiados || 0)), margen + 280, y, 74);
+  const horas = trabajador.horasJornada;
+  campo("Jornada ordinaria (horas):", horas === null || horas === undefined ? "-" : formatearMonto(horas).replace(/\.00$/, ""), margen + 400, y, 104);
+  y -= 8;
+
+  // Motivos de suspensión de labores
+  const suspensiones = trabajador.suspensiones || [];
+  if (suspensiones.length > 0) {
+    y -= 8;
+    fondo(y - 4, 14);
+    texto("Tipo", margen + 4, y, { bold: true });
+    texto("Motivo de suspensión", margen + 40, y, { bold: true });
+    textoDerecha("N.º días", ANCHO - margen - 4, y, { bold: true });
+    for (const s of suspensiones) {
+      asegurarEspacio(16);
+      y -= 13;
+      texto(s.tipoSuspensionLaboral?.codigoPlame || "", margen + 4, y);
+      texto(s.tipoSuspensionLaboral?.descripcion || "", margen + 40, y);
+      textoDerecha(String(s.dias), ANCHO - margen - 4, y);
+    }
+    y -= 4;
+  }
+  linea(y);
+
+  // Cuadro de conceptos: código, concepto, ingresos, descuentos y neto
   const visibles = (trabajador.conceptos || []).filter((c) => c.conceptoPlanilla?.visibleEnBoleta !== false && c.naturaleza !== "PROVISION");
-  const seccion = (nombre, naturaleza, total) => {
+  const COLUMNA_INGRESO = ANCHO - margen - 150;
+  const COLUMNA_DESCUENTO = ANCHO - margen - 78;
+  const COLUMNA_NETO = ANCHO - margen - 4;
+  y -= 16;
+  fondo(y - 4, 15);
+  texto("Código", margen + 4, y, { bold: true });
+  texto("Conceptos", margen + 50, y, { bold: true });
+  textoDerecha("Ingresos", COLUMNA_INGRESO, y, { bold: true });
+  textoDerecha("Descuentos", COLUMNA_DESCUENTO, y, { bold: true });
+  textoDerecha("Neto", COLUMNA_NETO, y, { bold: true });
+
+  const seccion = (nombre, naturaleza, columna, total) => {
     const filas = visibles.filter((c) => c.naturaleza === naturaleza);
     if (filas.length === 0) return;
-    y -= 20;
-    texto(nombre, margen, y, { size: 10, bold: true });
-    y -= 4;
-    linea(y, 0.3);
+    asegurarEspacio(34);
+    y -= 17;
+    texto(nombre, margen + 4, y, { size: 9, bold: true });
     for (const fila of filas) {
-      y -= 14;
-      texto(fila.descripcion, margen + 6, y);
-      textoDerecha(formatearMonto(fila.monto), margen + anchoUtil, y);
+      asegurarEspacio(16);
+      y -= 13;
+      texto(fila.conceptoPlanilla?.codigoPlame || "", margen + 4, y);
+      texto(fila.descripcion, margen + 50, y);
+      textoDerecha(formatearMonto(fila.monto), columna, y);
     }
-    y -= 16;
-    texto(`Total ${nombre.toLowerCase()}`, margen + 6, y, { bold: true });
-    textoDerecha(formatearMonto(total), margen + anchoUtil, y, { bold: true });
+    y -= 14;
+    linea(y + 9, 0.3);
+    texto(`Total ${nombre.toLowerCase()}`, margen + 50, y, { bold: true });
+    textoDerecha(formatearMonto(total), columna, y, { bold: true });
   };
-  seccion("INGRESOS", "INGRESO", trabajador.totalIngresos);
-  seccion("DESCUENTOS", "DESCUENTO", trabajador.totalDescuentos);
-  seccion("APORTES DEL EMPLEADOR", "APORTE", trabajador.totalAportesEmpleador);
+  seccion("Ingresos", "INGRESO", COLUMNA_INGRESO, trabajador.totalIngresos);
+  seccion("Descuentos (aportes del trabajador)", "DESCUENTO", COLUMNA_DESCUENTO, trabajador.totalDescuentos);
 
   // Neto a pagar
-  y -= 26;
-  pagina.drawRectangle({ x: margen, y: y - 8, width: anchoUtil, height: 26, color: rgb(0.9, 0.93, 0.98), borderColor: rgb(0.3, 0.3, 0.3), borderWidth: 0.5 });
-  texto("NETO A PAGAR (S/)", margen + 8, y, { size: 12, bold: true });
-  textoDerecha(formatearMonto(trabajador.totalNeto), margen + anchoUtil - 8, y, { size: 12, bold: true });
+  asegurarEspacio(44);
+  y -= 28;
+  pagina.drawRectangle({ x: margen, y: y - 8, width: anchoUtil, height: 24, color: rgb(0.9, 0.93, 0.98), borderColor: gris, borderWidth: 0.5 });
+  texto("NETO A PAGAR (S/)", margen + 8, y, { size: 11, bold: true });
+  textoDerecha(formatearMonto(trabajador.totalNeto), COLUMNA_NETO - 4, y, { size: 11, bold: true });
+
+  // Aportes del empleador (no se descuentan al trabajador)
+  seccion("Aportes de empleador", "APORTE", COLUMNA_INGRESO, trabajador.totalAportesEmpleador);
 
   // Firmas
-  y -= 90;
-  pagina.drawLine({ start: { x: margen + 20, y }, end: { x: margen + 220, y }, thickness: 0.5, color: rgb(0, 0, 0) });
-  pagina.drawLine({ start: { x: width - margen - 220, y }, end: { x: width - margen - 20, y }, thickness: 0.5, color: rgb(0, 0, 0) });
-  texto("EMPLEADOR", margen + 95, y - 12, { size: 8, bold: true });
-  texto("TRABAJADOR", width - margen - 140, y - 12, { size: 8, bold: true });
+  asegurarEspacio(80);
+  y -= 70;
+  pagina.drawLine({ start: { x: margen + 20, y }, end: { x: margen + 200, y }, thickness: 0.5, color: rgb(0, 0, 0) });
+  pagina.drawLine({ start: { x: ANCHO - margen - 200, y }, end: { x: ANCHO - margen - 20, y }, thickness: 0.5, color: rgb(0, 0, 0) });
+  texto("EMPLEADOR", margen + 85, y - 12, { size: 8, bold: true });
+  texto("TRABAJADOR", ANCHO - margen - 135, y - 12, { size: 8, bold: true });
 
   const bytes = await pdfDoc.save();
   return new Blob([bytes], { type: "application/pdf" });
