@@ -6,6 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
 import { getTiposComisionPension } from "../../api/tipoComisionPension";
+import { mensajeDeError } from "../../utils/mensajeError";
 import { Calendar } from "primereact/calendar";
 import { Button } from "primereact/button";
 import { ToggleButton } from "primereact/togglebutton";
@@ -158,7 +159,18 @@ export default function PersonalForm({
   // Catálogo de tipos de comisión de pensiones para el selector (si falla queda vacío y el selector se deshabilita con aviso)
   const [tiposComision, setTiposComision] = useState([]);
   useEffect(() => {
-    getTiposComisionPension().then((data) => setTiposComision(data || [])).catch(() => setTiposComision([]));
+    getTiposComisionPension()
+      .then((data) => setTiposComision(data || []))
+      .catch((error) => {
+        // El selector queda deshabilitado: se informa el motivo real en vez de dejarlo difuminado sin explicación
+        setTiposComision([]);
+        toastFoto.current?.show({
+          severity: "error",
+          summary: "Tipos de comisión",
+          detail: mensajeDeError(error, "No se pudo cargar el catálogo de tipos de comisión"),
+          life: 10000,
+        });
+      });
   }, []);
 
   const [fotoPreview, setFotoPreview] = useState(
