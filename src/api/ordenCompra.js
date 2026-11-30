@@ -332,3 +332,33 @@ export async function obtenerElegiblesRegistroCompras(params) {
   const res = await axios.get(`${API_URL}/registro-compras/elegibles`, { headers: getAuthHeaders(), params });
   return res.data;
 }
+
+/** "Declarar periodo": marca como usado el IGV de las compras que salen en el Registro de Compras del periodo. */
+export async function declararPeriodoRegistroCompras(data) {
+  const res = await axios.post(`${API_URL}/registro-compras/declarar`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Deshace "Declarar periodo": el IGV de esas compras vuelve a quedar sin usar. */
+export async function reabrirPeriodoRegistroCompras(data) {
+  const res = await axios.post(`${API_URL}/registro-compras/reabrir`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Marca o desmarca el IGV usado de compras puntuales: { empresaId, ordenesIds, periodoContableId?, usarPeriodoPropio?, desmarcar? } */
+export async function establecerCreditoFiscalCompras(data) {
+  const res = await axios.post(`${API_URL}/igv-usado/establecer`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Marca en bloque el IGV como usado hasta un periodo, salvo las excluidas: { empresaId, hastaPeriodoContableId, excluirIds, simular } */
+export async function marcarIgvUsadoHastaPeriodo(data) {
+  const res = await axios.post(`${API_URL}/igv-usado/hasta-periodo`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Compras con detracción cuyo IGV aún no se usó, con su fecha límite (emisión + 12 meses). */
+export async function getIgvPorVencer(params) {
+  const res = await axios.get(`${API_URL}/igv-por-vencer`, { headers: getAuthHeaders(), params });
+  return res.data;
+}

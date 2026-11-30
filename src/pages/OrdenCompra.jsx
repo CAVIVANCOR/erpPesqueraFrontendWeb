@@ -74,7 +74,15 @@ import FiltroTipoLibroButton from "../components/common/FiltroTipoLibroButton";
 import { getTiposAfectacionIGVActivos } from "../api/facturacionElectronica/tipoAfectacionIGV"; // AGREGADO
 import OrigenAsientoViewer from "../components/common/origenAsiento/OrigenAsientoViewer";
 import RegeneracionMasivaCompras from "../components/common/RegeneracionMasivaCompras";
-import { exportarRegistroComprasSUNAT, obtenerElegiblesRegistroCompras } from '../api/ordenCompra';
+import {
+  exportarRegistroComprasSUNAT,
+  obtenerElegiblesRegistroCompras,
+  declararPeriodoRegistroCompras,
+  reabrirPeriodoRegistroCompras,
+  getIgvPorVencer,
+  establecerCreditoFiscalCompras,
+  marcarIgvUsadoHastaPeriodo,
+} from '../api/ordenCompra';
 import TemporaryPDFViewer from "../components/reports/TemporaryPDFViewer";
 import TemporaryExcelViewer from "../components/reports/TemporaryExcelViewer";
 import { generarRegistroComprasExcel } from "../components/ordenCompra/reports/generarRegistroComprasExcel";
@@ -165,6 +173,10 @@ export default function OrdenCompra({ ruta }) {
   const [showConsultaStock, setShowConsultaStock] = useState(false);
   const [showPDFViewer, setShowPDFViewer] = useState(false);
   const [dialogExcluidasRegistro, setDialogExcluidasRegistro] = useState(null);
+  // IGV por vencer: compras con detracción cuyo IGV aún no se usó, con su fecha límite (emisión + 12 meses)
+  const [dialogIgvPorVencer, setDialogIgvPorVencer] = useState(null);
+  // Marcar en bloque como "IGV usado" todo lo anterior a un periodo (lo declarado con otro sistema)
+  const [dialogMarcarHasta, setDialogMarcarHasta] = useState(null);
   const [showExcelViewer, setShowExcelViewer] = useState(false);
   const [reportData, setReportData] = useState(null);
 
@@ -1858,6 +1870,142 @@ export default function OrdenCompra({ ruta }) {
   };
 
 
+  const nombrePeriodoSeleccionado = () => {
+    const p = periodosContables.find((x) => Number(x.id) === Number(periodoSeleccionado));
+    return p?.nombrePeriodo || (p ? `${p.mes}/${p.anio}` : "el periodo");
+  };
+
+  // Declarar el periodo marca el IGV de las compras del Registro como USADO en este periodo, para que no vuelva a salir en otro
+  const handleDeclararPeriodo = () => {
+    confirmDialog({
+      header: "Declarar periodo",
+      icon: "pi pi-exclamation-triangle",
+      message: `Se marcará como USADO en ${nombrePeriodoSeleccionado()} el IGV de las compras que salen en su Registro de Compras (las del periodo y las de meses anteriores con la detracción pagada y dentro de los 12 meses). Ya no podrán usarse en otro periodo. Puede deshacerlo con "Reabrir periodo declarado". ¿Continuar?`,
+      acceptLabel: "Sí, declarar",
+      rejectLabel: "Cancelar",
+      accept: async () => {
+        try {
+          const r = await declararPeriodoRegistroCompras({ empresaId: empresaIdSelector, periodoContableId: periodoSeleccionado });
+          toast.current?.show({
+            severity: "success",
+            summary: "Periodo declarado",
+            detail: `${r.comprasMarcadas} compra(s) marcadas con su IGV usado en ${r.periodo} (${r.deMesesAnteriores} de meses anteriores).`,
+            life: 8000,
+          });
+        } catch (error) {
+          toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo declarar el periodo"), life: 8000 });
+        }
+      },
+    });
+  };
+
+  const handleReabrirPeriodo = () => {
+    confirmDialog({
+      header: "Reabrir periodo declarado",
+      icon: "pi pi-exclamation-triangle",
+      message: `El IGV de las compras declaradas en ${nombrePeriodoSeleccionado()} volverá a quedar SIN USAR y podrá declararse en este u otro periodo. ¿Continuar?`,
+      acceptLabel: "Sí, reabrir",
+      rejectLabel: "Cancelar",
+      accept: async () => {
+        try {
+          const r = await reabrirPeriodoRegistroCompras({ empresaId: empresaIdSelector, periodoContableId: periodoSeleccionado });
+          toast.current?.show({ severity: "success", summary: "Periodo reabierto", detail: `${r.comprasLiberadas} compra(s) con el IGV otra vez sin usar.`, life: 6000 });
+        } catch (error) {
+          toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo reabrir el periodo"), life: 8000 });
+        }
+      },
+    });
+  };
+
+  const abrirIgvPorVencer = async (incluirVencidas = false) => {
+    try {
+      const filas = await getIgvPorVencer({ empresaId: empresaIdSelector, incluirVencidas });
+      setDialogIgvPorVencer({ filas, incluirVencidas });
+    } catch (error) {
+      toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo consultar el IGV por vencer"), life: 8000 });
+    }
+  };
+
+  const nombrePeriodoPorId = (id) => periodosContables.find((p) => Number(p.id) === Number(id))?.nombrePeriodo || "";
+
+  // El usuario conoce qué IGV ya usó (p. ej. con el sistema anterior): aquí lo registra por documento o en bloque
+  const marcarIgvSeleccionadas = async (modo) => {
+    if (!ordenesSeleccionadas.length) {
+      toast.current?.show({ severity: "warn", summary: "Seleccione compras", detail: "Marque en la lista las compras a las que desea cambiar el estado del IGV.", life: 5000 });
+      return;
+    }
+    if (modo === "periodo" && (!periodoSeleccionado || periodoSeleccionado === PERIODO_TODOS)) {
+      toast.current?.show({ severity: "warn", summary: "Seleccione un periodo", detail: "Elija un periodo específico en el filtro para marcar el IGV como usado en él.", life: 5000 });
+      return;
+    }
+    try {
+      const r = await establecerCreditoFiscalCompras({
+        empresaId: empresaIdSelector,
+        ordenesIds: ordenesSeleccionadas.map((o) => Number(o.id)),
+        ...(modo === "propio" ? { usarPeriodoPropio: true } : {}),
+        ...(modo === "periodo" ? { periodoContableId: periodoSeleccionado } : {}),
+        ...(modo === "desmarcar" ? { desmarcar: true } : {}),
+      });
+      const omitidas = r.omitidas?.length ? ` No se cambiaron ${r.omitidas.length}: ${r.omitidas.map((o) => `${o.numero} (${o.motivo})`).join("; ")}` : "";
+      toast.current?.show({
+        severity: r.omitidas?.length ? "warn" : "success",
+        summary: "IGV de compras",
+        detail: `${r.actualizadas} compra(s) actualizadas.${omitidas}`,
+        life: r.omitidas?.length ? 12000 : 5000,
+      });
+      setOrdenesSeleccionadas([]);
+      cargarDatos();
+    } catch (error) {
+      toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo actualizar el IGV de las compras"), life: 8000 });
+    }
+  };
+
+  const abrirMarcarHasta = () => {
+    const delaEmpresa = periodosContables
+      .filter((p) => Number(p.empresaId) === Number(empresaIdSelector))
+      .sort((a, b) => Number(b.anio) - Number(a.anio) || Number(b.mes) - Number(a.mes));
+    setDialogMarcarHasta({ periodos: delaEmpresa, hastaId: null, resumen: null });
+  };
+
+  const calcularMarcarHasta = async (hastaId) => {
+    try {
+      const resumen = await marcarIgvUsadoHastaPeriodo({
+        empresaId: empresaIdSelector,
+        hastaPeriodoContableId: hastaId,
+        excluirIds: ordenesSeleccionadas.map((o) => Number(o.id)),
+        simular: true,
+      });
+      setDialogMarcarHasta((d) => ({ ...d, hastaId, resumen }));
+    } catch (error) {
+      toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo calcular el marcado"), life: 8000 });
+    }
+  };
+
+  const ejecutarMarcarHasta = async () => {
+    try {
+      const r = await marcarIgvUsadoHastaPeriodo({
+        empresaId: empresaIdSelector,
+        hastaPeriodoContableId: dialogMarcarHasta.hastaId,
+        excluirIds: ordenesSeleccionadas.map((o) => Number(o.id)),
+      });
+      toast.current?.show({ severity: "success", summary: "IGV marcado como usado", detail: `${r.compras} compra(s) de ${r.periodos} periodo(s) hasta ${r.hasta}. ${r.excluidas} quedaron con el IGV por usar.`, life: 10000 });
+      setDialogMarcarHasta(null);
+      setOrdenesSeleccionadas([]);
+      cargarDatos();
+    } catch (error) {
+      toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo marcar el IGV como usado"), life: 8000 });
+    }
+  };
+
+  const igvUsadoTemplate = (rowData) => {
+    if (rowData.esGerencial) return "";
+    return rowData.periodoCreditoFiscalId ? (
+      <Tag value={`Usado ${nombrePeriodoPorId(rowData.periodoCreditoFiscalId)}`} severity="success" />
+    ) : (
+      <Tag value="Sin usar" severity="secondary" />
+    );
+  };
+
   const menuExportItems = [
     {
       label: 'Formato SUNAT 8.1 (TXT)',
@@ -1873,6 +2021,49 @@ export default function OrdenCompra({ ruta }) {
       label: 'PDF Registro Compras',
       icon: 'pi pi-file-pdf',
       command: () => handleExportar('pdf')
+    },
+    { separator: true },
+    {
+      label: 'IGV por vencer',
+      icon: 'pi pi-clock',
+      command: () => abrirIgvPorVencer(false)
+    },
+    {
+      label: 'Declarar periodo (marcar IGV usado)',
+      icon: 'pi pi-check-circle',
+      disabled: !permisos.puedeEditar,
+      command: handleDeclararPeriodo
+    },
+    {
+      label: 'Reabrir periodo declarado',
+      icon: 'pi pi-replay',
+      disabled: !permisos.puedeEditar,
+      command: handleReabrirPeriodo
+    },
+    { separator: true },
+    {
+      label: 'IGV usado: seleccionadas, en su propio periodo',
+      icon: 'pi pi-check',
+      disabled: !permisos.puedeEditar,
+      command: () => marcarIgvSeleccionadas('propio')
+    },
+    {
+      label: 'IGV usado: seleccionadas, en el periodo elegido',
+      icon: 'pi pi-calendar-plus',
+      disabled: !permisos.puedeEditar,
+      command: () => marcarIgvSeleccionadas('periodo')
+    },
+    {
+      label: 'IGV sin usar: seleccionadas',
+      icon: 'pi pi-times',
+      disabled: !permisos.puedeEditar,
+      command: () => marcarIgvSeleccionadas('desmarcar')
+    },
+    {
+      label: 'Marcar IGV usado hasta un periodo...',
+      icon: 'pi pi-history',
+      disabled: !permisos.puedeEditar,
+      command: abrirMarcarHasta
     }
   ];
 
@@ -2480,6 +2671,93 @@ export default function OrdenCompra({ ruta }) {
               <Column field="proveedor" header="Proveedor" />
               <Column field="total" header="Total" style={{ width: "8rem" }} body={(r) => Number(r.total || 0).toFixed(2)} />
               <Column field="motivo" header="Motivo" />
+            </DataTable>
+          </>
+        )}
+      </Dialog>
+      <Dialog
+        header="Marcar IGV usado hasta un periodo"
+        visible={!!dialogMarcarHasta}
+        style={{ width: "36rem" }}
+        modal
+        onHide={() => setDialogMarcarHasta(null)}
+        footer={
+          <div>
+            <Button label="Cancelar" icon="pi pi-times" className="p-button-text" onClick={() => setDialogMarcarHasta(null)} />
+            <Button
+              label="Marcar como usado"
+              icon="pi pi-check"
+              disabled={!dialogMarcarHasta?.resumen || dialogMarcarHasta.resumen.compras === 0}
+              onClick={ejecutarMarcarHasta}
+            />
+          </div>
+        }
+      >
+        {dialogMarcarHasta && (
+          <>
+            <p style={{ marginTop: 0 }}>
+              Use esto cuando los periodos anteriores ya se declararon con otro sistema. Todas las compras fiscales de los periodos hasta el elegido
+              quedarán con el IGV <b>usado en su propio periodo</b>. Las compras que <b>seleccione en la lista</b> antes de abrir esta ventana NO se
+              marcan: son las que conservan el IGV por usar. Se puede deshacer con "IGV sin usar".
+            </p>
+            <label>Último periodo ya declarado</label>
+            <Dropdown
+              value={dialogMarcarHasta.hastaId}
+              options={dialogMarcarHasta.periodos}
+              optionLabel="nombrePeriodo"
+              optionValue="id"
+              placeholder="Seleccione el periodo"
+              onChange={(e) => calcularMarcarHasta(e.value)}
+              style={{ width: "100%" }}
+            />
+            {dialogMarcarHasta.resumen && (
+              <p style={{ marginBottom: 0 }}>
+                Se marcarán <b>{dialogMarcarHasta.resumen.compras}</b> compra(s) de <b>{dialogMarcarHasta.resumen.periodos}</b> periodo(s) hasta{" "}
+                {dialogMarcarHasta.resumen.hasta}. Quedan fuera por su selección: <b>{dialogMarcarHasta.resumen.excluidas}</b>.
+              </p>
+            )}
+          </>
+        )}
+      </Dialog>
+      <Dialog
+        header="IGV por vencer"
+        visible={!!dialogIgvPorVencer}
+        style={{ width: "85vw" }}
+        modal
+        onHide={() => setDialogIgvPorVencer(null)}
+        footer={
+          <div>
+            <Button
+              label={dialogIgvPorVencer?.incluirVencidas ? "Ocultar vencidas" : "Ver también las vencidas"}
+              icon="pi pi-eye"
+              className="p-button-text"
+              onClick={() => abrirIgvPorVencer(!dialogIgvPorVencer?.incluirVencidas)}
+            />
+            <Button label="Cerrar" icon="pi pi-times" onClick={() => setDialogIgvPorVencer(null)} />
+          </div>
+        }
+      >
+        {dialogIgvPorVencer && (
+          <>
+            <p style={{ marginTop: 0 }}>
+              Compras con detracción cuyo IGV <b>aún no se usó</b>. El IGV puede usarse hasta el último día del mes de emisión más 12 meses; pasado ese plazo
+              el crédito se pierde. Si la detracción está pendiente, hay que pagarla antes del límite; si ya está pagada, incluya la compra en el Registro de
+              Compras y declare el periodo. Total en soles: <b>S/ {dialogIgvPorVencer.filas.reduce((t, f) => t + Number(f.igvPEN || 0), 0).toFixed(2)}</b>
+            </p>
+            <DataTable value={dialogIgvPorVencer.filas} size="small" scrollable scrollHeight="55vh" stripedRows emptyMessage="No hay compras con IGV por usar">
+              <Column field="numeroDocumento" header="Documento" style={{ width: "10rem" }} />
+              <Column field="proveedor" header="Proveedor" />
+              <Column header="Emisión" style={{ width: "7rem" }} body={(f) => new Date(f.fechaEmision).toLocaleDateString("es-PE")} />
+              <Column header="IGV" style={{ width: "8rem" }} body={(f) => `${f.moneda} ${Number(f.igv).toFixed(2)}`} />
+              <Column header="Detracción" style={{ width: "10rem" }} body={(f) => (f.detraccionPendiente ? `Pendiente S/ ${Number(f.saldoDetraccion).toFixed(2)}` : `Pagada ${f.fechaPagoDetraccion ? new Date(f.fechaPagoDetraccion).toLocaleDateString("es-PE") : ""}`)} />
+              <Column header="Límite" style={{ width: "7rem" }} body={(f) => new Date(f.fechaLimite).toLocaleDateString("es-PE")} />
+              <Column header="Días" style={{ width: "5rem" }} body={(f) => f.diasRestantes} />
+              <Column
+                header="Estado"
+                style={{ width: "8rem" }}
+                body={(f) => <Tag value={f.estado === "POR_VENCER" ? "Por vencer" : f.estado === "VENCIDO" ? "Vencido" : "Vigente"} severity={f.estado === "VENCIDO" ? "danger" : f.estado === "POR_VENCER" ? "warning" : "success"} />}
+              />
+              <Column field="accion" header="Qué hacer" />
             </DataTable>
           </>
         )}
@@ -3209,6 +3487,14 @@ export default function OrdenCompra({ ruta }) {
           header="Estado"
           body={estadoTemplate}
           style={{ width: 150, textAlign: "center" }}
+          sortable
+        />
+
+        <Column
+          field="periodoCreditoFiscalId"
+          header="IGV"
+          body={igvUsadoTemplate}
+          style={{ width: 140, textAlign: "center" }}
           sortable
         />
 
