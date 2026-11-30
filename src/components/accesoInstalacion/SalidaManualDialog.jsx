@@ -30,8 +30,8 @@ export default function SalidaManualDialog({ visible, minFecha, onConfirmar, onH
       }
     >
       <p style={{ marginTop: 0 }}>
-        Esta jornada se importó del reloj con marcas incompletas. Indique la <b>fecha y hora real</b> en que el trabajador salió; no puede ser anterior al
-        último movimiento ni futura. Al registrarla, el acceso queda sellado.
+        Este acceso es de un día anterior (o se importó del reloj con marcas incompletas), así que no puede cerrarse con la hora actual. Indique la{" "}
+        <b>fecha y hora real</b> de la salida; no puede ser anterior al último movimiento ni futura. Al registrarla, el acceso queda sellado.
       </p>
       <label className="font-semibold">Fecha y hora de salida</label>
       <Calendar

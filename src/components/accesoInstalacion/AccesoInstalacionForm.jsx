@@ -192,6 +192,12 @@ export default function AccesoInstalacionForm({
   // Jornada importada de Relojcontrol (el formulario guarda las observaciones en mayúsculas): RRHH puede indicar la hora real al completarla
   const esImportadoRelojcontrol = String(item?.observaciones || "").toUpperCase().startsWith("IMPORTADO DE RELOJCONTROL");
   const [showSalidaManual, setShowSalidaManual] = useState(false);
+  // Un acceso de un día ya pasado que sigue abierto (importado del reloj o registrado a mano) no puede cerrarse con la hora actual:
+  // se pide la hora real. Los accesos de hoy conservan el flujo de portería (hora automática).
+  const inicioHoy = new Date();
+  inicioHoy.setHours(0, 0, 0, 0);
+  const esAccesoDeDiaPasado = item?.fechaHora ? new Date(item.fechaHora) < inicioHoy : false;
+  const permiteHoraManual = esImportadoRelojcontrol || esAccesoDeDiaPasado;
   const tieneSalidaDefinitiva = item?.fechaHoraSalidaDefinitiva ? true : false;
 
   // Función para generar hora actual en formato HH:MM:SS
@@ -1381,7 +1387,7 @@ export default function AccesoInstalacionForm({
               modoEdicion={modoEdicion}
               accesoSellado={accesoSellado}
               readOnly={readOnly}
-              fechaEditable={esImportadoRelojcontrol}
+              fechaEditable={permiteHoraManual}
             />
           )}
         </div>
@@ -1455,7 +1461,7 @@ export default function AccesoInstalacionForm({
                 icon="pi pi-sign-out"
                 className="p-button-warning"
                 type="button"
-                onClick={() => (esImportadoRelojcontrol ? setShowSalidaManual(true) : handleSalidaDefinitiva())}
+                onClick={() => (permiteHoraManual ? setShowSalidaManual(true) : handleSalidaDefinitiva())}
                 disabled={loading || accesoSellado || tieneSalidaDefinitiva}
                 style={{ minWidth: "120px" }}
               />

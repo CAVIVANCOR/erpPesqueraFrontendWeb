@@ -269,7 +269,7 @@ const MovimientosCard = ({
                     className="w-full"
                   />
                   <small className="p-d-block text-muted mt-1">
-                    Indique la hora real del movimiento (jornada importada de Relojcontrol)
+                    Indique la hora real del movimiento (acceso de un día anterior o importado del reloj)
                   </small>
                 </>
               ) : (
