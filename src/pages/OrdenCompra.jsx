@@ -1732,7 +1732,7 @@ export default function OrdenCompra({ ruta }) {
       let filename;
 
       // Regla del Registro de Compras: solo fiscales con la detracción pagada hasta el quinto día hábil del mes siguiente
-      const { idsElegibles, excluidas, plazoDetraccion } = await obtenerElegiblesRegistroCompras(params);
+      const { idsElegibles, excluidas, plazoDetraccion, idsCreditoPosterior = [] } = await obtenerElegiblesRegistroCompras(params);
       const elegibles = new Set(idsElegibles.map(Number));
 
       // Antes de imprimir se informa qué documentos con detracción no cancelada quedarán fuera, para que el usuario
@@ -1759,7 +1759,12 @@ export default function OrdenCompra({ ruta }) {
           elegibles.has(Number(oc.id))
         );
 
-        if (ordenesParaExportar.length === 0) {
+        // Compras de meses anteriores cuya detracción se terminó de pagar en este mes: entran en este registro solo por su IGV
+        // (fecha de emisión original). No están en la lista del periodo, así que se piden por id.
+        const idsEnLista = new Set(ordenesParaExportar.map((oc) => Number(oc.id)));
+        const idsAnteriores = idsCreditoPosterior.map(Number).filter((id) => !idsEnLista.has(id));
+
+        if (ordenesParaExportar.length === 0 && idsAnteriores.length === 0) {
           toast.current?.show({
             severity: "warn",
             summary: "Sin datos",
@@ -1770,12 +1775,20 @@ export default function OrdenCompra({ ruta }) {
         }
 
         // La lista es liviana: el detalle completo (relaciones y montos en PEN) se pide solo de las órdenes a exportar
-        const completas = await getDetalleExportacionOrdenesCompra(ordenesParaExportar.map((oc) => oc.id));
+        const completas = await getDetalleExportacionOrdenesCompra([...ordenesParaExportar.map((oc) => oc.id), ...idsAnteriores]);
         const completaPorId = new Map(completas.map((c) => [Number(c.id), c]));
-        ordenesParaExportar = ordenesParaExportar.map((oc) => ({
-          ...completaPorId.get(Number(oc.id)),
-          estadoDoc: oc.estadoDoc,
-        }));
+        ordenesParaExportar = [
+          ...ordenesParaExportar.map((oc) => ({
+            ...completaPorId.get(Number(oc.id)),
+            estadoDoc: oc.estadoDoc,
+          })),
+          ...idsAnteriores
+            .filter((id) => completaPorId.has(id))
+            .map((id) => ({
+              ...completaPorId.get(id),
+              estadoDoc: estadosDoc.find((e) => Number(e.id) === Number(completaPorId.get(id).estadoId)),
+            })),
+        ];
 
         // Ordenar por fecha de emisión del comprobante (fechaFacturacion) ASC, igual que el TXT SUNAT
         ordenesParaExportar = ordenesParaExportar.sort((a, b) => {

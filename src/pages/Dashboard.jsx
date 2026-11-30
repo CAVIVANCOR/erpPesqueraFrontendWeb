@@ -852,7 +852,7 @@ export default function Dashboard() {
       titulo: "RECURSOS HUMANOS",
       descripcion: "Personal, contratos, planillas, asistencia y beneficios",
       icono: "pi-id-card",
-      modulos: 14,
+      modulos: 15,
       color: "#F5B041",
       submenu: [
         {
@@ -871,6 +871,12 @@ export default function Dashboard() {
           label: "Contratos de Personal",
           key: "contratoPersonal",
           icon: "pi-file-edit",
+          tab: "operaciones",
+        },
+        {
+          label: "Vacaciones y Suspensiones",
+          key: "vacaciones",
+          icon: "pi-calendar",
           tab: "operaciones",
         },
         {
