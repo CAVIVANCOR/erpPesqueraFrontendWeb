@@ -30,6 +30,7 @@ import { Avatar } from "primereact/avatar";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize } from "../utils/utils";
+import { mensajeDeError } from "../utils/mensajeError";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import CentroCostoFilterSelector from "../components/common/CentroCostoFilterSelector";
 
@@ -421,84 +422,9 @@ export default function PersonalPage({ ruta }) {
    */
   const actualizarCampoBoolean = async (personalId, campo, nuevoValor) => {
     try {
-      // Buscar el personal completo
-      const personalActual = personales.find(
-        (p) => Number(p.id) === Number(personalId),
-      );
-
-      if (!personalActual) {
-        toast?.show({
-          severity: "error",
-          summary: "Error",
-          detail: "No se encontró el personal",
-        });
-        return;
-      }
-
-      // Construir payload completo con el campo actualizado
-      const payload = {
-        empresaId: Number(personalActual.empresaId),
-        nombres: personalActual.nombres,
-        apellidos: personalActual.apellidos,
-        tipoDocumentoId: Number(personalActual.tipoDocumentoId),
-        numeroDocumento: personalActual.numeroDocumento,
-        fechaNacimiento: personalActual.fechaNacimiento,
-        sexo:
-          typeof personalActual.sexo === "boolean"
-            ? personalActual.sexo
-            : false,
-        direccion: personalActual.direccion || null,
-        telefono: personalActual.telefono || null,
-        correo: personalActual.correo || null,
-        fechaIngreso: personalActual.fechaIngreso || null,
-        fechaCese: personalActual.fechaCese || null,
-        cesado:
-          typeof personalActual.cesado === "boolean"
-            ? personalActual.cesado
-            : false,
-        urlFotoPersona: personalActual.urlFotoPersona || null,
-        enlaceEntidadComercialId: personalActual.enlaceEntidadComercialId
-          ? Number(personalActual.enlaceEntidadComercialId)
-          : null,
-        tipoContratoId: personalActual.tipoContratoId
-          ? Number(personalActual.tipoContratoId)
-          : null,
-        cargoId: personalActual.cargoId ? Number(personalActual.cargoId) : null,
-        sedeEmpresaId: personalActual.sedeEmpresaId
-          ? Number(personalActual.sedeEmpresaId)
-          : null,
-        areaFisicaId: personalActual.areaFisicaId
-          ? Number(personalActual.areaFisicaId)
-          : null,
-        esVendedor:
-          typeof personalActual.esVendedor === "boolean"
-            ? personalActual.esVendedor
-            : false,
-        paraTemporadaPesca:
-          typeof personalActual.paraTemporadaPesca === "boolean"
-            ? personalActual.paraTemporadaPesca
-            : false,
-        paraPescaConsumo:
-          typeof personalActual.paraPescaConsumo === "boolean"
-            ? personalActual.paraPescaConsumo
-            : false,
-        // ⭐ CAMPOS NUEVOS
-        marcaAsistencia:
-          campo === "marcaAsistencia"
-            ? nuevoValor
-            : typeof personalActual.marcaAsistencia === "boolean"
-              ? personalActual.marcaAsistencia
-              : true,
-        esAdministrativo:
-          campo === "esAdministrativo"
-            ? nuevoValor
-            : typeof personalActual.esAdministrativo === "boolean"
-              ? personalActual.esAdministrativo
-              : true,
-      };
-
-      // Actualizar en backend
-      await actualizarPersonal(personalId, payload);
+      // Una sola fuente de verdad: se envía únicamente el campo que cambió. El backend actualiza solo lo que recibe, así que no hay
+      // que reconstruir (ni mantener actualizada) otra copia de la lista de campos de Personal.
+      await actualizarPersonal(personalId, { [campo]: nuevoValor });
 
       // Actualizar estado local
       setPersonales((prev) =>
@@ -520,7 +446,7 @@ export default function PersonalPage({ ruta }) {
       toast?.show({
         severity: "error",
         summary: "Error",
-        detail: `No se pudo actualizar el campo ${campo}`,
+        detail: mensajeDeError(err, `No se pudo actualizar el campo ${campo}`),
       });
       // Recargar datos para revertir cambio visual
       loadPersonal();
@@ -662,55 +588,10 @@ export default function PersonalPage({ ruta }) {
 
     setLoading(true);
     try {
-      // Construir payload limpio solo con campos válidos para el backend
-      // Payload profesional con todos los campos requeridos por el backend
-      const personalPayload = {
-        nombres: data.nombres,
-        apellidos: data.apellidos,
-        empresaId: data.empresaId ? Number(data.empresaId) : null,
-        tipoDocumentoId: data.tipoDocumentoId
-          ? Number(data.tipoDocumentoId)
-          : null,
-        numeroDocumento: data.numeroDocumento,
-        fechaNacimiento: data.fechaNacimiento
-          ? new Date(data.fechaNacimiento).toISOString()
-          : null,
-        fechaIngreso: data.fechaIngreso
-          ? new Date(data.fechaIngreso).toISOString()
-          : null,
-        cesado: !!data.cesado,
-        telefono: data.telefono || null,
-        correo: data.correo || null,
-        urlFotoPersona: data.urlFotoPersona || null,
-        enlaceEntidadComercialId: data.enlaceEntidadComercialId
-          ? Number(data.enlaceEntidadComercialId)
-          : null,
-        tipoContratoId: data.tipoContratoId
-          ? Number(data.tipoContratoId)
-          : null,
-        cargoId: data.cargoId ? Number(data.cargoId) : null,
-        centroCostoId: data.centroCostoId ? Number(data.centroCostoId) : null, // ⭐ NUEVO
-        sedeEmpresaId: data.sedeEmpresaId ? Number(data.sedeEmpresaId) : null,
-        areaFisicaId: data.areaFisicaId ? Number(data.areaFisicaId) : null,
-        sexo: typeof data.sexo === "boolean" ? data.sexo : false,
-        esVendedor:
-          typeof data.esVendedor === "boolean" ? data.esVendedor : false,
-        paraTemporadaPesca:
-          typeof data.paraTemporadaPesca === "boolean"
-            ? data.paraTemporadaPesca
-            : false,
-        paraPescaConsumo:
-          typeof data.paraPescaConsumo === "boolean"
-            ? data.paraPescaConsumo
-            : false,
-        // ⭐ NUEVOS CAMPOS - Marca Asistencia y Es Administrativo
-        marcaAsistencia:
-          typeof data.marcaAsistencia === "boolean" ? data.marcaAsistencia : true,
-        esAdministrativo:
-          typeof data.esAdministrativo === "boolean"
-            ? data.esAdministrativo
-            : true,
-      };
+      // Una sola fuente de verdad: PersonalForm arma el payload completo y normalizado (ids numéricos, fechas ISO, textos limpios).
+      // Aquí no se vuelve a armar ninguna lista de campos: duplicarla hizo que los campos nuevos se descartaran sin avisar.
+      // Solo se quita el id (el alta no lo lleva y la edición lo recibe por la URL).
+      const { id: _id, ...personalPayload } = data;
       if (isEdit && selected) {
         // Edición de personal existente
         await actualizarPersonal(selected.id, personalPayload);
