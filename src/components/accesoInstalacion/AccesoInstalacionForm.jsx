@@ -20,6 +20,7 @@ import VehiculoEquiposCard from "./cards/VehiculoEquiposCard";
 import ObservacionesIncidentesCard from "./cards/ObservacionesIncidentesCard";
 import DocumentosAdjuntosCard from "./cards/DocumentosAdjuntosCard";
 import MovimientosCard from "./cards/MovimientosCard";
+import SalidaManualDialog from "./SalidaManualDialog";
 
 // APIs necesarias para el modelo Prisma AccesoInstalacion
 import { getAllTipoAccesoInstalacion } from "../../api/tipoAccesoInstalacion";
@@ -188,6 +189,9 @@ export default function AccesoInstalacionForm({
 
   // Estado para detectar si el acceso está sellado
   const accesoSellado = item?.accesoSellado || false;
+  // Jornada importada de Relojcontrol (el formulario guarda las observaciones en mayúsculas): RRHH puede indicar la hora real al completarla
+  const esImportadoRelojcontrol = String(item?.observaciones || "").toUpperCase().startsWith("IMPORTADO DE RELOJCONTROL");
+  const [showSalidaManual, setShowSalidaManual] = useState(false);
   const tieneSalidaDefinitiva = item?.fechaHoraSalidaDefinitiva ? true : false;
 
   // Función para generar hora actual en formato HH:MM:SS
@@ -1090,7 +1094,7 @@ export default function AccesoInstalacionForm({
   };
 
   // Función para manejar la Salida Definitiva
-  const handleSalidaDefinitiva = async () => {
+  const handleSalidaDefinitiva = async (fechaHoraManual = null) => {
     try {
       // Validar que estemos en modo edición (necesitamos el ID del acceso)
       if (!modoEdicion || !item?.id) {
@@ -1121,7 +1125,7 @@ export default function AccesoInstalacionForm({
       // Llamar a la API para procesar salida definitiva (actualiza campos Y crea movimiento automáticamente)
       const { procesarSalidaDefinitiva } =
         await import("../../api/accesoInstalacion");
-      const accesoActualizado = await procesarSalidaDefinitiva(Number(item.id));
+      const accesoActualizado = await procesarSalidaDefinitiva(Number(item.id), fechaHoraManual ? fechaHoraManual.toISOString() : null);
 
       // Actualizar los valores del formulario con los datos actualizados
       setValue(
@@ -1377,9 +1381,20 @@ export default function AccesoInstalacionForm({
               modoEdicion={modoEdicion}
               accesoSellado={accesoSellado}
               readOnly={readOnly}
+              fechaEditable={esImportadoRelojcontrol}
             />
           )}
         </div>
+
+        <SalidaManualDialog
+          visible={showSalidaManual}
+          minFecha={movimientos.length ? movimientos.reduce((max, m) => (new Date(m.fechaHora) > max ? new Date(m.fechaHora) : max), new Date(0)) : null}
+          onHide={() => setShowSalidaManual(false)}
+          onConfirmar={(fecha) => {
+            setShowSalidaManual(false);
+            handleSalidaDefinitiva(fecha);
+          }}
+        />
 
         {/* SECCIÓN DE BOTONES - Actualizada para manejar sellado */}
         <div className="flex flex-column gap-3 mt-4">
@@ -1440,7 +1455,7 @@ export default function AccesoInstalacionForm({
                 icon="pi pi-sign-out"
                 className="p-button-warning"
                 type="button"
-                onClick={handleSalidaDefinitiva}
+                onClick={() => (esImportadoRelojcontrol ? setShowSalidaManual(true) : handleSalidaDefinitiva())}
                 disabled={loading || accesoSellado || tieneSalidaDefinitiva}
                 style={{ minWidth: "120px" }}
               />

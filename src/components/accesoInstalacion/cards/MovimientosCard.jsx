@@ -29,7 +29,8 @@ const MovimientosCard = ({
   tiposMovimientoAcceso = [],
   modoEdicion = false,
   accesoSellado = false,
-  readOnly = false
+  readOnly = false,
+  fechaEditable = false
 }) => {
   const [showDialog, setShowDialog] = useState(false);
   const [nuevoMovimiento, setNuevoMovimiento] = useState({
@@ -252,21 +253,44 @@ const MovimientosCard = ({
               <label htmlFor="fechaHoraMovimiento" className="font-semibold">
                 Fecha y Hora <span className="text-red-500">*</span>
               </label>
-              <div 
-                className="p-inputtext p-component w-full"
-                style={{ 
-                  backgroundColor: '#f8f9fa', 
-                  color: '#495057',
-                  fontWeight: 'bold',
-                  cursor: 'not-allowed',
-                  userSelect: 'none'
-                }}
-              >
-                {formatearFechaHora(nuevoMovimiento.fechaHora)}
-              </div>
-              <small className="p-d-block text-muted mt-1">
-                La fecha y hora se genera automáticamente
-              </small>
+              {fechaEditable ? (
+                <>
+                  {/* Jornada importada del reloj: RRHH registra el movimiento faltante con su hora real (no antes del último movimiento ni futura) */}
+                  <Calendar
+                    id="fechaHoraMovimiento"
+                    value={nuevoMovimiento.fechaHora}
+                    onChange={(e) => setNuevoMovimiento({ ...nuevoMovimiento, fechaHora: e.value })}
+                    showTime
+                    hourFormat="24"
+                    dateFormat="dd/mm/yy"
+                    minDate={ultimoMovimiento ? new Date(ultimoMovimiento.fechaHora) : undefined}
+                    maxDate={new Date()}
+                    showIcon
+                    className="w-full"
+                  />
+                  <small className="p-d-block text-muted mt-1">
+                    Indique la hora real del movimiento (jornada importada de Relojcontrol)
+                  </small>
+                </>
+              ) : (
+                <>
+                  <div 
+                    className="p-inputtext p-component w-full"
+                    style={{ 
+                      backgroundColor: '#f8f9fa', 
+                      color: '#495057',
+                      fontWeight: 'bold',
+                      cursor: 'not-allowed',
+                      userSelect: 'none'
+                    }}
+                  >
+                    {formatearFechaHora(nuevoMovimiento.fechaHora)}
+                  </div>
+                  <small className="p-d-block text-muted mt-1">
+                    La fecha y hora se genera automáticamente
+                  </small>
+                </>
+              )}
             </div>
 
             <div className="field">

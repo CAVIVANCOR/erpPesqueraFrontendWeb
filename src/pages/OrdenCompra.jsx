@@ -2663,7 +2663,7 @@ export default function OrdenCompra({ ruta }) {
             <p style={{ marginTop: 0 }}>
               Los siguientes <b>{dialogExcluidasRegistro.excluidas.length}</b> documento(s) fiscales tienen detracción y no se incluirán en el registro
               porque la detracción no está cancelada
-              {dialogExcluidasRegistro.plazo ? ` hasta el ${new Date(dialogExcluidasRegistro.plazo).toLocaleDateString("es-PE")} (quinto día hábil del mes siguiente)` : ""}.
+              {dialogExcluidasRegistro.plazo ? ` hasta el ${new Date(dialogExcluidasRegistro.plazo).toLocaleDateString("es-PE")} (fin del periodo)` : ""}. Su IGV saldrá en el Registro de Compras del mes en que se pague la detracción.
               Para incluirlos, registre el pago de la detracción en Tesorería y vuelva a exportar.
             </p>
             <DataTable value={dialogExcluidasRegistro.excluidas} size="small" scrollable scrollHeight="45vh" stripedRows>

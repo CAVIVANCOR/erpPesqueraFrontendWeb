@@ -169,9 +169,10 @@ export const obtenerDatosAccesoPrevio = async (numeroDocumento) => {
  * @param {number} id - ID del acceso a instalación
  * @returns {Promise<Object>} Acceso a instalación actualizado
  */
-export const procesarSalidaDefinitiva = async (id) => {
+export const procesarSalidaDefinitiva = async (id, fechaHora = null) => {
   try {
-    const res = await axios.put(`${API_URL}/${id}/salida-definitiva`, {}, { 
+    // fechaHora (opcional, ISO): hora real de la salida al completar una jornada importada del reloj; sin ella el servidor usa la hora actual
+    const res = await axios.put(`${API_URL}/${id}/salida-definitiva`, fechaHora ? { fechaHora } : {}, { 
       headers: getAuthHeader() 
     });
     return res.data;
@@ -182,7 +183,22 @@ export const procesarSalidaDefinitiva = async (id) => {
 };
 
 /**
- * Elimina un acceso a instalación
+ * Importa (o simula) las marcaciones de Relojcontrol de un rango de fechas como accesos del personal
+ * @param {{desde: string, hasta: string, simular: boolean}} params - Fechas en ISO (toISOString) y modo simulación
+ * @returns {Promise<Object>} Resumen de la importación
+ */
+export const importarMarcacionesRelojcontrol = async ({ desde, hasta, simular }) => {
+  // Los errores se propagan sin traducir: el diálogo muestra el mensaje específico del servidor (límites de la API, ApiKey, etc.)
+  const res = await axios.post(
+    `${API_URL}/importar-relojcontrol`,
+    { desde, hasta, simular: Boolean(simular) },
+    { headers: getAuthHeader(), timeout: 120000 },
+  );
+  return res.data;
+};
+
+/**
+ * Elimina un acceso a instalación por su ID
  * @param {number} id - ID del acceso a instalación a eliminar
  * @returns {Promise<Object>} Confirmación de eliminación
  */

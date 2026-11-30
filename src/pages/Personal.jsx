@@ -13,6 +13,7 @@ import { ConfirmDialog } from "primereact/confirmdialog";
 import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
 import PersonalForm from "../components/personal/PersonalForm";
+import ImportarMarcacionesRelojcontrolDialog from "../components/accesoInstalacion/ImportarMarcacionesRelojcontrolDialog";
 import { Tag } from "primereact/tag";
 import {
   getPersonal,
@@ -42,12 +43,15 @@ export default function PersonalPage({ ruta }) {
   // Obtener usuario autenticado para control de permisos
   const usuario = useAuthStore((state) => state.usuario);
   const permisos = usePermissions(ruta);
+  // La lectura de marcaciones crea accesos del personal: exige el permiso de crear en Accesos a Instalaciones (lo valida también el servidor)
+  const permisosAcceso = usePermissions("accesoInstalacion");
 
   // Verificar acceso al módulo
   if (!permisos.tieneAcceso || !permisos.puedeVer) {
     return <Navigate to="/sin-acceso" replace />;
   }
 
+  const [showImportarReloj, setShowImportarReloj] = useState(false);
   const [confirmState, setConfirmState] = useState({
     visible: false,
     row: null,
@@ -679,6 +683,11 @@ export default function PersonalPage({ ruta }) {
   return (
     <div className="p-m-4">
       <Toast ref={setToast} />
+      <ImportarMarcacionesRelojcontrolDialog
+        visible={showImportarReloj}
+        onHide={() => setShowImportarReloj(false)}
+        toast={{ current: toast }}
+      />
       <ConfirmDialog
         visible={confirmState.visible}
         onHide={() => setConfirmState({ visible: false, row: null })}
@@ -831,6 +840,23 @@ export default function PersonalPage({ ruta }) {
                   value={globalFilter}
                   onChange={(e) => setGlobalFilter(e.target.value)}
                   placeholder="Buscar personal..."
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 0.6 }}>
+                <Button
+                  label="Leer marcaciones"
+                  icon="pi pi-clock"
+                  severity="help"
+                  raised
+                  disabled={!permisosAcceso.puedeCrear}
+                  tooltip={
+                    permisosAcceso.puedeCrear
+                      ? "Traer las marcaciones de Relojcontrol (lo ya importado no se repite)"
+                      : "Requiere permiso de crear en Accesos a Instalaciones"
+                  }
+                  tooltipOptions={{ position: "top" }}
+                  onClick={() => setShowImportarReloj(true)}
                   style={{ width: "100%" }}
                 />
               </div>

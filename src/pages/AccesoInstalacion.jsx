@@ -13,6 +13,7 @@ import { InputText } from "primereact/inputtext";
 import { Calendar } from "primereact/calendar";
 import AccesoInstalacionForm from "../components/accesoInstalacion/AccesoInstalacionForm";
 import SalidaDialog from "../components/accesoInstalacion/SalidaDialog";
+import ImportarMarcacionesRelojcontrolDialog from "../components/accesoInstalacion/ImportarMarcacionesRelojcontrolDialog";
 import {
   getAllAccesoInstalacion,
   crearAccesoInstalacion,
@@ -62,6 +63,7 @@ export default function AccesoInstalacion({ ruta }) {
   const [sedes, setSedes] = useState([]);
   const [sedesFiltradas, setSedesFiltradas] = useState([]);
   const [showSalidaDialog, setShowSalidaDialog] = useState(false);
+  const [showImportarReloj, setShowImportarReloj] = useState(false);
 
   // Estado para filtro de estado de visitantes
   const [filtroEstado, setFiltroEstado] = useState("todos");
@@ -74,6 +76,8 @@ export default function AccesoInstalacion({ ruta }) {
     { label: "🔴 Solo Dentro", value: "dentro" },
     { label: "✅ Solo Salieron", value: "fuera" },
     { label: "👥 Todos", value: "todos" },
+    // Jornadas importadas del reloj con número impar de marcas: RRHH las completa o corrige y salen de esta lista al sellarse
+    { label: "⚠️ Marcas impares por completar", value: "porCompletar" },
   ];
 
   useEffect(() => {
@@ -261,7 +265,13 @@ export default function AccesoInstalacion({ ruta }) {
       // Aplicar filtro de estado
       if (estadoFiltro && estadoFiltro !== "todos") {
         data = data.filter((item) => {
-          if (estadoFiltro === "dentro") {
+          if (estadoFiltro === "porCompletar") {
+            // Importado de Relojcontrol (las observaciones pueden estar en mayúsculas tras editar) y aún sin sellar
+            return (
+              !item.accesoSellado &&
+              String(item.observaciones || "").toUpperCase().startsWith("IMPORTADO DE RELOJCONTROL")
+            );
+          } else if (estadoFiltro === "dentro") {
             return !item.fechaHoraSalidaDefinitiva; // Sin fecha de salida = está dentro
           } else if (estadoFiltro === "fuera") {
             return item.fechaHoraSalidaDefinitiva; // Con fecha de salida = ya salió
@@ -760,6 +770,22 @@ export default function AccesoInstalacion({ ruta }) {
                 style={{ flex: 1, display: "flex", flexDirection: "column" }}
               >
                 <label className="font-bold" style={{ textAlign: "center" }}>
+                  Reloj
+                </label>
+                <Button
+                  label="Importar marcas"
+                  icon="pi pi-download"
+                  className="p-button-info p-button-outlined"
+                  size="small"
+                  disabled={!permisos.puedeCrear}
+                  onClick={() => setShowImportarReloj(true)}
+                  tooltip={permisos.puedeCrear ? "Importar las marcaciones de Relojcontrol" : "No tiene permisos para crear"}
+                />
+              </div>
+              <div
+                style={{ flex: 1, display: "flex", flexDirection: "column" }}
+              >
+                <label className="font-bold" style={{ textAlign: "center" }}>
                   Salida
                 </label>
                 <Button
@@ -1036,6 +1062,13 @@ export default function AccesoInstalacion({ ruta }) {
           toast={toast}
         />
       </Dialog>
+
+      <ImportarMarcacionesRelojcontrolDialog
+        visible={showImportarReloj}
+        onHide={() => setShowImportarReloj(false)}
+        toast={toast}
+        onImportado={() => cargarItems()}
+      />
 
       <ConfirmDialog
         visible={showConfirm}
