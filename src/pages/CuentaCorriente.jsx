@@ -264,6 +264,12 @@ const CuentaCorriente = ({ ruta }) => {
                 {referencias.map((r) => (
                   <li key={`${r.tabla}-${r.campo}`}>
                     {r.descripcion}: <b>{r.cantidad}</b>
+                    {r.ids?.length > 0 && (
+                      <span>
+                        {" "}(ids {r.ids.join(", ")}
+                        {r.cantidad > r.ids.length ? ` y ${r.cantidad - r.ids.length} más` : ""})
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

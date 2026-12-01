@@ -8,7 +8,9 @@ import { Button } from "primereact/button";
 import {
   crearCuentaCorriente,
   actualizarCuentaCorriente,
+  corregirAuditoriaCuentaCorriente,
 } from "../../api/cuentaCorriente";
+import { mensajeDeError } from "../../utils/mensajeError";
 import { getEmpresas } from "../../api/empresa";
 import { getBancos } from "../../api/banco";
 import { getMonedas } from "../../api/moneda";
@@ -236,13 +238,7 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
       fechaCierre: fechaCierre || null,
       cuentaContableId: Number(cuentaContableId),
       activa: activa,
-      creadoPorId: isEdit
-        ? undefined
-        : user?.personalId
-          ? Number(user.personalId)
-          : null,
-      actualizadoPorId:
-        isEdit && user?.personalId ? Number(user.personalId) : null,
+      // Quién crea o modifica lo registra el servidor con el usuario autenticado: el formulario ya no lo envía
     };
 
     try {
@@ -675,12 +671,29 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
                   fechaActualizacion: "actualizadoEn",
                   actualizadoPor: "actualizadoPorId",
                 }}
+                // `id` y `value`: el diálogo muestra por `value` y su selector de edición por `id`
                 usuarios={personalAuditoria.map((p) => ({
+                  id: Number(p.id),
                   label: `${p.nombres} ${p.apellidos}`.trim(),
                   value: Number(p.id),
                   urlFotoPersona: p.urlFotoPersona,
                 }))}
                 esSuperUsuario={Boolean(user?.esSuperUsuario)}
+                // Solo el superusuario corrige la auditoría: se guarda aparte porque "Actualizar" siempre estampa la fecha actual
+                onSave={async (corregido) => {
+                  try {
+                    await corregirAuditoriaCuentaCorriente(cuenta.id, {
+                      creadoPorId: corregido.creadoPor ?? null,
+                      actualizadoPorId: corregido.actualizadoPor ?? null,
+                      creadoEn: corregido.fechaCreacion ? new Date(corregido.fechaCreacion).toISOString() : undefined,
+                      actualizadoEn: corregido.fechaActualizacion ? new Date(corregido.fechaActualizacion).toISOString() : undefined,
+                    });
+                    toast.current?.show({ severity: "success", summary: "Auditoría corregida", detail: "Los datos de auditoría de la cuenta se actualizaron", life: 4000 });
+                    onClose(true);
+                  } catch (error) {
+                    toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudo corregir la auditoría"), life: 8000 });
+                  }
+                }}
                 buttonProps={{
                   label: "Ver Auditoría",
                   className: "p-button-info",

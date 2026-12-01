@@ -46,6 +46,16 @@ export const crearCuentaCorriente = async (cuentaData) => {
 };
 
 /**
+ * Corrige los datos de auditoría de una cuenta (solo superusuario)
+ * @param {number} id - ID de la cuenta corriente
+ * @param {Object} datos - { creadoPorId, creadoEn, actualizadoPorId, actualizadoEn }
+ */
+export const corregirAuditoriaCuentaCorriente = async (id, datos) => {
+  const response = await axios.put(`${API_URL}/${id}/auditoria`, datos, { headers: getAuthHeader() });
+  return response.data;
+};
+
+/**
  * Actualiza una cuenta corriente existente
  * @param {number} id - ID de la cuenta corriente
  * @param {Object} cuentaData - Datos actualizados de la cuenta
