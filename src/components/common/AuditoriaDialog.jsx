@@ -65,7 +65,7 @@ import { Divider } from "primereact/divider";
 import { Dropdown } from "primereact/dropdown";
 import { Calendar } from "primereact/calendar";
 import { Message } from "primereact/message";
-import { formatearFecha } from "../../utils/utils";
+import { formatearFechaHora } from "../../utils/utils";
 import { Avatar } from "primereact/avatar";
 
 const AuditoriaDialog = ({
@@ -290,7 +290,7 @@ const AuditoriaDialog = ({
                         </span>
                       )}
                       <strong style={{ fontSize: "0.9rem" }}>
-                        {formatearFecha(editando ? fechaCreacion : fechaCreacionOriginal)}
+                        {formatearFechaHora(editando ? fechaCreacion : fechaCreacionOriginal)}
                       </strong>
                     </div>
                   )}
@@ -423,7 +423,7 @@ const AuditoriaDialog = ({
                         </span>
                       )}
                       <strong style={{ fontSize: "0.9rem" }}>
-                        {formatearFecha(editando ? fechaActualizacion : fechaActualizacionOriginal)}
+                        {formatearFechaHora(editando ? fechaActualizacion : fechaActualizacionOriginal)}
                       </strong>
                     </div>
                   )}

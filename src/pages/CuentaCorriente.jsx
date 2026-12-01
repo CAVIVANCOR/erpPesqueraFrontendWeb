@@ -58,6 +58,15 @@ const CuentaCorriente = ({ ruta }) => {
   const [estadoFiltro, setEstadoFiltro] = useState("TODOS");
   const [filtroSaldo, setFiltroSaldo] = useState("CON_SALDO"); // ✅ NUEVO: Por defecto muestra con saldo
   const [globalFilterValue, setGlobalFilterValue] = useState("");
+  // Posición de la tabla: página y filas por página (se conservan al guardar un registro)
+  const [first, setFirst] = useState(0);
+  const [filasPorPagina, setFilasPorPagina] = useState(20);
+
+  // Al cambiar un filtro o la búsqueda el usuario empieza de nuevo desde la primera página
+  useEffect(() => {
+    setFirst(0);
+  }, [empresaFiltro, bancoFiltro, cuentaContableFiltro, estadoFiltro, filtroSaldo, globalFilterValue]);
+
   useEffect(() => {
     cargarDatosIniciales();
   }, []);
@@ -361,46 +370,35 @@ const CuentaCorriente = ({ ruta }) => {
         // Si es edición, actualizar solo ese registro sin recargar toda la lista
         try {
           setLoading(true);
-          const cuentaActualizada = await getAllCuentaCorriente();
-          const cuentaConSaldo = cuentaActualizada.find(
-            (c) => c.id === cuentaEditada.id,
-          );
+          // Se recarga la lista completa desde el servidor (con su saldoActual) y se vuelven a aplicar los filtros activos:
+          // el reemplazo manual de una sola fila usaba un saldo recalculado aparte y dejaba la lista desincronizada.
+          const cuentasFrescas = await getAllCuentaCorriente();
+          setTodasLasCuentas(cuentasFrescas);
+          aplicarFiltros(cuentasFrescas);
 
-          if (cuentaConSaldo) {
-            // Cargar saldo actualizado
-            try {
-              const ultimoSaldo = await getUltimoSaldoCuenta(cuentaConSaldo.id);
-              cuentaConSaldo.saldoActual = ultimoSaldo?.saldoActual || 0;
-            } catch (error) {
-              console.error("Error al cargar saldo:", error);
-              cuentaConSaldo.saldoActual = 0;
-            }
+          // Resaltar el registro editado
+          setCuentaEditadaId(cuentaEditada.id);
+          setTimeout(() => {
+            setCuentaEditadaId(null);
+          }, 3000);
 
-            // Actualizar en todasLasCuentas
-            const nuevasTodasCuentas = todasLasCuentas.map((c) =>
-              c.id === cuentaEditada.id ? cuentaConSaldo : c,
-            );
-            setTodasLasCuentas(nuevasTodasCuentas);
-
-            // Actualizar en cuentas (lista filtrada) manteniendo el orden
-            const nuevasCuentas = cuentas.map((c) =>
-              c.id === cuentaEditada.id ? cuentaConSaldo : c,
-            );
-            setCuentas(nuevasCuentas);
-
-            // Resaltar el registro editado
-            setCuentaEditadaId(cuentaEditada.id);
-            setTimeout(() => {
-              setCuentaEditadaId(null);
-            }, 3000);
-
-            toast.current.show({
-              severity: "success",
-              summary: "Actualizado",
-              detail: "Cuenta corriente actualizada correctamente",
-              life: 2000,
-            });
-          }
+          // Si tras guardar la cuenta ya no cumple los filtros activos (estado, saldo, banco...), se avisa en lugar de dejarla "desaparecer"
+          const editadaFresca = cuentasFrescas.find((c) => Number(c.id) === Number(cuentaEditada.id));
+          const sigueVisible = editadaFresca && [
+            !empresaFiltro || Number(editadaFresca.empresaId) === Number(empresaFiltro),
+            !bancoFiltro || Number(editadaFresca.bancoId) === Number(bancoFiltro),
+            !cuentaContableFiltro || Number(editadaFresca.cuentaContableId) === Number(cuentaContableFiltro),
+            estadoFiltro === "TODOS" || (estadoFiltro === "ACTIVAS" ? editadaFresca.activa === true && !editadaFresca.fechaCierre : estadoFiltro === "CERRADAS" ? editadaFresca.fechaCierre !== null : editadaFresca.activa === false),
+            filtroSaldo === "TODAS" || (filtroSaldo === "CON_SALDO" ? Number(editadaFresca.saldoActual || 0) > 0 : Number(editadaFresca.saldoActual || 0) <= 0),
+          ].every(Boolean);
+          toast.current.show({
+            severity: sigueVisible ? "success" : "warn",
+            summary: "Actualizado",
+            detail: sigueVisible
+              ? "Cuenta corriente actualizada correctamente"
+              : `La cuenta ${cuentaEditada.numeroCuenta} se guardó, pero no se muestra porque no cumple los filtros activos (empresa, banco, cuenta contable, estado o saldo). Cambie los filtros para verla.`,
+            life: sigueVisible ? 2000 : 10000,
+          });
         } catch (error) {
           console.error("Error al actualizar cuenta:", error);
           toast.current.show({
@@ -850,7 +848,13 @@ const CuentaCorriente = ({ ruta }) => {
           value={cuentas}
           loading={loading}
           paginator
-          rows={20}
+          // Página y filas por página controladas: al guardar y recargar la lista se vuelve a la misma página donde estaba el usuario
+          first={Math.min(first, Math.max(0, Math.floor((cuentas.length - 1) / filasPorPagina)) * filasPorPagina)}
+          rows={filasPorPagina}
+          onPage={(e) => {
+            setFirst(e.first);
+            setFilasPorPagina(e.rows);
+          }}
           rowsPerPageOptions={[20, 40, 80, 120]}
           emptyMessage="No hay cuentas corrientes registradas"
           globalFilter={globalFilterValue}
