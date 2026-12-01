@@ -103,7 +103,8 @@ const getEmpresaNombre = (empresaId, empresas) => {
  * @param {number|string} props.value - ID de la entidad seleccionada
  * @param {Function} props.onChange - Callback cuando se selecciona una entidad (recibe el ID)
  * @param {number|string} props.empresaIdPreseleccionada - ID de empresa a preseleccionar
- * @param {string} props.tipoEntidadFiltro - Filtro por tipo: 'CLIENTE', 'PROVEEDOR', 'AMBOS', null=todos
+ * @param {string} props.tipoEntidadFiltro - (Ya no restringe) Se conserva por compatibilidad con los formularios que lo envían: el selector
+ *   siempre busca en TODAS las entidades y el usuario filtra por rol (Proveedores / Clientes / Ambos) desde el diálogo.
  * @param {string} props.label - Etiqueta personalizada (ej: "Cliente", "Proveedor", "Contratista")
  * @param {boolean} props.disabled - Si el selector está deshabilitado
  * @param {boolean} props.required - Si el campo es obligatorio
@@ -136,6 +137,8 @@ const EntidadComercialSelector = ({
   // Todas las entidades comerciales tienen empresaId = 1 después de la normalización
   const [empresaFiltro, setEmpresaFiltro] = useState(1);
   const [tipoFiltro, setTipoFiltro] = useState(null);
+  // Filtro opcional por rol (null = todas las entidades, sin restricción)
+  const [rolFiltro, setRolFiltro] = useState(null);
   const [entidades, setEntidades] = useState([]);
   const [empresas, setEmpresas] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -231,19 +234,19 @@ const EntidadComercialSelector = ({
   const entidadesFiltradosPorEmpresa = useMemo(() => {
     // El filtro por tipo (CLIENTE / PROVEEDOR / AMBOS) se aplica siempre que el llamador lo indique;
     // antes se ignoraba cuando había empresa seleccionada, y como la empresa es siempre 1 nunca se aplicaba.
+    // El selector muestra TODAS las entidades; solo se filtra por rol cuando el usuario lo elige en el diálogo (rolFiltro).
+    // El rol se reconoce por la bandera de la entidad o, si no la tiene, por la de su tipo de entidad, para que una ficha sin
+    // banderas (ej. importada) no quede fuera de la búsqueda.
+    const esCliente = (e) => e.esCliente === true || e.tipoEntidad?.esCliente === true;
+    const esProveedor = (e) => e.esProveedor === true || e.tipoEntidad?.esProveedor === true;
     const aplicarFiltroTipo = (lista) => {
-      if (!tipoEntidadFiltro) {
-        return lista;
-      }
-
-      switch (tipoEntidadFiltro.toUpperCase()) {
+      switch (rolFiltro) {
         case 'CLIENTE':
-          return lista.filter((e) => e.esCliente === true);
+          return lista.filter(esCliente);
         case 'PROVEEDOR':
-        case 'CONTRATISTA':
-          return lista.filter((e) => e.esProveedor === true);
+          return lista.filter(esProveedor);
         case 'AMBOS':
-          return lista.filter((e) => e.esCliente === true && e.esProveedor === true);
+          return lista.filter((e) => esCliente(e) && esProveedor(e));
         default:
           return lista;
       }
@@ -257,7 +260,7 @@ const EntidadComercialSelector = ({
       (entidad) => Number(entidad.empresaId) === Number(empresaFiltro)
     );
     return aplicarFiltroTipo(filtradas);
-  }, [entidadesConFiltroEstado, empresaFiltro, tipoEntidadFiltro]);
+  }, [entidadesConFiltroEstado, empresaFiltro, rolFiltro]);
 
   // Verificar si la empresa seleccionada tiene entidades
   const empresaTieneEntidades = useMemo(() => {
@@ -331,6 +334,7 @@ const EntidadComercialSelector = ({
     setGlobalFilterValue("");
     // No resetear empresaFiltro para mantener la preselección
     setTipoFiltro(null);
+    setRolFiltro(null);
   };
 
   /**
@@ -342,6 +346,7 @@ const EntidadComercialSelector = ({
     // ✅ Restaurar empresaFiltro a 1 (siempre)
     setEmpresaFiltro(1);
     setTipoFiltro(null);
+    setRolFiltro(null);
   };
 
   /**
@@ -407,9 +412,29 @@ const EntidadComercialSelector = ({
   /**
    * Header de la tabla con búsqueda
    */
+  const ROLES = [
+    { valor: null, etiqueta: "Todos" },
+    { valor: "PROVEEDOR", etiqueta: "Proveedores" },
+    { valor: "CLIENTE", etiqueta: "Clientes" },
+    { valor: "AMBOS", etiqueta: "Ambos" },
+  ];
+
   const header = (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem", gap: "0.5rem", flexWrap: "wrap" }}>
       <h4 style={{ margin: 0 }}>Entidades</h4>
+      {/* Filtro opcional por rol: por defecto se buscan TODAS las entidades */}
+      <div style={{ display: "flex", gap: "0.25rem" }}>
+        {ROLES.map((r) => (
+          <Button
+            key={r.etiqueta}
+            type="button"
+            label={r.etiqueta}
+            size="small"
+            outlined={rolFiltro !== r.valor}
+            onClick={() => setRolFiltro(r.valor)}
+          />
+        ))}
+      </div>
       <span className="p-input-icon-left">
         <i className="pi pi-search" />
         <InputText
