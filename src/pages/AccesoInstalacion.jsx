@@ -13,7 +13,7 @@ import { InputText } from "primereact/inputtext";
 import { Calendar } from "primereact/calendar";
 import AccesoInstalacionForm from "../components/accesoInstalacion/AccesoInstalacionForm";
 import SalidaDialog from "../components/accesoInstalacion/SalidaDialog";
-import ImportarMarcacionesRelojcontrolDialog from "../components/accesoInstalacion/ImportarMarcacionesRelojcontrolDialog";
+import BotonImportarMarcaciones from "../components/accesoInstalacion/BotonImportarMarcaciones";
 import {
   getAllAccesoInstalacion,
   crearAccesoInstalacion,
@@ -63,7 +63,6 @@ export default function AccesoInstalacion({ ruta }) {
   const [sedes, setSedes] = useState([]);
   const [sedesFiltradas, setSedesFiltradas] = useState([]);
   const [showSalidaDialog, setShowSalidaDialog] = useState(false);
-  const [showImportarReloj, setShowImportarReloj] = useState(false);
 
   // Estado para filtro de estado de visitantes
   const [filtroEstado, setFiltroEstado] = useState("todos");
@@ -772,15 +771,7 @@ export default function AccesoInstalacion({ ruta }) {
                 <label className="font-bold" style={{ textAlign: "center" }}>
                   Reloj
                 </label>
-                <Button
-                  label="Importar marcas"
-                  icon="pi pi-download"
-                  className="p-button-info p-button-outlined"
-                  size="small"
-                  disabled={!permisos.puedeCrear}
-                  onClick={() => setShowImportarReloj(true)}
-                  tooltip={permisos.puedeCrear ? "Importar las marcaciones de Relojcontrol" : "No tiene permisos para crear"}
-                />
+                <BotonImportarMarcaciones className="p-button-info p-button-outlined" size="small" onImportado={() => cargarItems()} />
               </div>
               <div
                 style={{ flex: 1, display: "flex", flexDirection: "column" }}
@@ -1062,13 +1053,6 @@ export default function AccesoInstalacion({ ruta }) {
           toast={toast}
         />
       </Dialog>
-
-      <ImportarMarcacionesRelojcontrolDialog
-        visible={showImportarReloj}
-        onHide={() => setShowImportarReloj(false)}
-        toast={toast}
-        onImportado={() => cargarItems()}
-      />
 
       <ConfirmDialog
         visible={showConfirm}

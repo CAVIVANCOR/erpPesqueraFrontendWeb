@@ -22,6 +22,24 @@ export async function getPlanillaById(id) {
   return res.data;
 }
 
+/** Trabajadores hábiles de un periodo con sus días laborados (jornadas del reloj y manuales). Params: empresaId, fechaInicio, fechaFin, periodicidadDias. */
+export async function getDiasLaborados(params) {
+  const res = await axios.get(`${API_URL}/dias-laborados`, { headers: getAuthHeaders(), params });
+  return res.data;
+}
+
+/** Agrega o quita jornadas manuales de un trabajador: { personalId, fechaInicio, fechaFin, agregar, quitar, horaEntrada, horaSalida, usuarioId } */
+export async function guardarDiasLaborados(data) {
+  const res = await axios.put(`${API_URL}/dias-laborados`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Marcaciones (jornadas de control de acceso) de los trabajadores de la planilla dentro de su periodo. Solo lectura. */
+export async function getMarcacionesPlanilla(id) {
+  const res = await axios.get(`${API_URL}/${id}/marcaciones`, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Boleta mensual de un trabajador (formato R08 de PLAME): consolida todas las planillas del mes de la empresa. */
 export async function getBoletaMensual(params) {
   const res = await axios.get(`${API_URL}/boleta-mensual`, { headers: getAuthHeaders(), params });

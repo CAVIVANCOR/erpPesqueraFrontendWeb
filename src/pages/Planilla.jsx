@@ -18,6 +18,7 @@ import { Tag } from "primereact/tag";
 import {
   getPlanillas,
   getPlanillaById,
+  getMarcacionesPlanilla,
   getBoletaMensual,
   generarPlanilla,
   regenerarPlanilla,
@@ -64,6 +65,8 @@ const Planilla = ({ ruta }) => {
   const toast = useRef(null);
   const [planillas, setPlanillas] = useState([]);
   const [detalles, setDetalles] = useState({});
+  // Marcaciones por planilla (solo lectura), cargadas junto con el detalle
+  const [marcaciones, setMarcaciones] = useState({});
   const [loading, setLoading] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -132,6 +135,13 @@ const Planilla = ({ ruta }) => {
       setDetalles((actuales) => ({ ...actuales, [id]: detalle }));
     } catch (error) {
       mostrarError(error, "No se pudo cargar el detalle de la planilla");
+    }
+    // Las marcaciones sustentan los días de la boleta; si fallan, la planilla se sigue viendo y se avisa aparte
+    try {
+      const datos = await getMarcacionesPlanilla(id);
+      setMarcaciones((actuales) => ({ ...actuales, [id]: datos }));
+    } catch (error) {
+      mostrarError(error, "No se pudieron cargar las marcaciones de la planilla");
     }
   };
 
@@ -400,6 +410,63 @@ const Planilla = ({ ruta }) => {
     return <Tag value={concepto.naturaleza} severity={severidad} />;
   };
 
+  const ABREVIATURA_MOVIMIENTO = {
+    "INGRESO INICIAL": "Ingreso",
+    "SALIDA TEMPORAL": "Sal. temporal",
+    "INGRESO TEMPORAL": "Ing. temporal",
+    "SALIDA DEFINITIVA": "Salida",
+  };
+
+  const horaPeru = (fechaHora) => new Date(fechaHora).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Lima" });
+
+  // Marcaciones del trabajador en el periodo de la planilla: solo lectura (se corrigen en Accesos a Instalaciones)
+  const marcacionesTrabajadorTemplate = (planilla, trabajador) => {
+    const datos = marcaciones[planilla.id];
+    if (!datos) {
+      return (
+        <div style={{ padding: "0.5rem 0" }}>
+          <i className="pi pi-spin pi-spinner" /> Cargando marcaciones...
+        </div>
+      );
+    }
+    const delTrabajador = (datos.trabajadores || []).find((m) => String(m.personalId) === String(trabajador.personalId));
+    const jornadas = delTrabajador?.jornadas || [];
+    const totales = delTrabajador?.totales || { dias: 0, horas: 0, abiertas: 0 };
+    return (
+      <div style={{ marginTop: "1rem" }}>
+        <h5 style={{ margin: "0 0 0.5rem 0" }}>
+          Marcaciones del periodo <small style={{ color: "#666", fontWeight: "normal" }}>(solo lectura)</small>
+        </h5>
+        <DataTable value={jornadas} size="small" showGridlines dataKey="accesoId" emptyMessage="Sin marcaciones en el periodo (el trabajador no marca asistencia o no hay registros importados)">
+          <Column
+            header="Día"
+            body={(j) => {
+              const fecha = new Date(`${j.dia}T12:00:00-05:00`);
+              return `${fecha.toLocaleDateString("es-PE", { weekday: "short", timeZone: "America/Lima" })} ${j.dia.split("-").reverse().join("/")}`;
+            }}
+            style={{ width: 150 }}
+          />
+          <Column
+            header="Marcas"
+            body={(j) =>
+              j.marcas.map((m, i) => (
+                <span key={i} style={{ marginRight: 14, whiteSpace: "nowrap" }}>
+                  <strong>{horaPeru(m.fechaHora)}</strong> <small style={{ color: "#666" }}>{ABREVIATURA_MOVIMIENTO[m.movimiento] || m.movimiento}</small>
+                </span>
+              ))
+            }
+          />
+          <Column header="Horas" body={(j) => (j.estado === "COMPLETA" ? j.horasTrabajadas.toFixed(2) : <small style={{ color: "#666" }}>{j.horasTrabajadas.toFixed(2)} (parcial)</small>)} style={{ width: 120, textAlign: "right" }} />
+          <Column header="Estado" body={(j) => <Tag value={j.estado === "COMPLETA" ? "COMPLETA" : "ABIERTA"} severity={j.estado === "COMPLETA" ? "success" : "warning"} />} style={{ width: 110 }} />
+        </DataTable>
+        <small style={{ color: "#666" }}>
+          {totales.dias} día(s) con marcas · {totales.horas.toFixed(2)} h en jornadas con ingreso y salida
+          {totales.abiertas > 0 && ` · ${totales.abiertas} jornada(s) abierta(s): complételas en Accesos a Instalaciones (filtro "Marcas impares por completar")`}
+        </small>
+      </div>
+    );
+  };
+
   // Conceptos de la boleta de un trabajador (se pueden corregir solo en una planilla PENDIENTE)
   const conceptosExpansionTemplate = (planilla) => (trabajador) => (
     <div style={{ padding: "0.5rem 1rem" }}>
@@ -426,6 +493,7 @@ const Planilla = ({ ruta }) => {
           style={{ width: 70 }}
         />
       </DataTable>
+      {marcacionesTrabajadorTemplate(planilla, trabajador)}
     </div>
   );
 

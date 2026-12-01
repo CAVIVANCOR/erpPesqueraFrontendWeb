@@ -1,6 +1,6 @@
 // src/components/planilla/PlanillaForm.jsx
 // Datos para generar una planilla: empresa, periodo y periodicidad. Al guardar se calculan las boletas.
-import React from "react";
+import React, { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "primereact/button";
 import { Calendar } from "primereact/calendar";
@@ -8,6 +8,7 @@ import { Dropdown } from "primereact/dropdown";
 import { InputText } from "primereact/inputtext";
 import { classNames } from "primereact/utils";
 import EmpresaSelector from "../common/EmpresaSelector";
+import DiasLaboradosDialog from "./DiasLaboradosDialog";
 
 // Valor del combo para la planilla por temporada o faena (sin periodicidad fija)
 const TEMPORADA = "temporada";
@@ -20,9 +21,11 @@ const PERIODICIDADES = [
 ];
 
 export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = false }) {
+  const [diasVisible, setDiasVisible] = useState(false);
   const {
     control,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm({
     defaultValues: {
@@ -49,6 +52,13 @@ export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = 
   };
 
   const fila = { display: "flex", gap: 10, marginTop: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" };
+
+  // Periodo que se está armando: los días laborados se revisan ANTES de generar la planilla
+  const empresaSel = watch("empresaId");
+  const inicioSel = watch("fechaInicio");
+  const finSel = watch("fechaFin");
+  const periodicidadSel = watch("periodicidad");
+  const periodoListo = Boolean(empresaSel && inicioSel && finSel && finSel >= inicioSel);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="p-fluid">
@@ -152,10 +162,29 @@ export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = 
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 18 }}>
+        <Button
+          type="button"
+          label="Días laborados por trabajador"
+          icon="pi pi-users"
+          severity="info"
+          raised
+          size="small"
+          disabled={loading || !periodoListo}
+          tooltip={periodoListo ? "Ver y completar los días laborados de cada trabajador antes de generar" : "Elija empresa, inicio y fin del periodo"}
+          tooltipOptions={{ position: "top", showOnDisabled: true }}
+          onClick={() => setDiasVisible(true)}
+        />
+        <div style={{ display: "flex", gap: 8 }}>
         <Button type="button" label="Cancelar" icon="pi pi-times" onClick={onCancel} disabled={loading} className="p-button-warning" severity="warning" raised size="small" />
         <Button type="submit" label="Generar planilla" icon="pi pi-cog" loading={loading} disabled={loading} className="p-button-success" severity="success" raised size="small" />
+        </div>
       </div>
+      <DiasLaboradosDialog
+        visible={diasVisible}
+        onHide={() => setDiasVisible(false)}
+        periodo={periodoListo ? { empresaId: Number(empresaSel), fechaInicio: inicioSel, fechaFin: finSel, periodicidadDias: periodicidadSel === TEMPORADA ? null : Number(periodicidadSel) } : null}
+      />
     </form>
   );
 }
