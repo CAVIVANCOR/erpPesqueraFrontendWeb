@@ -14,10 +14,15 @@ import { getBancos } from "../../api/banco";
 import { getMonedas } from "../../api/moneda";
 import { getAllTipoCuentaCorriente } from "../../api/tipoCuentaCorriente";
 import PlanCuentaContableSelector from "../common/PlanCuentaContableSelector";
+import AuditoriaDialog from "../common/AuditoriaDialog";
+import { getPersonal } from "../../api/personal";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 
 const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
-  const user = useAuthStore((state) => state.user);
+  // El store guarda al usuario autenticado en `usuario` (antes se leía `state.user`, que no existe: nunca se registraba quién creó o editó la cuenta)
+  const user = useAuthStore((state) => state.usuario);
+  // Personal para mostrar quién creó y quién modificó la cuenta (AuditoriaDialog)
+  const [personalAuditoria, setPersonalAuditoria] = useState([]);
 
   // Estados del formulario
   const [empresaId, setEmpresaId] = useState(null);
@@ -54,6 +59,15 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
       cargarDatosCuenta();
     }
   }, [isEdit, cuenta]);
+
+  useEffect(() => {
+    if (!isEdit) return;
+    getPersonal()
+      .then((data) => setPersonalAuditoria(data || []))
+      .catch(() =>
+        toast.current?.show({ severity: "warn", summary: "Auditoría", detail: "No se pudo cargar el personal para mostrar quién creó y modificó la cuenta", life: 5000 }),
+      );
+  }, [isEdit]);
 
   const cargarCatalogos = async () => {
     try {
@@ -644,11 +658,36 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
           style={{
             display: "flex",
             justifyContent: "flex-end",
+            alignItems: "center",
             gap: "12px",
             paddingTop: "16px",
             borderTop: "1px solid #e5e7eb",
           }}
         >
+          {/* Auditoría (solo en edición): componente genérico del sistema */}
+          {isEdit && cuenta?.id && (
+            <div style={{ flex: 1 }}>
+              <AuditoriaDialog
+                data={cuenta}
+                fieldMapping={{
+                  fechaCreacion: "creadoEn",
+                  creadoPor: "creadoPorId",
+                  fechaActualizacion: "actualizadoEn",
+                  actualizadoPor: "actualizadoPorId",
+                }}
+                usuarios={personalAuditoria.map((p) => ({
+                  label: `${p.nombres} ${p.apellidos}`.trim(),
+                  value: Number(p.id),
+                  urlFotoPersona: p.urlFotoPersona,
+                }))}
+                esSuperUsuario={Boolean(user?.esSuperUsuario)}
+                buttonProps={{
+                  label: "Ver Auditoría",
+                  className: "p-button-info",
+                }}
+              />
+            </div>
+          )}
           <Button
             label="Cancelar"
             icon="pi pi-times"
