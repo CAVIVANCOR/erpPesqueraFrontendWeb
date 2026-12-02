@@ -77,7 +77,6 @@ const Vacaciones = ({ ruta }) => {
   const [tipos, setTipos] = useState([]);
   const [personal, setPersonal] = useState([]);
   const [saldos, setSaldos] = useState([]);
-  const [filasExpandidas, setFilasExpandidas] = useState(null);
   const [suspensiones, setSuspensiones] = useState([]);
   const [filtroEstado, setFiltroEstado] = useState(null);
   const [calendario, setCalendario] = useState({ trabajadores: [] });
@@ -301,6 +300,11 @@ const Vacaciones = ({ ruta }) => {
   };
 
   const saldosFiltrados = useMemo(() => filtrarTexto(saldos), [saldos, filtroTexto]);
+  // Una fila por periodo; quien aún no tiene periodos aparece en una sola fila indicándolo
+  const filasPeriodos = useMemo(
+    () => saldosFiltrados.flatMap((s) => (s.periodos.length ? s.periodos.map((p) => ({ ...s, periodo: p, clave: `${s.personalId}-${p.id}` })) : [{ ...s, periodo: null, clave: `${s.personalId}-sin` }])),
+    [saldosFiltrados],
+  );
   const periodosDelPersonal = (id) => saldos.find((s) => s.personalId === Number(id))?.periodos.filter((p) => p.estado !== "COMPLETO") || [];
   const tipoSeleccionado = tipos.find((t) => Number(t.id) === Number(dialogoSusp?.tipoSuspensionLaboralId));
   const barra = (
@@ -336,42 +340,34 @@ const Vacaciones = ({ ruta }) => {
                 <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} size="small" style={{ width: "auto" }} />
               </>
             )}
+            {permisos.puedeCrear && <Button label="Nueva vacación" icon="pi pi-plus" onClick={() => nuevaSuspension()} disabled={!empresaId} size="small" style={{ width: "auto" }} />}
             <Button label="Excel" icon="pi pi-file-excel" severity="success" outlined size="small" onClick={excelSaldos} disabled={!saldos.length} />
           </div>
-          <DataTable
-            value={saldosFiltrados}
-            loading={cargando}
-            dataKey="personalId"
-            expandedRows={filasExpandidas}
-            onRowToggle={(e) => setFilasExpandidas(e.data)}
-            rowExpansionTemplate={(s) => (
-              <DataTable value={s.periodos} size="small" emptyMessage="Sin periodos: use Generar periodos (el trabajador necesita fecha de ingreso).">
-                <Column header="Periodo" body={(p) => `${p.numeroPeriodo}: ${formatearFecha(p.fechaInicio)} al ${formatearFecha(p.fechaFin)}`} />
-                <Column field="diasDerecho" header="Derecho" />
-                <Column header="Vendidos" body={(p) => (
-                  <span>{p.diasVendidos} {permisos.puedeEditar && <Button icon="pi pi-pencil" text size="small" onClick={() => setDialogoVenta({ id: p.id, diasVendidos: p.diasVendidos })} />}</span>
-                )} />
-                <Column field="gozados" header="Gozados" />
-                <Column field="programados" header="Programados" />
-                <Column field="pendientes" header="Pendientes" />
-                <Column header="Tramos" body={(p) => p.tramos.map((t) => `${formatearFecha(t.fechaInicio)}-${formatearFecha(t.fechaFin)} (${t.dias}d ${t.estado[0]})`).join(" | ") || "-"} />
-                <Column header="Límite de goce" body={(p) => formatearFecha(p.fechaLimiteGoce)} />
-                <Column header="Estado" body={(p) => <Tag value={p.estado} severity={ESTADO_PERIODO[p.estado]} />} />
-                <Column header="" body={(p) => p.estado !== "COMPLETO" && permisos.puedeCrear && <Button label="Registrar" icon="pi pi-plus" text size="small" onClick={() => nuevaSuspension(s.personalId, p.id)} />} />
-              </DataTable>
-            )}
-            emptyMessage="Sin datos"
-          >
-            <Column expander style={{ width: "3rem" }} />
+          {/* Una fila por periodo vacacional (sin filas expandibles): cada acción está en su propia fila */}
+          <DataTable value={filasPeriodos} loading={cargando} dataKey="clave" paginator rows={15} emptyMessage="Sin datos: use Generar periodos (el trabajador necesita fecha de ingreso)" size="small" stripedRows>
             <Column field="trabajador" header="Trabajador" sortable />
             <Column field="cargo" header="Cargo" />
-            <Column header="Ingreso" body={(s) => formatearFecha(s.fechaIngreso)} />
-            <Column header="Rem. diaria" body={(s) => moneda(s.remuneracionDiaria)} style={{ textAlign: "right" }} />
-            <Column header="Gozados" body={(s) => s.totales.gozados} />
-            <Column header="Programados" body={(s) => s.totales.programados} />
-            <Column header="Pendientes" body={(s) => s.totales.pendientes} sortable sortField="totales.pendientes" />
-            <Column header="Monetización pendiente" body={(s) => moneda(s.totales.monetizacionPendiente)} style={{ textAlign: "right" }} />
-            <Column header="Situación" body={(s) => <Tag value={SITUACION[s.situacion]?.etiqueta} severity={SITUACION[s.situacion]?.severidad} />} />
+            <Column header="Ingreso" body={(f) => formatearFecha(f.fechaIngreso)} />
+            <Column header="Periodo" body={(f) => (f.periodo ? `${f.periodo.numeroPeriodo}: ${formatearFecha(f.periodo.fechaInicio)} al ${formatearFecha(f.periodo.fechaFin)}` : "Sin periodos")} />
+            <Column header="Derecho" body={(f) => f.periodo?.diasDerecho ?? ""} style={{ textAlign: "center" }} />
+            <Column header="Vendidos" body={(f) => f.periodo?.diasVendidos ?? ""} style={{ textAlign: "center" }} />
+            <Column header="Gozados" body={(f) => f.periodo?.gozados ?? ""} style={{ textAlign: "center" }} />
+            <Column header="Programados" body={(f) => f.periodo?.programados ?? ""} style={{ textAlign: "center" }} />
+            <Column header="Pendientes" body={(f) => (f.periodo ? <b>{f.periodo.pendientes}</b> : "")} style={{ textAlign: "center" }} />
+            <Column header="Límite de goce" body={(f) => (f.periodo ? formatearFecha(f.periodo.fechaLimiteGoce) : "")} />
+            <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={SITUACION[f.situacion]?.etiqueta} severity={SITUACION[f.situacion]?.severidad} />)} />
+            <Column
+              header="Acciones"
+              style={{ width: 130 }}
+              body={(f) =>
+                f.periodo && (
+                  <div className="flex gap-1">
+                    <Button icon="pi pi-plus" rounded outlined severity="success" tooltip="Registrar vacaciones de este periodo" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeCrear || f.periodo.estado === "COMPLETO"} onClick={() => nuevaSuspension(f.personalId, f.periodo.id)} />
+                    <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar los días vendidos del periodo" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeEditar} onClick={() => setDialogoVenta({ id: f.periodo.id, diasVendidos: f.periodo.diasVendidos })} />
+                  </div>
+                )
+              }
+            />
           </DataTable>
         </TabPanel>
 
@@ -399,10 +395,10 @@ const Vacaciones = ({ ruta }) => {
               header="Acciones"
               body={(s) => (
                 <div className="flex gap-1">
-                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-pencil" text size="small" onClick={() => setDialogoSusp({ ...s, tipoSuspensionLaboralId: Number(s.tipoSuspensionLaboralId), personalId: Number(s.personalId), periodoVacacionalId: s.periodoVacacionalId ? Number(s.periodoVacacionalId) : null, fechaInicio: new Date(s.fechaInicio), fechaFin: new Date(s.fechaFin) })} />}
-                  {permisos.puedeEditar && s.estado === "PROGRAMADA" && <Button icon="pi pi-check" text size="small" severity="success" tooltip="Marcar como ejecutada" onClick={() => accionSuspension(s, "ejecutar")} />}
-                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-ban" text size="small" severity="warning" tooltip="Anular" onClick={() => accionSuspension(s, "anular")} />}
-                  {permisos.puedeEliminar && s.estado === "PROGRAMADA" && <Button icon="pi pi-trash" text size="small" severity="danger" onClick={() => accionSuspension(s, "eliminar")} />}
+                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar" tooltipOptions={{ position: "top" }} onClick={() => setDialogoSusp({ ...s, tipoSuspensionLaboralId: Number(s.tipoSuspensionLaboralId), personalId: Number(s.personalId), periodoVacacionalId: s.periodoVacacionalId ? Number(s.periodoVacacionalId) : null, fechaInicio: new Date(s.fechaInicio), fechaFin: new Date(s.fechaFin) })} />}
+                  {permisos.puedeEditar && s.estado === "PROGRAMADA" && <Button icon="pi pi-check" rounded outlined severity="success" tooltip="Marcar como ejecutada" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "ejecutar")} />}
+                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-ban" rounded outlined severity="secondary" tooltip="Anular" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "anular")} />}
+                  {permisos.puedeEliminar && s.estado === "PROGRAMADA" && <Button icon="pi pi-trash" rounded outlined severity="danger" tooltip="Eliminar" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "eliminar")} />}
                 </div>
               )}
             />
