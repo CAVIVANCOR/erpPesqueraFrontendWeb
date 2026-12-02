@@ -27,6 +27,7 @@ import {
   eliminarTipoSuspension,
   generarPeriodosVacacionales,
   actualizarPeriodoVacacional,
+  eliminarPeriodoVacacional,
   getSuspensiones,
   crearSuspension,
   actualizarSuspension,
@@ -158,15 +159,52 @@ const Vacaciones = ({ ruta }) => {
   };
 
   const guardarVenta = async () => {
+    const p = dialogoVenta;
     try {
-      await actualizarPeriodoVacacional(dialogoVenta.id, { diasVendidos: dialogoVenta.diasVendidos ?? 0, actualizadoPor: usuarioId });
+      if (!p.fechaInicio || !p.fechaFin || !p.fechaLimiteGoce) throw new Error("Indique las fechas Desde, Hasta y Límite de goce del periodo.");
+      // Fechas persistidas: ISO de la medianoche local (nunca texto YYYY-MM-DD)
+      await actualizarPeriodoVacacional(p.id, {
+        fechaInicio: new Date(p.fechaInicio).toISOString(), fechaFin: new Date(p.fechaFin).toISOString(), fechaLimiteGoce: new Date(p.fechaLimiteGoce).toISOString(),
+        diasDerecho: p.diasDerecho ?? 0, diasVendidos: p.diasVendidos ?? 0, observaciones: p.observaciones || null, activo: p.activo, actualizadoPor: usuarioId,
+      });
       setDialogoVenta(null);
-      mostrarOk("Días vendidos actualizados");
+      mostrarOk("Periodo vacacional actualizado");
       cargar("saldos");
     } catch (error) {
-      mostrarError(error, "No se pudieron actualizar los días vendidos");
+      mostrarError(error, "No se pudo actualizar el periodo vacacional");
     }
   };
+
+  // Las fechas del periodo se guardan a medianoche UTC: se arman por sus partes para que el calendario local muestre el mismo día
+  const aFechaLocal = (valor) => {
+    const f = new Date(valor);
+    return new Date(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate());
+  };
+  const editarPeriodo = (fila) =>
+    setDialogoVenta({
+      id: fila.periodo.id, trabajador: fila.trabajador, numeroPeriodo: fila.periodo.numeroPeriodo,
+      fechaInicio: aFechaLocal(fila.periodo.fechaInicio), fechaFin: aFechaLocal(fila.periodo.fechaFin), fechaLimiteGoce: aFechaLocal(fila.periodo.fechaLimiteGoce),
+      diasDerecho: fila.periodo.diasDerecho, diasVendidos: fila.periodo.diasVendidos, observaciones: fila.periodo.observaciones || "", activo: fila.periodo.activo !== false,
+    });
+
+  // Un periodo sin vacaciones registradas se puede eliminar (p. ej. generado con un ingreso equivocado); si tiene historia, el servidor lo rechaza con el motivo
+  const borrarPeriodo = (fila) =>
+    confirmDialog({
+      message: `¿Eliminar el periodo ${fila.periodo.numeroPeriodo} (${formatearFecha(fila.periodo.fechaInicio)} al ${formatearFecha(fila.periodo.fechaFin)}) de ${fila.trabajador}? Después puede regenerarlo con "Generar periodos".`,
+      header: "Confirmar",
+      icon: "pi pi-exclamation-triangle",
+      acceptLabel: "Sí, eliminar",
+      rejectLabel: "No",
+      accept: async () => {
+        try {
+          await eliminarPeriodoVacacional(fila.periodo.id);
+          mostrarOk("Periodo vacacional eliminado");
+          cargar("saldos");
+        } catch (error) {
+          mostrarError(error, "No se pudo eliminar el periodo vacacional");
+        }
+      },
+    });
 
   // ── Suspensiones ──────────────────────────────────────────
   const nuevaSuspension = (personalId = null, periodoVacacionalId = null) =>
@@ -358,12 +396,13 @@ const Vacaciones = ({ ruta }) => {
             <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={SITUACION[f.situacion]?.etiqueta} severity={SITUACION[f.situacion]?.severidad} />)} />
             <Column
               header="Acciones"
-              style={{ width: 130 }}
+              style={{ width: 180 }}
               body={(f) =>
                 f.periodo && (
                   <div className="flex gap-1">
                     <Button icon="pi pi-plus" rounded outlined severity="success" tooltip="Registrar vacaciones de este periodo" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeCrear || f.periodo.estado === "COMPLETO"} onClick={() => nuevaSuspension(f.personalId, f.periodo.id)} />
-                    <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar los días vendidos del periodo" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeEditar} onClick={() => setDialogoVenta({ id: f.periodo.id, diasVendidos: f.periodo.diasVendidos })} />
+                    <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar el periodo" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeEditar} onClick={() => editarPeriodo(f)} />
+                    <Button icon="pi pi-trash" rounded outlined severity="danger" tooltip="Eliminar el periodo (solo si no tiene vacaciones registradas)" tooltipOptions={{ position: "top" }} disabled={!permisos.puedeEliminar} onClick={() => borrarPeriodo(f)} />
                   </div>
                 )
               }
@@ -395,10 +434,11 @@ const Vacaciones = ({ ruta }) => {
               header="Acciones"
               body={(s) => (
                 <div className="flex gap-1">
-                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar" tooltipOptions={{ position: "top" }} onClick={() => setDialogoSusp({ ...s, tipoSuspensionLaboralId: Number(s.tipoSuspensionLaboralId), personalId: Number(s.personalId), periodoVacacionalId: s.periodoVacacionalId ? Number(s.periodoVacacionalId) : null, fechaInicio: new Date(s.fechaInicio), fechaFin: new Date(s.fechaFin) })} />}
-                  {permisos.puedeEditar && s.estado === "PROGRAMADA" && <Button icon="pi pi-check" rounded outlined severity="success" tooltip="Marcar como ejecutada" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "ejecutar")} />}
-                  {permisos.puedeEditar && s.estado !== "ANULADA" && <Button icon="pi pi-ban" rounded outlined severity="secondary" tooltip="Anular" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "anular")} />}
-                  {permisos.puedeEliminar && s.estado === "PROGRAMADA" && <Button icon="pi pi-trash" rounded outlined severity="danger" tooltip="Eliminar" tooltipOptions={{ position: "top" }} onClick={() => accionSuspension(s, "eliminar")} />}
+                  {/* Los botones siempre se muestran (como en las demás listas); se apagan cuando la acción no corresponde al estado o al permiso */}
+                  <Button icon="pi pi-pencil" rounded outlined severity="warning" tooltip="Editar" tooltipOptions={{ position: "top", showDelay: 300 }} disabled={!permisos.puedeEditar || s.estado === "ANULADA"} onClick={() => setDialogoSusp({ ...s, tipoSuspensionLaboralId: Number(s.tipoSuspensionLaboralId), personalId: Number(s.personalId), periodoVacacionalId: s.periodoVacacionalId ? Number(s.periodoVacacionalId) : null, fechaInicio: new Date(s.fechaInicio), fechaFin: new Date(s.fechaFin) })} />
+                  <Button icon="pi pi-check" rounded outlined severity="success" tooltip="Marcar como ejecutada" tooltipOptions={{ position: "top", showDelay: 300 }} disabled={!permisos.puedeEditar || s.estado !== "PROGRAMADA"} onClick={() => accionSuspension(s, "ejecutar")} />
+                  <Button icon="pi pi-ban" rounded outlined severity="secondary" tooltip="Anular (conserva el historial)" tooltipOptions={{ position: "top", showDelay: 300 }} disabled={!permisos.puedeEditar || s.estado === "ANULADA"} onClick={() => accionSuspension(s, "anular")} />
+                  <Button icon="pi pi-trash" rounded outlined severity="danger" tooltip={s.estado === "PROGRAMADA" ? "Eliminar" : "Solo se eliminan las programadas; las demás se anulan"} tooltipOptions={{ position: "top", showDelay: 300 }} disabled={!permisos.puedeEliminar || s.estado !== "PROGRAMADA"} onClick={() => accionSuspension(s, "eliminar")} />
                 </div>
               )}
             />
@@ -522,11 +562,20 @@ const Vacaciones = ({ ruta }) => {
         )}
       </Dialog>
 
-      <Dialog header="Días vendidos del periodo" visible={Boolean(dialogoVenta)} style={{ width: "360px" }} onHide={() => setDialogoVenta(null)} modal>
+      <Dialog header={dialogoVenta ? `Editar periodo ${dialogoVenta.numeroPeriodo} - ${dialogoVenta.trabajador}` : "Editar periodo"} visible={Boolean(dialogoVenta)} style={{ width: "520px" }} onHide={() => setDialogoVenta(null)} modal>
         {dialogoVenta && (
           <div className="flex flex-column gap-3">
-            <label>Días compensados en dinero (no se gozan)</label>
-            <InputNumber value={dialogoVenta.diasVendidos} onValueChange={(e) => setDialogoVenta({ ...dialogoVenta, diasVendidos: e.value })} min={0} />
+            <div className="flex gap-2">
+              <div style={{ flex: 1 }}><label>Desde *</label><Calendar value={dialogoVenta.fechaInicio} onChange={(e) => setDialogoVenta({ ...dialogoVenta, fechaInicio: e.value })} dateFormat="dd/mm/yy" showIcon /></div>
+              <div style={{ flex: 1 }}><label>Hasta *</label><Calendar value={dialogoVenta.fechaFin} onChange={(e) => setDialogoVenta({ ...dialogoVenta, fechaFin: e.value })} dateFormat="dd/mm/yy" showIcon /></div>
+            </div>
+            <div className="flex gap-2">
+              <div style={{ flex: 1 }}><label>Días de derecho</label><InputNumber value={dialogoVenta.diasDerecho} onValueChange={(e) => setDialogoVenta({ ...dialogoVenta, diasDerecho: e.value })} min={0} max={60} useGrouping={false} /></div>
+              <div style={{ flex: 1 }}><label>Días vendidos (pagados en dinero, no se gozan)</label><InputNumber value={dialogoVenta.diasVendidos} onValueChange={(e) => setDialogoVenta({ ...dialogoVenta, diasVendidos: e.value })} min={0} useGrouping={false} /></div>
+            </div>
+            <div><label>Límite de goce *</label><Calendar value={dialogoVenta.fechaLimiteGoce} onChange={(e) => setDialogoVenta({ ...dialogoVenta, fechaLimiteGoce: e.value })} dateFormat="dd/mm/yy" showIcon /></div>
+            <div><label>Observaciones</label><InputTextarea value={dialogoVenta.observaciones} onChange={(e) => setDialogoVenta({ ...dialogoVenta, observaciones: e.target.value })} rows={2} /></div>
+            <div className="flex align-items-center gap-2"><Checkbox inputId="periodoActivo" checked={dialogoVenta.activo} onChange={(e) => setDialogoVenta({ ...dialogoVenta, activo: e.checked })} /><label htmlFor="periodoActivo">Periodo activo</label></div>
             <Button label="Guardar" icon="pi pi-check" onClick={guardarVenta} />
           </div>
         )}

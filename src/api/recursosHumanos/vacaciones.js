@@ -25,6 +25,7 @@ export const eliminarTipoSuspension = (id) => del(`/tipos/${id}`);
 // Periodos vacacionales
 export const generarPeriodosVacacionales = (data) => post("/periodos/generar", data);
 export const actualizarPeriodoVacacional = (id, data) => put(`/periodos/${id}`, data);
+export const eliminarPeriodoVacacional = (id) => del(`/periodos/${id}`);
 
 // Suspensiones
 export const getSuspensiones = (filtros) => get("/suspensiones", filtros);
