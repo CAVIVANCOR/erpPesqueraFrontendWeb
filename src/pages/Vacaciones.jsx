@@ -74,7 +74,8 @@ const Vacaciones = ({ ruta }) => {
   const [anio, setAnio] = useState(new Date().getFullYear());
   const [fechaCorte, setFechaCorte] = useState(new Date());
   // Inicio del control vacacional en el sistema: la historia anterior no se importa, así que no se generan los periodos que terminaron antes
-  const [inicioControl, setInicioControl] = useState(new Date(new Date().getFullYear(), 0, 1));
+  // Vacío = se generan todos los periodos desde el primer contrato de cada trabajador (criterio de RRHH)
+  const [inicioControl, setInicioControl] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [tipos, setTipos] = useState([]);
   const [personal, setPersonal] = useState([]);
@@ -142,8 +143,8 @@ const Vacaciones = ({ ruta }) => {
   const generarPeriodos = async () => {
     try {
       setCargando(true);
-      if (!inicioControl) throw new Error("Indique desde qué fecha se controlan las vacaciones.");
-      const r = await generarPeriodosVacacionales({ empresaId, creadoPor: usuarioId, desde: new Date(inicioControl).toISOString() });
+      // Sin fecha se generan TODOS los periodos desde el primer contrato de cada trabajador (no hay evidencia de vacaciones gozadas ni pagadas)
+      const r = await generarPeriodosVacacionales({ empresaId, creadoPor: usuarioId, ...(inicioControl ? { desde: new Date(inicioControl).toISOString() } : {}) });
       const omitidos = r.omitidos?.length ? ` No se pudieron generar ${r.omitidos.length}: ${r.omitidos.map((o) => `${o.trabajador} (${o.motivo})`).join("; ")}` : "";
       toast.current?.show({
         severity: r.omitidos?.length ? "warn" : "success",
@@ -376,7 +377,7 @@ const Vacaciones = ({ ruta }) => {
               <>
                 <div style={{ width: 200 }}>
                   <label style={{ display: "block" }}>Controlar desde</label>
-                  <Calendar value={inicioControl} onChange={(e) => setInicioControl(e.value)} dateFormat="dd/mm/yy" showIcon tooltip="Los periodos que terminaron antes de esta fecha no se generan (la historia no se importa)" />
+                  <Calendar value={inicioControl} onChange={(e) => setInicioControl(e.value)} dateFormat="dd/mm/yy" showIcon showButtonBar placeholder="Primer contrato" tooltip="Vacío: se generan todos los periodos desde el primer contrato de cada trabajador. Con fecha, no se generan los periodos que terminaron antes." />
                 </div>
                 <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} style={{ width: "auto" }} />
                 <Button label="Nueva vacación" icon="pi pi-plus" severity="success" onClick={() => nuevaSuspension()} disabled={!empresaId} style={{ width: "auto" }} />
