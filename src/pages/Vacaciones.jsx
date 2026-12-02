@@ -337,6 +337,19 @@ const Vacaciones = ({ ruta }) => {
     return Math.max(0, b - a + 1);
   };
 
+  // El derecho a vacaciones nace al completar un año de servicios: el periodo se genera cuando llega su último día. Para quien aún no tiene
+  // periodo, esta es la fecha en que se completará el próximo (el día anterior al aniversario del ingreso).
+  const fechaProximoPeriodo = (fechaIngreso) => {
+    if (!fechaIngreso) return null;
+    const ingreso = new Date(fechaIngreso);
+    const hoy = Date.now();
+    for (let anios = 1; anios <= 80; anios++) {
+      const fin = Date.UTC(ingreso.getUTCFullYear() + anios, ingreso.getUTCMonth(), ingreso.getUTCDate()) - 86400000;
+      if (fin >= hoy) return new Date(fin);
+    }
+    return null;
+  };
+
   const saldosFiltrados = useMemo(() => filtrarTexto(saldos), [saldos, filtroTexto]);
   // Una fila por periodo; quien aún no tiene periodos aparece en una sola fila indicándolo
   const filasPeriodos = useMemo(
@@ -346,12 +359,12 @@ const Vacaciones = ({ ruta }) => {
   const periodosDelPersonal = (id) => saldos.find((s) => s.personalId === Number(id))?.periodos.filter((p) => p.estado !== "COMPLETO") || [];
   const tipoSeleccionado = tipos.find((t) => Number(t.id) === Number(dialogoSusp?.tipoSuspensionLaboralId));
   const barra = (
-    <div className="flex flex-wrap gap-2 align-items-end mb-3">
-      <div style={{ minWidth: 280 }}>
+    <div className="flex flex-wrap gap-3 align-items-end mb-3">
+      <div style={{ flex: "2 1 320px" }}>
         <label>Empresa</label>
         <EmpresaSelector empresaId={empresaId} onEmpresaChange={setEmpresaId} />
       </div>
-      <div>
+      <div style={{ flex: "1 1 240px" }}>
         <label>Buscar trabajador</label>
         <InputText value={filtroTexto} onChange={(e) => setFiltroTexto(e.target.value)} placeholder="Nombre" />
       </div>
@@ -368,32 +381,40 @@ const Vacaciones = ({ ruta }) => {
       {aviso}
       <TabView>
         <TabPanel header="Saldos y control vacacional">
-          <div className="flex gap-2 mb-2 align-items-end">
+          {/* Una sola fila: la fecha y los tres botones con la misma altura del campo (el p-fluid los estiraría a todo el ancho, por eso width: auto) */}
+          <div className="flex flex-wrap gap-2 mb-3 align-items-end">
             {permisos.puedeCrear && (
               <>
-                <div>
-                  <label>Controlar desde</label>
+                <div style={{ width: 200 }}>
+                  <label style={{ display: "block" }}>Controlar desde</label>
                   <Calendar value={inicioControl} onChange={(e) => setInicioControl(e.value)} dateFormat="dd/mm/yy" showIcon tooltip="Los periodos que terminaron antes de esta fecha no se generan (la historia no se importa)" />
                 </div>
-                <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} size="small" style={{ width: "auto" }} />
+                <Button label="Generar periodos" icon="pi pi-refresh" onClick={generarPeriodos} disabled={!empresaId || cargando} style={{ width: "auto" }} />
+                <Button label="Nueva vacación" icon="pi pi-plus" severity="success" onClick={() => nuevaSuspension()} disabled={!empresaId} style={{ width: "auto" }} />
               </>
             )}
-            {permisos.puedeCrear && <Button label="Nueva vacación" icon="pi pi-plus" onClick={() => nuevaSuspension()} disabled={!empresaId} size="small" style={{ width: "auto" }} />}
-            <Button label="Excel" icon="pi pi-file-excel" severity="success" outlined size="small" onClick={excelSaldos} disabled={!saldos.length} />
+            <Button label="Excel" icon="pi pi-file-excel" severity="success" outlined onClick={excelSaldos} disabled={!saldos.length} style={{ width: "auto" }} />
           </div>
           {/* Una fila por periodo vacacional (sin filas expandibles): cada acción está en su propia fila */}
           <DataTable value={filasPeriodos} loading={cargando} dataKey="clave" paginator rows={15} emptyMessage="Sin datos: use Generar periodos (el trabajador necesita fecha de ingreso)" size="small" stripedRows>
             <Column field="trabajador" header="Trabajador" sortable />
             <Column field="cargo" header="Cargo" />
             <Column header="Ingreso" body={(f) => formatearFecha(f.fechaIngreso)} />
-            <Column header="Periodo" body={(f) => (f.periodo ? `${f.periodo.numeroPeriodo}: ${formatearFecha(f.periodo.fechaInicio)} al ${formatearFecha(f.periodo.fechaFin)}` : "Sin periodos")} />
+            <Column
+              header="Periodo"
+              body={(f) => {
+                if (f.periodo) return `${f.periodo.numeroPeriodo}: ${formatearFecha(f.periodo.fechaInicio)} al ${formatearFecha(f.periodo.fechaFin)}`;
+                const proximo = fechaProximoPeriodo(f.fechaIngreso);
+                return proximo ? `Aún sin derecho: completa su año de servicios el ${formatearFecha(proximo.toISOString())}` : "Sin fecha de ingreso";
+              }}
+            />
             <Column header="Derecho" body={(f) => f.periodo?.diasDerecho ?? ""} style={{ textAlign: "center" }} />
             <Column header="Vendidos" body={(f) => f.periodo?.diasVendidos ?? ""} style={{ textAlign: "center" }} />
             <Column header="Gozados" body={(f) => f.periodo?.gozados ?? ""} style={{ textAlign: "center" }} />
             <Column header="Programados" body={(f) => f.periodo?.programados ?? ""} style={{ textAlign: "center" }} />
             <Column header="Pendientes" body={(f) => (f.periodo ? <b>{f.periodo.pendientes}</b> : "")} style={{ textAlign: "center" }} />
             <Column header="Límite de goce" body={(f) => (f.periodo ? formatearFecha(f.periodo.fechaLimiteGoce) : "")} />
-            <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={SITUACION[f.situacion]?.etiqueta} severity={SITUACION[f.situacion]?.severidad} />)} />
+            <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={f.fechaIngreso ? "Sin derecho aún" : "Sin ingreso"} severity="info" />)} />
             <Column
               header="Acciones"
               style={{ width: 180 }}
@@ -408,6 +429,10 @@ const Vacaciones = ({ ruta }) => {
               }
             />
           </DataTable>
+          <small style={{ display: "block", marginTop: 8, color: "#555" }}>
+            <b>Estado del periodo:</b> <b>Pendiente</b> = tiene días de vacaciones sin gozar y aún está dentro del plazo · <b>Parcial</b> = ya goza o programó una parte ·{" "}
+            <b>Completo</b> = todos sus días gozados o vendidos · <b>Vencido</b> = pasó el límite de goce sin gozarlos · <b>Sin derecho aún</b> = todavía no completa su primer año de servicios (o el siguiente).
+          </small>
         </TabPanel>
 
         <TabPanel header="Suspensiones y vacaciones">
