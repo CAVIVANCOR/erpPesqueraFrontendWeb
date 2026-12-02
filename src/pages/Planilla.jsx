@@ -43,6 +43,7 @@ import { Menu } from "primereact/menu";
 import BotonImportarMarcaciones from "../components/accesoInstalacion/BotonImportarMarcaciones";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
+import { generarPlanillaExcel } from "../components/planilla/reports/generarPlanillaExcel";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
@@ -385,10 +386,32 @@ const Planilla = ({ ruta }) => {
     <Tag value={planilla.estado?.descripcion} severity={(planilla.estado?.severityColor || "secondary").toLowerCase()} style={{ fontWeight: "bold" }} />
   );
 
+  // Excel de la planilla (todas sus boletas en una hoja con colores y totales); sirve en cualquier estado de la planilla
+  const exportarPlanillaExcel = async (planilla) => {
+    try {
+      setLoading(true);
+      const detalle = detalles[planilla.id] || (await getPlanillaById(planilla.id));
+      const blob = await generarPlanillaExcel(detalle);
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `Planilla_${String(planilla.descripcion || planilla.id).replace(/[^A-Za-z0-9_-]+/g, "_")}.xlsx`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      document.body.removeChild(enlace);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      mostrarError(error, "No se pudo generar el Excel de la planilla");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const accionesBodyTemplate = (planilla) => {
     const estado = Number(planilla.estadoId);
     return (
       <div className="flex gap-2">
+        <Button icon="pi pi-file-excel" rounded outlined severity="success" onClick={() => exportarPlanillaExcel(planilla)} tooltip="Exportar la planilla a Excel" tooltipOptions={{ position: "top" }} />
         {estado === ESTADO_PLANILLA.PENDIENTE && (
           <Button icon="pi pi-check" rounded outlined severity="info" onClick={() => handleAprobarJefe(planilla)} disabled={!permisos.puedeEditar} tooltip="Aprobar (jefa de personal)" tooltipOptions={{ position: "top" }} />
         )}
