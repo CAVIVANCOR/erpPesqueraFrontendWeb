@@ -28,6 +28,7 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
   // Faltas por resolver (jefa de personal): días laborables sin asistencia que deben resolverse antes de generar la planilla
   const permisos = usePermissions("planilla");
   const [faltas, setFaltas] = useState({});
+  const [faltasError, setFaltasError] = useState(null);
   const [faltaSeleccionada, setFaltaSeleccionada] = useState(null);
 
   // El padre crea un objeto `periodo` nuevo en cada render: se recarga solo cuando cambian sus valores (clave), no por cada render
@@ -57,9 +58,11 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
           ...(p.periodicidadDias ? { periodicidadDias: p.periodicidadDias } : {}),
         });
         setFaltas(Object.fromEntries(f.trabajadores.map((t) => [t.personalId, t])));
+        setFaltasError(null);
       } catch (error) {
         setFaltas({});
-        toast.current?.show({ severity: "warn", summary: "Faltas por resolver", detail: mensajeDeError(error, "No se pudieron calcular las faltas por resolver"), life: 10000 });
+        // El motivo queda visible en la ventana (un aviso temporal pasa sin que se lea y la columna parece vacía sin explicación)
+        setFaltasError(mensajeDeError(error, "No se pudieron calcular las faltas por resolver"));
       }
     } catch (error) {
       toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudieron cargar los días laborados"), life: 8000 });
@@ -83,6 +86,11 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
         días con <b>Marcaciones manuales</b>. Solo se pueden registrar días de trabajadores con <b>"Marca asistencia"</b> activo; los demás se pagan por
         calendario menos las suspensiones.
       </p>
+      {faltasError && (
+        <div style={{ background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 6, padding: "8px 12px", marginBottom: 8, color: "#9a3412", fontSize: 13 }}>
+          <strong>No se pudieron calcular las faltas por resolver:</strong> {faltasError}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
         <InputText value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar trabajador..." style={{ flex: 1 }} />
         <Button icon="pi pi-refresh" type="button" onClick={cargar} loading={cargando} tooltip="Actualizar" />

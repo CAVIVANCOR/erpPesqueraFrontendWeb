@@ -6,7 +6,8 @@
  *   Injustificada       → falta, se descuenta.
  *   Compensada con horas → se paga completo; las horas se recuperan después (se arrastran de mes en mes hasta agotarse). También
  *                          sirve para un permiso por horas en un día asistido (indique las horas).
- *   Compensada con vacaciones → registra una vacación de ese día y consume el saldo de vacaciones.
+ *   Vacaciones (COMPENSADA_VACACIONES) → el trabajador tomó ese día de vacaciones: se registra una vacación, se descuenta del saldo
+ *   de vacaciones y el día se paga completo en la planilla.
  *   Viaje de comisión   → asistido: cuenta como día laborado (indique destino y motivo).
  * Uso táctil: se tocan los días y luego el botón de la resolución.
  */
@@ -102,7 +103,7 @@ export default function ResolverFaltasDialog({ visible, onHide, empresaId, traba
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button type="button" label="Injustificada" icon="pi pi-times-circle" severity="danger" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("INJUSTIFICADA")} />
             <Button type="button" label="Compensada con horas" icon="pi pi-clock" severity="warning" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("COMPENSADA_HORAS")} />
-            <Button type="button" label="Compensada con vacaciones" icon="pi pi-sun" severity="info" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("COMPENSADA_VACACIONES")} />
+            <Button type="button" label="Vacaciones" icon="pi pi-sun" severity="info" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("COMPENSADA_VACACIONES")} />
             <Button type="button" label="Viaje de comisión" icon="pi pi-send" severity="success" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("VIAJE_COMISION")} />
           </div>
           <small style={{ color: "#666", display: "block", marginTop: 6 }}>Toque los días y luego la resolución. Las horas por compensar aplican a "Compensada con horas" (un día completo suele ser 8).</small>
