@@ -186,7 +186,8 @@ export default function HorariosTrabajoDialog({ visible, onHide, empresaId, toas
                 <InputSwitch checked={editando.activo} onChange={(e) => setEditando({ ...editando, activo: e.value })} />
               </div>
             </div>
-            <DataTable value={DIAS.map(([n, nombre]) => ({ n, nombre }))} size="small" showGridlines>
+            {/* Las filas llevan los valores actuales de cada día: la tabla solo vuelve a pintar una fila cuando sus datos cambian, así que sin esto un cambio no se reflejaba */}
+            <DataTable value={DIAS.map(([n, nombre]) => ({ n, nombre, ...editando.dias.find((d) => d.diaSemana === n) }))} size="small" showGridlines>
               <Column field="nombre" header="Día" style={{ width: 110 }} />
               <Column header="Laborable" style={{ width: 90 }} body={({ n }) => <InputSwitch checked={editando.dias.find((d) => d.diaSemana === n).laborable} onChange={(e) => cambiarDia(n, { laborable: e.value })} />} />
               <Column header="Hora de ingreso (vacío = flexible)" body={({ n }) => {
