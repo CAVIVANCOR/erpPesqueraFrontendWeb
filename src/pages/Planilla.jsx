@@ -40,6 +40,7 @@ import CalendarioLaboralDialog from "../components/planilla/CalendarioLaboralDia
 import HorariosTrabajoDialog from "../components/planilla/HorariosTrabajoDialog";
 import CompensacionesDialog from "../components/planilla/CompensacionesDialog";
 import { Menu } from "primereact/menu";
+import BotonImportarMarcaciones from "../components/accesoInstalacion/BotonImportarMarcaciones";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import EmpresaSelector from "../components/common/EmpresaSelector";
@@ -640,6 +641,10 @@ const Planilla = ({ ruta }) => {
           style={{ width: "100%" }}
           size="small"
         />
+      </div>
+      <div style={{ flex: 1 }}>
+        {/* Las marcaciones se leen desde aquí, antes de generar la planilla; el botón es el mismo de Personal y Accesos a Instalaciones */}
+        <BotonImportarMarcaciones className="p-button-outlined" severity="info" size="small" style={{ width: "100%" }} />
       </div>
       <div style={{ flex: 1 }}>
         {/* Control de asistencia: calendario laboral, horarios, compensaciones y reporte de tardanzas */}
