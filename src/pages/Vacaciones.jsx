@@ -55,6 +55,8 @@ const SITUACION = {
 };
 const ESTADO_PERIODO = { COMPLETO: "success", PARCIAL: "info", PENDIENTE: "warning", VENCIDO: "danger", EN_CURSO: "secondary" };
 const ESTADO_SUSPENSION = { PROGRAMADA: "info", EJECUTADA: "success", ANULADA: "danger" };
+// Texto breve que explica para qué sirve cada pestaña
+const AYUDA_TAB = { margin: "0 0 12px", padding: "8px 12px", background: "#f1f5f9", borderLeft: "3px solid #3b82f6", borderRadius: 4, color: "#334155", fontSize: 13 };
 const moneda = (valor) => Number(valor || 0).toLocaleString("es-PE", { style: "currency", currency: "PEN" });
 
 const exportarExcel = (nombre, hojas) => {
@@ -371,6 +373,7 @@ const Vacaciones = ({ ruta }) => {
       {aviso}
       <TabView>
         <TabPanel header="Saldos y control vacacional">
+          <p style={AYUDA_TAB}>Muestra, por trabajador y por año de servicio, cuántos días de vacaciones tiene, cuántos tomó y cuántos le quedan. Aquí se generan los periodos.</p>
           {/* Una sola fila: la fecha y los tres botones con la misma altura del campo (el p-fluid los estiraría a todo el ancho, por eso width: auto) */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
             {permisos.puedeCrear && (
@@ -424,7 +427,8 @@ const Vacaciones = ({ ruta }) => {
           </small>
         </TabPanel>
 
-        <TabPanel header="Suspensiones y vacaciones">
+        <TabPanel header="Registro de ausencias">
+          <p style={AYUDA_TAB}>Aquí se anota cada ausencia de un trabajador con sus fechas: vacaciones, descanso médico, licencias. La planilla paga o descuenta según su tipo.</p>
           <div className="flex flex-wrap gap-2 mb-2 align-items-end">
             <div>
               <label>Año</label>
@@ -460,6 +464,7 @@ const Vacaciones = ({ ruta }) => {
         </TabPanel>
 
         <TabPanel header="Calendario anual">
+          <p style={AYUDA_TAB}>Reporte: cuántos días de vacaciones tomó cada trabajador en cada mes del año.</p>
           <div className="flex gap-2 mb-2 align-items-end">
             <div><label>Año</label><InputNumber value={anio} onValueChange={(e) => setAnio(e.value)} useGrouping={false} min={2000} max={2100} /></div>
             <Button label="Ver" icon="pi pi-search" onClick={() => cargar("calendario")} disabled={!empresaId} size="small" />
@@ -479,6 +484,7 @@ const Vacaciones = ({ ruta }) => {
         </TabPanel>
 
         <TabPanel header="Proyección">
+          <p style={AYUDA_TAB}>Reporte: cuántos días de vacaciones le quedarán pendientes a cada trabajador en la fecha de corte que elija, y cuánto costarían.</p>
           <div className="flex gap-2 mb-2 align-items-end">
             <div><label>Fecha de corte</label><Calendar value={fechaCorte} onChange={(e) => setFechaCorte(e.value)} dateFormat="dd/mm/yy" showIcon /></div>
             <Button label="Calcular" icon="pi pi-search" onClick={() => cargar("proyeccion")} disabled={!empresaId} size="small" />
@@ -496,6 +502,7 @@ const Vacaciones = ({ ruta }) => {
         </TabPanel>
 
         <TabPanel header="Estadísticas">
+          <p style={AYUDA_TAB}>Reporte: resumen de cuántos trabajadores están al día, con días pendientes o con vacaciones vencidas, y el costo de lo pendiente.</p>
           <Button label="Actualizar" icon="pi pi-refresh" onClick={() => cargar("estadisticas")} disabled={!empresaId} size="small" className="mb-2" style={{ width: "auto" }} />
           {resumen && (
             <>
@@ -522,6 +529,7 @@ const Vacaciones = ({ ruta }) => {
         </TabPanel>
 
         <TabPanel header="Tipos de suspensión">
+          <p style={AYUDA_TAB}>Lista de los motivos de ausencia (código PLAME) y cómo los trata la planilla: si se pagan, si descuentan vacaciones o si los paga EsSalud. Normalmente no se modifica.</p>
           {permisos.puedeCrear && <Button label="Nuevo tipo" icon="pi pi-plus" size="small" className="mb-2" style={{ width: "auto" }} onClick={() => setDialogoTipo({ codigoPlame: "", descripcion: "", esDescansoVacacional: false, esSubsidio: false, conGoceRemuneracion: false, pagaMovilidad: false, activo: true })} />}
           <DataTable value={tipos} emptyMessage="Cree el tipo 23 (S.I. descanso vacacional) y los demás de la tabla 21 de PLAME">
             <Column field="codigoPlame" header="Código PLAME" /><Column field="descripcion" header="Descripción" />
