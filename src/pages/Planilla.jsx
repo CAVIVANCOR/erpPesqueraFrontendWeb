@@ -199,6 +199,8 @@ const Planilla = ({ ruta }) => {
   // Ejecuta una acción sobre la planilla con confirmación, mensaje de éxito y refresco
   const confirmarAccion = ({ planilla, mensaje, header, icon = "pi pi-question-circle", acceptClassName = "p-button-success", acceptLabel, exito, accion, fallo }) => {
     confirmDialog({
+      // group: la confirmación solo se muestra en el diálogo de esta pantalla (otras pantallas abiertas tienen el suyo y salía duplicada)
+      group: "planilla",
       message: mensaje,
       header,
       icon,
@@ -703,7 +705,7 @@ const Planilla = ({ ruta }) => {
   return (
     <div className="card">
       <Toast ref={toast} />
-      <ConfirmDialog />
+      <ConfirmDialog group="planilla" style={{ width: "min(420px, 94vw)" }} />
 
       <DataTable
         value={planillas}
