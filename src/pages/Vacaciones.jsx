@@ -51,8 +51,9 @@ const SITUACION = {
   PENDIENTE: { etiqueta: "Con pendientes", severidad: "warning" },
   VENCIDA: { etiqueta: "Vencida", severidad: "danger" },
   SIN_PERIODOS: { etiqueta: "Sin periodos", severidad: "info" },
+  EN_CURSO: { etiqueta: "En curso", severidad: "info" },
 };
-const ESTADO_PERIODO = { COMPLETO: "success", PARCIAL: "info", PENDIENTE: "warning", VENCIDO: "danger" };
+const ESTADO_PERIODO = { COMPLETO: "success", PARCIAL: "info", PENDIENTE: "warning", VENCIDO: "danger", EN_CURSO: "secondary" };
 const ESTADO_SUSPENSION = { PROGRAMADA: "info", EJECUTADA: "success", ANULADA: "danger" };
 const moneda = (valor) => Number(valor || 0).toLocaleString("es-PE", { style: "currency", currency: "PEN" });
 
@@ -337,19 +338,6 @@ const Vacaciones = ({ ruta }) => {
     return Math.max(0, b - a + 1);
   };
 
-  // El derecho a vacaciones nace al completar un año de servicios: el periodo se genera cuando llega su último día. Para quien aún no tiene
-  // periodo, esta es la fecha en que se completará el próximo (el día anterior al aniversario del ingreso).
-  const fechaProximoPeriodo = (fechaIngreso) => {
-    if (!fechaIngreso) return null;
-    const ingreso = new Date(fechaIngreso);
-    const hoy = Date.now();
-    for (let anios = 1; anios <= 80; anios++) {
-      const fin = Date.UTC(ingreso.getUTCFullYear() + anios, ingreso.getUTCMonth(), ingreso.getUTCDate()) - 86400000;
-      if (fin >= hoy) return new Date(fin);
-    }
-    return null;
-  };
-
   const saldosFiltrados = useMemo(() => filtrarTexto(saldos), [saldos, filtroTexto]);
   // Una fila por periodo; quien aún no tiene periodos aparece en una sola fila indicándolo
   const filasPeriodos = useMemo(
@@ -405,8 +393,7 @@ const Vacaciones = ({ ruta }) => {
               header="Periodo"
               body={(f) => {
                 if (f.periodo) return `${f.periodo.numeroPeriodo}: ${formatearFecha(f.periodo.fechaInicio)} al ${formatearFecha(f.periodo.fechaFin)}`;
-                const proximo = fechaProximoPeriodo(f.fechaIngreso);
-                return proximo ? `Aún sin derecho: completa su año de servicios el ${formatearFecha(proximo.toISOString())}` : "Sin fecha de ingreso";
+                return f.fechaIngreso ? "Sin periodos: pulse Generar periodos" : "Sin fecha de ingreso";
               }}
             />
             <Column header="Derecho" body={(f) => f.periodo?.diasDerecho ?? ""} style={{ textAlign: "center" }} />
@@ -415,7 +402,7 @@ const Vacaciones = ({ ruta }) => {
             <Column header="Programados" body={(f) => f.periodo?.programados ?? ""} style={{ textAlign: "center" }} />
             <Column header="Pendientes" body={(f) => (f.periodo ? <b>{f.periodo.pendientes}</b> : "")} style={{ textAlign: "center" }} />
             <Column header="Límite de goce" body={(f) => (f.periodo ? formatearFecha(f.periodo.fechaLimiteGoce) : "")} />
-            <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={f.fechaIngreso ? "Sin derecho aún" : "Sin ingreso"} severity="info" />)} />
+            <Column header="Estado" body={(f) => (f.periodo ? <Tag value={f.periodo.estado.replace("_", " ")} severity={ESTADO_PERIODO[f.periodo.estado]} /> : <Tag value={f.fechaIngreso ? "Sin periodos" : "Sin ingreso"} severity="info" />)} />
             <Column
               header="Acciones"
               style={{ width: 180 }}
@@ -432,7 +419,7 @@ const Vacaciones = ({ ruta }) => {
           </DataTable>
           <small style={{ display: "block", marginTop: 8, color: "#555" }}>
             <b>Estado del periodo:</b> <b>Pendiente</b> = tiene días de vacaciones sin gozar y aún está dentro del plazo · <b>Parcial</b> = ya goza o programó una parte ·{" "}
-            <b>Completo</b> = todos sus días gozados o vendidos · <b>Vencido</b> = pasó el límite de goce sin gozarlos · <b>Sin derecho aún</b> = todavía no completa su primer año de servicios (o el siguiente).
+            <b>Completo</b> = todos sus días gozados o vendidos · <b>Vencido</b> = pasó el límite de goce sin gozarlos · <b>En curso</b> = el año de servicios aún no termina: sus días se van devengando y no cuentan como pendientes hasta completarlo.
           </small>
         </TabPanel>
 
