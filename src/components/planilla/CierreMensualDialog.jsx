@@ -1,0 +1,146 @@
+// src/components/planilla/CierreMensualDialog.jsx
+/**
+ * CIERRE MENSUAL DE PLANILLAS.
+ *
+ * Las planillas se pagan por periodicidad (quincena o mes), pero AFP/ONP, renta de 5ta, EsSalud y las provisiones se contabilizan
+ * una sola vez al mes, consolidando las planillas aprobadas por gerencia cuya fecha fin cae en el mes (como PLAME y AFPnet).
+ *
+ * El diálogo muestra la vista previa (asiento y deudas tributarias que se generarían), los bloqueos que impiden cerrar (con su motivo
+ * exacto) y permite contabilizar o revertir el cierre. Las deudas tributarias creadas se pagan en Tesorería Pendientes → Deudas tributarias.
+ */
+import React, { useEffect, useState } from "react";
+import { Dialog } from "primereact/dialog";
+import { Button } from "primereact/button";
+import { Calendar } from "primereact/calendar";
+import { DataTable } from "primereact/datatable";
+import { Column } from "primereact/column";
+import { Message } from "primereact/message";
+import { Tag } from "primereact/tag";
+import { confirmDialog } from "primereact/confirmdialog";
+import { getVistaPreviaCierre, contabilizarCierre, revertirCierre } from "../../api/recursosHumanos/cierrePlanilla";
+import { formatearFecha } from "../../utils/utils";
+import { mensajeDeError } from "../../utils/mensajeError";
+
+const dinero = (valor) => Number(valor || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function CierreMensualDialog({ visible, onHide, empresaId, toast, permisos = {} }) {
+  const [mes, setMes] = useState(new Date());
+  const [vista, setVista] = useState(null);
+  const [cargando, setCargando] = useState(false);
+
+  const mostrarError = (error, accion) =>
+    toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, accion), life: 10000 });
+
+  const cargarVista = async () => {
+    if (!empresaId || !mes) return;
+    setCargando(true);
+    try {
+      setVista(await getVistaPreviaCierre({ empresaId, anio: mes.getFullYear(), mes: mes.getMonth() + 1 }));
+    } catch (error) {
+      setVista(null);
+      mostrarError(error, "No se pudo calcular la vista previa del cierre mensual");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  // La vista previa se recalcula al abrir y al cambiar empresa o mes
+  useEffect(() => {
+    if (visible) cargarVista();
+  }, [visible, empresaId, mes]);
+
+  const contabilizar = () =>
+    confirmDialog({
+      header: "Contabilizar el mes",
+      icon: "pi pi-exclamation-triangle",
+      message: `Se creará el asiento consolidado y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
+      acceptLabel: "Contabilizar",
+      rejectLabel: "Cancelar",
+      accept: async () => {
+        setCargando(true);
+        try {
+          await contabilizarCierre({ empresaId, anio: vista.anio, mes: vista.mes });
+          toast.current?.show({ severity: "success", summary: "Mes cerrado", detail: "Se generaron el asiento y las deudas tributarias. Páguelas en Tesorería Pendientes → Deudas tributarias.", life: 8000 });
+          await cargarVista();
+        } catch (error) {
+          mostrarError(error, "No se pudo cerrar el mes");
+        } finally {
+          setCargando(false);
+        }
+      },
+    });
+
+  const revertir = () =>
+    confirmDialog({
+      header: "Revertir el cierre",
+      icon: "pi pi-exclamation-triangle",
+      message: "Se eliminarán las deudas tributarias y el asiento del cierre, y las planillas del mes quedarán libres. ¿Continuar?",
+      acceptLabel: "Revertir",
+      acceptClassName: "p-button-danger",
+      rejectLabel: "Cancelar",
+      accept: async () => {
+        setCargando(true);
+        try {
+          await revertirCierre(vista.cierre.id);
+          toast.current?.show({ severity: "success", summary: "Cierre revertido", detail: "El mes quedó sin cerrar.", life: 6000 });
+          await cargarVista();
+        } catch (error) {
+          mostrarError(error, "No se pudo revertir el cierre");
+        } finally {
+          setCargando(false);
+        }
+      },
+    });
+
+  return (
+    <Dialog header="Cierre mensual de planillas" visible={visible} style={{ width: "950px" }} onHide={onHide} modal>
+      <div style={{ display: "flex", gap: 12, alignItems: "end", marginBottom: 12 }}>
+        <div style={{ flex: 1 }}>
+          <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Mes a cerrar (según la fecha fin de las planillas)</label>
+          <Calendar value={mes} onChange={(e) => e.value && setMes(e.value)} view="month" dateFormat="mm/yy" showIcon style={{ width: "100%" }} />
+        </div>
+        <Button icon="pi pi-refresh" className="p-button-outlined p-button-info" onClick={cargarVista} loading={cargando} tooltip="Recalcular" />
+      </div>
+
+      {!empresaId && <Message severity="warn" text="Seleccione una empresa en la lista de planillas." style={{ width: "100%" }} />}
+
+      {vista && (
+        <>
+          <div style={{ marginBottom: 10 }}>
+            <strong>Planillas del mes:</strong>{" "}
+            {vista.planillas.length === 0 ? "ninguna" : vista.planillas.map((p) => (
+              <Tag key={p.id} value={p.descripcion} severity={p.estadoId === 149 ? "success" : "warning"} style={{ marginRight: 6 }} />
+            ))}
+          </div>
+
+          {vista.bloqueos.map((bloqueo) => (
+            <Message key={bloqueo} severity="warn" text={bloqueo} style={{ width: "100%", marginBottom: 6, justifyContent: "flex-start" }} />
+          ))}
+
+          <h4 style={{ margin: "12px 0 6px" }}>Asiento consolidado del mes</h4>
+          <DataTable value={vista.lineas} size="small" emptyMessage="Sin líneas para contabilizar" stripedRows>
+            <Column field="codigoCuenta" header="Cuenta" style={{ width: 110 }} />
+            <Column field="nombreCuenta" header="Descripción" />
+            <Column header="Debe" body={(l) => (l.debe ? dinero(l.debe) : "")} style={{ textAlign: "right", width: 130 }} />
+            <Column header="Haber" body={(l) => (l.haber ? dinero(l.haber) : "")} style={{ textAlign: "right", width: 130 }} />
+          </DataTable>
+          <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4 }}>Debe {dinero(vista.totalDebe)} | Haber {dinero(vista.totalHaber)}</div>
+
+          <h4 style={{ margin: "12px 0 6px" }}>Deudas tributarias que se generan (se pagan en Tesorería)</h4>
+          <DataTable value={vista.deudas} size="small" emptyMessage="Sin deudas tributarias" stripedRows>
+            <Column field="tipo" header="Tipo de deuda" />
+            <Column field="codigoCuenta" header="Cuenta" style={{ width: 110 }} />
+            <Column header="Monto" body={(d) => dinero(d.monto)} style={{ textAlign: "right", width: 130 }} />
+            <Column header="Vencimiento" body={(d) => (d.fechaVencimiento ? formatearFecha(d.fechaVencimiento) : "Falta cronograma")} style={{ width: 140 }} />
+          </DataTable>
+        </>
+      )}
+
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <Button label="Cerrar" icon="pi pi-times" className="p-button-text" onClick={onHide} />
+        {vista?.cierre && <Button label="Revertir el cierre" icon="pi pi-undo" severity="danger" outlined onClick={revertir} loading={cargando} disabled={!permisos.puedeEliminar} tooltip={!permisos.puedeEliminar ? "No tiene permiso para revertir el cierre" : undefined} />}
+        <Button label="Contabilizar el mes" icon="pi pi-check" severity="success" onClick={contabilizar} disabled={!vista?.puedeContabilizar || !permisos.puedeCrear} loading={cargando} tooltip={!permisos.puedeCrear ? "No tiene permiso para contabilizar el mes" : undefined} />
+      </div>
+    </Dialog>
+  );
+}

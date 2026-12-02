@@ -16,6 +16,12 @@ export async function getPlanillas(filtros = {}) {
   return res.data;
 }
 
+/** Reporte de tardanzas (historial de puntualidad). Params: empresaId, desde, hasta (aaaa-mm-dd), personalId opcional. */
+export async function getReporteTardanzas(params) {
+  const res = await axios.get(`${API_URL}/reporte-tardanzas`, { headers: getAuthHeaders(), params });
+  return res.data;
+}
+
 /** Detalle completo: boletas por trabajador y sus conceptos. */
 export async function getPlanillaById(id) {
   const res = await axios.get(`${API_URL}/${id}`, { headers: getAuthHeaders() });

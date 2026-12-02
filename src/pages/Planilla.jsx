@@ -34,6 +34,9 @@ import {
 import PlanillaForm from "../components/planilla/PlanillaForm";
 import TemporaryPDFViewer from "../components/reports/TemporaryPDFViewer";
 import Plame4taDialog from "../components/planilla/Plame4taDialog";
+import CierreMensualDialog from "../components/planilla/CierreMensualDialog";
+import ReporteTardanzasDialog from "../components/planilla/ReporteTardanzasDialog";
+import CronogramaVencimientoDialog from "../components/planilla/CronogramaVencimientoDialog";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import EmpresaSelector from "../components/common/EmpresaSelector";
@@ -56,6 +59,8 @@ const periodicidadTexto = (planilla) => (planilla.periodicidadDias ? `Cada ${pla
 
 const Planilla = ({ ruta }) => {
   const permisos = usePermissions(ruta);
+  // El cierre mensual y el cronograma usan el permiso de Planillas: ver para consultar, editar para contabilizar, revertir y cargar el cronograma
+  const permisosCierre = { puedeVer: permisos.puedeVer, puedeCrear: permisos.puedeEditar, puedeEliminar: permisos.puedeEditar };
   const usuario = useAuthStore((state) => state.usuario);
 
   if (!permisos.tieneAcceso || !permisos.puedeVer) {
@@ -82,6 +87,9 @@ const Planilla = ({ ruta }) => {
   const [afpnetVisible, setAfpnetVisible] = useState(false);
   const [afpnetMes, setAfpnetMes] = useState(new Date());
   const [plame4taVisible, setPlame4taVisible] = useState(false);
+  const [cierreVisible, setCierreVisible] = useState(false);
+  const [cronogramaVisible, setCronogramaVisible] = useState(false);
+  const [tardanzasVisible, setTardanzasVisible] = useState(false);
   // Boleta en PDF de un trabajador
   const [boletaPdf, setBoletaPdf] = useState(null);
 
@@ -458,9 +466,12 @@ const Planilla = ({ ruta }) => {
           />
           <Column header="Horas" body={(j) => (j.estado === "COMPLETA" ? j.horasTrabajadas.toFixed(2) : <small style={{ color: "#666" }}>{j.horasTrabajadas.toFixed(2)} (parcial)</small>)} style={{ width: 120, textAlign: "right" }} />
           <Column header="Estado" body={(j) => <Tag value={j.estado === "COMPLETA" ? "COMPLETA" : "ABIERTA"} severity={j.estado === "COMPLETA" ? "success" : "warning"} />} style={{ width: 110 }} />
+          {/* Tardanza: ingreso oficial 08:30 con 10 min de tolerancia. Solo se muestra, no se descuenta */}
+          <Column header="Tardanza" body={(j) => (j.tardanzaMin > 0 ? <Tag value={`${j.tardanzaMin} min`} severity="danger" /> : "")} style={{ width: 110, textAlign: "center" }} />
         </DataTable>
         <small style={{ color: "#666" }}>
           {totales.dias} día(s) con marcas · {totales.horas.toFixed(2)} h en jornadas con ingreso y salida
+          {totales.minutosTardanza > 0 && ` · Tardanza: ${totales.diasTarde} día(s), ${totales.minutosTardanza} min (${(totales.minutosTardanza / 60).toFixed(2)} h), solo informativa`}
           {totales.abiertas > 0 && ` · ${totales.abiertas} jornada(s) abierta(s): complételas en Accesos a Instalaciones (filtro "Marcas impares por completar")`}
         </small>
       </div>
@@ -610,6 +621,48 @@ const Planilla = ({ ruta }) => {
           size="small"
         />
       </div>
+      <div style={{ flex: 1 }}>
+        <Button
+          label="Cierre mensual"
+          icon="pi pi-calendar-plus"
+          className="p-button-outlined"
+          severity="warning"
+          onClick={() => setCierreVisible(true)}
+          disabled={loading || !empresaId || !permisosCierre.puedeVer}
+          tooltip={!permisosCierre.puedeVer ? "No tiene acceso al cierre mensual de planillas" : !empresaId ? "Seleccione una empresa" : "Contabiliza AFP, ONP, EsSalud, 5ta y provisiones del mes"}
+          tooltipOptions={{ position: "top" }}
+          style={{ width: "100%" }}
+          size="small"
+        />
+      </div>
+      <div style={{ flex: 1 }}>
+        <Button
+          label="Cronograma"
+          icon="pi pi-calendar"
+          className="p-button-outlined"
+          severity="secondary"
+          onClick={() => setCronogramaVisible(true)}
+          disabled={loading || !permisosCierre.puedeVer}
+          tooltip={permisosCierre.puedeVer ? "Vencimientos tributarios del año (SUNAT, AFP, EsSalud, ONP)" : "No tiene acceso al cierre mensual de planillas"}
+          tooltipOptions={{ position: "top" }}
+          style={{ width: "100%" }}
+          size="small"
+        />
+      </div>
+      <div style={{ flex: 1 }}>
+        <Button
+          label="Tardanzas"
+          icon="pi pi-clock"
+          className="p-button-outlined"
+          severity="help"
+          onClick={() => setTardanzasVisible(true)}
+          disabled={loading || !empresaId}
+          tooltip={!empresaId ? "Seleccione una empresa" : "Historial de tardanzas (solo informativo)"}
+          tooltipOptions={{ position: "top" }}
+          style={{ width: "100%" }}
+          size="small"
+        />
+      </div>
       <div style={{ flex: 0.6 }}>
         <Button icon="pi pi-refresh" className="p-button-outlined p-button-info" onClick={cargarDatos} loading={loading} tooltip="Actualizar" tooltipOptions={{ position: "top" }} style={{ width: "100%" }} size="small" />
       </div>
@@ -675,6 +728,9 @@ const Planilla = ({ ruta }) => {
       </Dialog>
 
       <Plame4taDialog visible={plame4taVisible} onHide={() => setPlame4taVisible(false)} empresaId={empresaId} mes={afpnetMes || new Date()} toast={toast} />
+      <CierreMensualDialog visible={cierreVisible} onHide={() => { setCierreVisible(false); cargarDatos(); }} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
+      <ReporteTardanzasDialog visible={tardanzasVisible} onHide={() => setTardanzasVisible(false)} empresaId={empresaId} toast={toast} />
+      <CronogramaVencimientoDialog visible={cronogramaVisible} onHide={() => setCronogramaVisible(false)} toast={toast} permisos={permisosCierre} />
 
       <Dialog header="Generar Planilla" visible={visible} style={{ width: "800px" }} onHide={() => setVisible(false)} modal className="p-fluid">
         <PlanillaForm empresaFija={empresaId} onSave={handleGenerar} onCancel={() => setVisible(false)} loading={guardando} />
