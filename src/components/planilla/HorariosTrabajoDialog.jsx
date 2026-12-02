@@ -182,7 +182,8 @@ export default function HorariosTrabajoDialog({ visible, onHide, empresaId, toas
               <Column header="Laborable" style={{ width: 90 }} body={({ n }) => <InputSwitch checked={editando.dias.find((d) => d.diaSemana === n).laborable} onChange={(e) => cambiarDia(n, { laborable: e.value })} />} />
               <Column header="Hora de ingreso (vacío = flexible)" body={({ n }) => {
                 const d = editando.dias.find((x) => x.diaSemana === n);
-                return <InputText value={d.horaEntrada} disabled={!d.laborable} placeholder="08:30" maxLength={5} onChange={(e) => cambiarDia(n, { horaEntrada: e.target.value })} style={{ width: 90 }} />;
+                // Selector de hora nativo (HH:MM): con un campo de texto de 5 caracteres no se podía escribir sobre "08:30" sin borrarlo antes. Vacío = horario flexible.
+                return <InputText type="time" value={d.horaEntrada} disabled={!d.laborable} onChange={(e) => cambiarDia(n, { horaEntrada: e.target.value })} style={{ width: 120 }} />;
               }} />
               <Column header="Horas de jornada" body={({ n }) => {
                 const d = editando.dias.find((x) => x.diaSemana === n);
