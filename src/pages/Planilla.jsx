@@ -40,7 +40,6 @@ import CalendarioLaboralDialog from "../components/planilla/CalendarioLaboralDia
 import HorariosTrabajoDialog from "../components/planilla/HorariosTrabajoDialog";
 import CompensacionesDialog from "../components/planilla/CompensacionesDialog";
 import { Menu } from "primereact/menu";
-import CronogramaVencimientoDialog from "../components/planilla/CronogramaVencimientoDialog";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import EmpresaSelector from "../components/common/EmpresaSelector";
@@ -63,7 +62,7 @@ const periodicidadTexto = (planilla) => (planilla.periodicidadDias ? `Cada ${pla
 
 const Planilla = ({ ruta }) => {
   const permisos = usePermissions(ruta);
-  // El cierre mensual y el cronograma usan el permiso de Planillas: ver para consultar, editar para contabilizar, revertir y cargar el cronograma
+  // El cierre mensual y el control de asistencia usan el permiso de Planillas: ver para consultar, editar para contabilizar, revertir y resolver
   const permisosCierre = { puedeVer: permisos.puedeVer, puedeCrear: permisos.puedeEditar, puedeEliminar: permisos.puedeEditar };
   const usuario = useAuthStore((state) => state.usuario);
 
@@ -92,7 +91,6 @@ const Planilla = ({ ruta }) => {
   const [afpnetMes, setAfpnetMes] = useState(new Date());
   const [plame4taVisible, setPlame4taVisible] = useState(false);
   const [cierreVisible, setCierreVisible] = useState(false);
-  const [cronogramaVisible, setCronogramaVisible] = useState(false);
   const [tardanzasVisible, setTardanzasVisible] = useState(false);
   const [calendarioVisible, setCalendarioVisible] = useState(false);
   const [horariosVisible, setHorariosVisible] = useState(false);
@@ -644,20 +642,6 @@ const Planilla = ({ ruta }) => {
         />
       </div>
       <div style={{ flex: 1 }}>
-        <Button
-          label="Cronograma"
-          icon="pi pi-calendar"
-          className="p-button-outlined"
-          severity="secondary"
-          onClick={() => setCronogramaVisible(true)}
-          disabled={loading || !permisosCierre.puedeVer}
-          tooltip={permisosCierre.puedeVer ? "Vencimientos tributarios del año (SUNAT, AFP, EsSalud, ONP)" : "No tiene acceso al cierre mensual de planillas"}
-          tooltipOptions={{ position: "top" }}
-          style={{ width: "100%" }}
-          size="small"
-        />
-      </div>
-      <div style={{ flex: 1 }}>
         {/* Control de asistencia: calendario laboral, horarios, compensaciones y reporte de tardanzas */}
         <Menu
           model={[
@@ -752,7 +736,6 @@ const Planilla = ({ ruta }) => {
       <HorariosTrabajoDialog visible={horariosVisible} onHide={() => setHorariosVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
       <CompensacionesDialog visible={compensacionesVisible} onHide={() => setCompensacionesVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
       <ReporteTardanzasDialog visible={tardanzasVisible} onHide={() => setTardanzasVisible(false)} empresaId={empresaId} toast={toast} />
-      <CronogramaVencimientoDialog visible={cronogramaVisible} onHide={() => setCronogramaVisible(false)} toast={toast} permisos={permisosCierre} />
 
       <Dialog header="Generar Planilla" visible={visible} style={{ width: "800px" }} onHide={() => setVisible(false)} modal className="p-fluid">
         <PlanillaForm empresaFija={empresaId} onSave={handleGenerar} onCancel={() => setVisible(false)} loading={guardando} />

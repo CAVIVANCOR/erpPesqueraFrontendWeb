@@ -131,7 +131,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
             <Column field="tipo" header="Tipo de deuda" />
             <Column field="codigoCuenta" header="Cuenta" style={{ width: 110 }} />
             <Column header="Monto" body={(d) => dinero(d.monto)} style={{ textAlign: "right", width: 130 }} />
-            <Column header="Vencimiento" body={(d) => (d.fechaVencimiento ? formatearFecha(d.fechaVencimiento) : "Falta cronograma")} style={{ width: 140 }} />
+            <Column header="Vencimiento" body={(d) => (d.fechaVencimiento ? formatearFecha(d.fechaVencimiento) : "Falta vencimiento")} style={{ width: 140 }} />
           </DataTable>
         </>
       )}

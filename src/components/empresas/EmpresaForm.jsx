@@ -24,6 +24,7 @@ import { useRef } from "react";
 import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import EntidadComercialSelector from "../common/EntidadComercialSelector";
+import VencimientosTributariosDialog from "./VencimientosTributariosDialog";
 import { getRegimenesLaboralesActivos } from "../../api/recursosHumanos/regimenLaboral";
 
 // Esquema de validación profesional con Yup alineado al modelo Empresa de Prisma
@@ -166,6 +167,7 @@ export default function EmpresaForm({
   );
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [propagandoMargenes, setPropagandoMargenes] = useState(false);
+  const [vencimientosVisible, setVencimientosVisible] = useState(false);
   const toast = useRef(null);
 
   // Estado profesional para lista de personal
@@ -1765,6 +1767,21 @@ export default function EmpresaForm({
               gap: 12,
             }}
           >
+            {isEdit && defaultValues.id && (
+              <Button
+                type="button"
+                label="Vencimientos tributarios"
+                icon="pi pi-calendar"
+                onClick={() => setVencimientosVisible(true)}
+                disabled={loading || isSubmitting}
+                severity="info"
+                raised
+                outlined
+                size="small"
+                tooltip="Fechas de vencimiento de SUNAT, EsSalud y ONP para el RUC de la empresa"
+                tooltipOptions={{ position: "top" }}
+              />
+            )}
             <Button
               type="button"
               label="Cancelar"
@@ -1791,6 +1808,15 @@ export default function EmpresaForm({
           </div>
         </div>
       </form>
+      {isEdit && defaultValues.id && (
+        <VencimientosTributariosDialog
+          visible={vencimientosVisible}
+          onHide={() => setVencimientosVisible(false)}
+          empresa={{ id: defaultValues.id, razonSocial: defaultValues.razonSocial, ruc: defaultValues.ruc }}
+          toast={toast}
+          readOnly={readOnly}
+        />
+      )}
     </>
   );
 }

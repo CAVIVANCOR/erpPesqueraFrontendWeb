@@ -1,6 +1,6 @@
 // src/api/recursosHumanos/cierrePlanilla.js
-// Cierre mensual de planillas y cronograma de vencimientos tributarios (RRHH).
-// Solo se envían año, mes e ids: las fechas de vencimiento del cronograma se envían con toISOString() (medianoche local).
+// Cierre mensual de planillas y vencimientos tributarios de la empresa (RRHH).
+// Las fechas de vencimiento se envían con toISOString() (medianoche local).
 
 import axios from "axios";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
@@ -30,19 +30,20 @@ export async function revertirCierre(id) {
   return res.data;
 }
 
-/** Cronograma de vencimientos. Params: anio, entidadRecaudadoraId. */
-export async function getCronogramaVencimientos(params) {
-  const res = await axios.get(`${API_URL}/cronograma`, { headers: getAuthHeaders(), params });
+/** Vencimientos tributarios de la empresa: los 12 meses del año con su fecha o null. Params: empresaId, anio. */
+export async function getVencimientosEmpresa(params) {
+  const res = await axios.get(`${API_URL}/vencimientos`, { headers: getAuthHeaders(), params });
   return res.data;
 }
 
-/** Carga masiva del cronograma de un año. Body: anio, filas[{ entidadRecaudadoraId, mes, ultimoDigitoRuc, fechaVencimiento }]. */
-export async function importarCronogramaVencimientos(datos) {
-  const res = await axios.post(`${API_URL}/cronograma/importar`, datos, { headers: getAuthHeaders() });
+/** Guarda el año. Body: empresaId, anio, meses[{ mes, fechaVencimiento (toISOString) | null }]. */
+export async function guardarVencimientosEmpresa(datos) {
+  const res = await axios.put(`${API_URL}/vencimientos`, datos, { headers: getAuthHeaders() });
   return res.data;
 }
 
-export async function eliminarVencimiento(id) {
-  const res = await axios.delete(`${API_URL}/cronograma/${id}`, { headers: getAuthHeaders() });
+/** Copia los vencimientos del año de otra empresa. Body: desdeEmpresaId, haciaEmpresaId, anio. */
+export async function copiarVencimientosEmpresa(datos) {
+  const res = await axios.post(`${API_URL}/vencimientos/copiar`, datos, { headers: getAuthHeaders() });
   return res.data;
 }
