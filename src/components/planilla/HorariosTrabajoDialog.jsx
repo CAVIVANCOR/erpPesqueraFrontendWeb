@@ -25,6 +25,15 @@ import { mensajeDeError } from "../../utils/mensajeError";
 
 // Lunes a sábado y domingo al final; el número es el día de la semana del servidor (0 = domingo)
 const DIAS = [[1, "Lunes"], [2, "Martes"], [3, "Miércoles"], [4, "Jueves"], [5, "Viernes"], [6, "Sábado"], [0, "Domingo"]];
+/** Horas de ingreso elegibles: de 05:00 a 22:00 cada 15 minutos, más "Flexible" (sin hora, valor vacío) */
+const HORAS_INGRESO = [
+  { label: "Flexible (sin hora)", value: "" },
+  ...Array.from({ length: 69 }, (_, i) => {
+    const minutos = 5 * 60 + i * 15;
+    const hora = `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
+    return { label: hora, value: hora };
+  }),
+];
 const horarioNuevo = (empresaId) => ({
   empresaId, nombre: "", descripcion: "", laboraEnFeriados: false, activo: true,
   dias: DIAS.map(([diaSemana]) => ({ diaSemana, laborable: diaSemana !== 0, horaEntrada: diaSemana !== 0 ? "08:30" : "", horasJornada: diaSemana === 0 ? 0 : diaSemana === 6 ? 4 : 8, toleranciaMinutos: 10 })),
@@ -182,8 +191,13 @@ export default function HorariosTrabajoDialog({ visible, onHide, empresaId, toas
               <Column header="Laborable" style={{ width: 90 }} body={({ n }) => <InputSwitch checked={editando.dias.find((d) => d.diaSemana === n).laborable} onChange={(e) => cambiarDia(n, { laborable: e.value })} />} />
               <Column header="Hora de ingreso (vacío = flexible)" body={({ n }) => {
                 const d = editando.dias.find((x) => x.diaSemana === n);
-                // Selector de hora nativo (HH:MM): con un campo de texto de 5 caracteres no se podía escribir sobre "08:30" sin borrarlo antes. Vacío = horario flexible.
-                return <InputText type="time" value={d.horaEntrada} disabled={!d.laborable} onChange={(e) => cambiarDia(n, { horaEntrada: e.target.value })} style={{ width: 120 }} />;
+                // Lista de horas cada 15 minutos: se elige con un clic. "Flexible" = sin hora de ingreso (no hay tardanza).
+                return (
+                  <Dropdown
+                    value={d.horaEntrada} options={HORAS_INGRESO} onChange={(e) => cambiarDia(n, { horaEntrada: e.value })}
+                    disabled={!d.laborable} appendTo={document.body} style={{ width: 150 }}
+                  />
+                );
               }} />
               <Column header="Horas de jornada" body={({ n }) => {
                 const d = editando.dias.find((x) => x.diaSemana === n);
