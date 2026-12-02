@@ -36,6 +36,10 @@ import TemporaryPDFViewer from "../components/reports/TemporaryPDFViewer";
 import Plame4taDialog from "../components/planilla/Plame4taDialog";
 import CierreMensualDialog from "../components/planilla/CierreMensualDialog";
 import ReporteTardanzasDialog from "../components/planilla/ReporteTardanzasDialog";
+import CalendarioLaboralDialog from "../components/planilla/CalendarioLaboralDialog";
+import HorariosTrabajoDialog from "../components/planilla/HorariosTrabajoDialog";
+import CompensacionesDialog from "../components/planilla/CompensacionesDialog";
+import { Menu } from "primereact/menu";
 import CronogramaVencimientoDialog from "../components/planilla/CronogramaVencimientoDialog";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
@@ -90,6 +94,10 @@ const Planilla = ({ ruta }) => {
   const [cierreVisible, setCierreVisible] = useState(false);
   const [cronogramaVisible, setCronogramaVisible] = useState(false);
   const [tardanzasVisible, setTardanzasVisible] = useState(false);
+  const [calendarioVisible, setCalendarioVisible] = useState(false);
+  const [horariosVisible, setHorariosVisible] = useState(false);
+  const [compensacionesVisible, setCompensacionesVisible] = useState(false);
+  const menuAsistencia = useRef(null);
   // Boleta en PDF de un trabajador
   const [boletaPdf, setBoletaPdf] = useState(null);
 
@@ -650,14 +658,25 @@ const Planilla = ({ ruta }) => {
         />
       </div>
       <div style={{ flex: 1 }}>
+        {/* Control de asistencia: calendario laboral, horarios, compensaciones y reporte de tardanzas */}
+        <Menu
+          model={[
+            { label: "Calendario laboral", icon: "pi pi-calendar", command: () => setCalendarioVisible(true) },
+            { label: "Horarios de trabajo", icon: "pi pi-clock", command: () => setHorariosVisible(true) },
+            { label: "Compensación de horas", icon: "pi pi-sync", command: () => setCompensacionesVisible(true) },
+            { label: "Reporte de tardanzas", icon: "pi pi-chart-bar", command: () => setTardanzasVisible(true) },
+          ]}
+          popup
+          ref={menuAsistencia}
+        />
         <Button
-          label="Tardanzas"
+          label="Asistencia"
           icon="pi pi-clock"
           className="p-button-outlined"
           severity="help"
-          onClick={() => setTardanzasVisible(true)}
+          onClick={(e) => menuAsistencia.current.toggle(e)}
           disabled={loading || !empresaId}
-          tooltip={!empresaId ? "Seleccione una empresa" : "Historial de tardanzas (solo informativo)"}
+          tooltip={!empresaId ? "Seleccione una empresa" : "Calendario, horarios, compensaciones y tardanzas"}
           tooltipOptions={{ position: "top" }}
           style={{ width: "100%" }}
           size="small"
@@ -729,6 +748,9 @@ const Planilla = ({ ruta }) => {
 
       <Plame4taDialog visible={plame4taVisible} onHide={() => setPlame4taVisible(false)} empresaId={empresaId} mes={afpnetMes || new Date()} toast={toast} />
       <CierreMensualDialog visible={cierreVisible} onHide={() => { setCierreVisible(false); cargarDatos(); }} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
+      <CalendarioLaboralDialog visible={calendarioVisible} onHide={() => setCalendarioVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
+      <HorariosTrabajoDialog visible={horariosVisible} onHide={() => setHorariosVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
+      <CompensacionesDialog visible={compensacionesVisible} onHide={() => setCompensacionesVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
       <ReporteTardanzasDialog visible={tardanzasVisible} onHide={() => setTardanzasVisible(false)} empresaId={empresaId} toast={toast} />
       <CronogramaVencimientoDialog visible={cronogramaVisible} onHide={() => setCronogramaVisible(false)} toast={toast} permisos={permisosCierre} />
 

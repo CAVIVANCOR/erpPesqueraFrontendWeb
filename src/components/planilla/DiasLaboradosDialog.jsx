@@ -10,6 +10,9 @@ import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
 import { Toast } from "primereact/toast";
 import { getDiasLaborados } from "../../api/recursosHumanos/planilla";
+import { getFaltasPorResolver } from "../../api/recursosHumanos/asistencia";
+import ResolverFaltasDialog from "./ResolverFaltasDialog";
+import { usePermissions } from "../../hooks/usePermissions";
 import { mensajeDeError } from "../../utils/mensajeError";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import MarcacionManualDialog from "./MarcacionManualDialog";
@@ -22,6 +25,10 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
   const [cargando, setCargando] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [seleccionado, setSeleccionado] = useState(null);
+  // Faltas por resolver (jefa de personal): días laborables sin asistencia que deben resolverse antes de generar la planilla
+  const permisos = usePermissions("planilla");
+  const [faltas, setFaltas] = useState({});
+  const [faltaSeleccionada, setFaltaSeleccionada] = useState(null);
 
   // El padre crea un objeto `periodo` nuevo en cada render: se recarga solo cuando cambian sus valores (clave), no por cada render
   const periodoRef = useRef(periodo);
@@ -41,6 +48,19 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
           ...(p.periodicidadDias ? { periodicidadDias: p.periodicidadDias } : {}),
         }),
       );
+      // Las faltas dependen del calendario laboral y del horario: si falta configurarlos se avisa sin ocultar los días laborados
+      try {
+        const f = await getFaltasPorResolver({
+          empresaId: p.empresaId,
+          fechaInicio: p.fechaInicio.toISOString(),
+          fechaFin: p.fechaFin.toISOString(),
+          ...(p.periodicidadDias ? { periodicidadDias: p.periodicidadDias } : {}),
+        });
+        setFaltas(Object.fromEntries(f.trabajadores.map((t) => [t.personalId, t])));
+      } catch (error) {
+        setFaltas({});
+        toast.current?.show({ severity: "warn", summary: "Faltas por resolver", detail: mensajeDeError(error, "No se pudieron calcular las faltas por resolver"), life: 10000 });
+      }
     } catch (error) {
       toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, "No se pudieron cargar los días laborados"), life: 8000 });
     } finally {
@@ -76,6 +96,23 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
         <Column header="Días laborados" body={(t) => <strong>{t.totales.reloj + t.totales.manuales}</strong>} style={{ width: 120, textAlign: "center" }} />
         <Column header="Abiertas" body={(t) => (t.totales.abiertas ? <Tag value={t.totales.abiertas} severity="warning" /> : "")} style={{ width: 90, textAlign: "center" }} />
         <Column
+          header="Faltas por resolver"
+          body={(t) => {
+            const f = faltas[t.personalId];
+            if (!f) return "";
+            const pendientes = f.sinResolver.length + (f.sinHorario ? 1 : 0);
+            return (
+              <Button
+                label={f.sinHorario ? "Sin horario" : f.sinResolver.length ? `${f.sinResolver.length} por resolver` : `${f.resueltas.length} resuelta(s)`}
+                icon={pendientes ? "pi pi-exclamation-triangle" : "pi pi-check"}
+                size="small" type="button" outlined severity={pendientes ? "danger" : "success"}
+                onClick={() => setFaltaSeleccionada(f.personalId)}
+              />
+            );
+          }}
+          style={{ width: 170 }}
+        />
+        <Column
           header=""
           body={(t) => (
             <Button
@@ -99,6 +136,15 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
           reloj bloquean la planilla hasta completarlas en Accesos a Instalaciones.
         </small>
       )}
+      <ResolverFaltasDialog
+        visible={!!faltaSeleccionada}
+        onHide={() => setFaltaSeleccionada(null)}
+        empresaId={periodo?.empresaId}
+        trabajador={faltaSeleccionada ? faltas[faltaSeleccionada] : null}
+        toast={toast}
+        puedeEditar={Boolean(permisos.puedeEditar)}
+        onCambio={cargar}
+      />
       <MarcacionManualDialog
         visible={!!seleccionado}
         trabajador={refrescarTrabajador || seleccionado}
