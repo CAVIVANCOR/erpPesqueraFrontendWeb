@@ -359,13 +359,14 @@ const Vacaciones = ({ ruta }) => {
   const periodosDelPersonal = (id) => saldos.find((s) => s.personalId === Number(id))?.periodos.filter((p) => p.estado !== "COMPLETO") || [];
   const tipoSeleccionado = tipos.find((t) => Number(t.id) === Number(dialogoSusp?.tipoSuspensionLaboralId));
   const barra = (
-    <div className="flex flex-wrap gap-3 align-items-end mb-3">
-      <div style={{ flex: "2 1 320px" }}>
-        <label>Empresa</label>
+    // Cuadrícula de dos columnas con estilos propios (sin depender de clases de utilidad): empresa y buscador SIEMPRE en la misma línea
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)", gap: 12, alignItems: "end", marginBottom: 12 }}>
+      <div style={{ minWidth: 0 }}>
+        <label style={{ display: "block" }}>Empresa</label>
         <EmpresaSelector empresaId={empresaId} onEmpresaChange={setEmpresaId} />
       </div>
-      <div style={{ flex: "1 1 240px" }}>
-        <label>Buscar trabajador</label>
+      <div style={{ minWidth: 0 }}>
+        <label style={{ display: "block" }}>Buscar trabajador</label>
         <InputText value={filtroTexto} onChange={(e) => setFiltroTexto(e.target.value)} placeholder="Nombre" />
       </div>
     </div>
@@ -382,7 +383,7 @@ const Vacaciones = ({ ruta }) => {
       <TabView>
         <TabPanel header="Saldos y control vacacional">
           {/* Una sola fila: la fecha y los tres botones con la misma altura del campo (el p-fluid los estiraría a todo el ancho, por eso width: auto) */}
-          <div className="flex flex-wrap gap-2 mb-3 align-items-end">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
             {permisos.puedeCrear && (
               <>
                 <div style={{ width: 200 }}>
