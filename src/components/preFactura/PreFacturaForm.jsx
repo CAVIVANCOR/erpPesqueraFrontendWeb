@@ -1982,6 +1982,8 @@ export default function PreFacturaForm({
                     setFormData((prev) => ({ ...prev, urlPreFacturaPdf: url }));
                     setPdfSunatUrl(url);
                   }}
+                  clienteId={formData.clienteId}
+                  dirFiscalId={formData.dirFiscalId}
                   readOnly={readOnly}
                 />
               )}            </>

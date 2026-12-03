@@ -33,6 +33,8 @@ import { useAuthStore } from "../../shared/stores/useAuthStore";
 import { mensajeDeError } from "../../utils/mensajeError";
 import { generarYSubirPDFComprobanteElectronico } from "./ComprobanteElectronicoPDF";
 import { getComprobantesByPreFactura } from "../../api/facturacionElectronica/comprobanteElectronico";
+import { obtenerDireccionFiscalPorEntidad } from "../../api/direccionEntidad";
+import ConfirmarDireccionClienteDialog from "./ConfirmarDireccionClienteDialog";
 
 const ETIQUETA_TIPO_DOCUMENTO = { 2: "Factura", 4: "Boleta", 8: "Nota de Crédito", 9: "Nota de Débito" };
 
@@ -47,6 +49,8 @@ const PdfComprobanteVentaCard = ({
   numCorreDocFinal,
   toast,
   onGenerarComprobante,
+  clienteId = null,
+  dirFiscalId = null,
   sunat,
   pdfVersion = 0,
   readOnly = false,
@@ -82,7 +86,7 @@ const PdfComprobanteVentaCard = ({
   const comprobanteAceptado = comprobantes.find((c) => c.aceptadoPorSunat);
   const sunatCompleto = sunat?.tipoDoc && sunat?.serie && sunat?.correlativo;
 
-  const generar = async () => {
+  const ejecutarGeneracion = async () => {
     try {
       setGenerando(true);
       await onGenerarComprobante();
@@ -90,6 +94,9 @@ const PdfComprobanteVentaCard = ({
       setGenerando(false);
     }
   };
+  // Antes de emitir, el usuario confirma la dirección fiscal del cliente (queda grabada en el XML firmado y no se puede cambiar después)
+  const [confirmandoDireccion, setConfirmandoDireccion] = useState(false);
+  const generar = () => setConfirmandoDireccion(true);
 
   const handleGenerarClick = () => {
     // FLUJO A: documento ya numerado (emitido fuera del ERP, por el portal de SUNAT). El usuario decide antes de que el ERP asigne otro número.
@@ -155,6 +162,19 @@ const PdfComprobanteVentaCard = ({
     } catch (error) {
       console.error("No se pudo refrescar el comprobante antes de generar el PDF:", error);
     }
+    // La dirección del cliente del comprobante se guardó al emitirlo: si entonces la entidad no tenía dirección quedó vacía o "Sin dirección".
+    // Si desde entonces se registró la dirección fiscal del cliente, la representación impresa la muestra. Esto solo afecta al PDF: el XML
+    // firmado y enviado a SUNAT, y el comprobante guardado, no se modifican.
+    const sinDireccion = (d) => !d || /^sin direcci[oó]n$/i.test(String(d).trim());
+    if (sinDireccion(fresco.direccionCliente) && fresco.entidadComercialId) {
+      try {
+        const fiscal = await obtenerDireccionFiscalPorEntidad(fresco.entidadComercialId);
+        const direccionActual = fiscal?.direccionArmada || fiscal?.direccion;
+        if (direccionActual) fresco = { ...fresco, direccionCliente: direccionActual };
+      } catch (error) {
+        console.error("No se pudo consultar la dirección fiscal del cliente para el PDF:", error);
+      }
+    }
     const resultado = await generarYSubirPDFComprobanteElectronico(fresco, preFacturaId);
     setGenerandoPdf(false);
     if (resultado.success) {
@@ -175,6 +195,14 @@ const PdfComprobanteVentaCard = ({
 
   return (
     <>
+      <ConfirmarDireccionClienteDialog
+        visible={confirmandoDireccion}
+        onHide={() => setConfirmandoDireccion(false)}
+        onConfirmar={ejecutarGeneracion}
+        clienteId={clienteId}
+        dirFiscalId={dirFiscalId}
+        toast={toast}
+      />
       <div
         className="p-fluid"
         style={{
