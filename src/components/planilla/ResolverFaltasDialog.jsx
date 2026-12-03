@@ -60,6 +60,20 @@ export default function ResolverFaltasDialog({ visible, onHide, empresaId, traba
     }
   };
 
+  // Quita de una vez todas las resoluciones del periodo (p. ej. a quien en realidad no marca asistencia); cada una se deshace por separado
+  const quitarTodos = async () => {
+    if (!window.confirm(`¿Quitar las ${trabajador.resueltas.length} resoluciones de ${trabajador.nombre}? Los días volverán a quedar por resolver.`)) return;
+    try {
+      setGuardando(true);
+      for (const r of trabajador.resueltas) await quitarResolucion({ personalId: trabajador.personalId, fecha: r.fecha });
+      await onCambio();
+    } catch (e) {
+      error(e, "No se pudieron quitar todas las resoluciones");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   const quitar = async (fecha) => {
     try {
       await quitarResolucion({ personalId: trabajador.personalId, fecha });
@@ -110,7 +124,12 @@ export default function ResolverFaltasDialog({ visible, onHide, empresaId, traba
         </div>
       )}
 
-      <h4 style={{ margin: "14px 0 4px" }}>Ya resueltos ({trabajador.resueltas.length})</h4>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "14px 0 4px" }}>
+        <h4 style={{ margin: 0 }}>Ya resueltos ({trabajador.resueltas.length})</h4>
+        {puedeEditar && trabajador.resueltas.length > 1 && (
+          <Button type="button" label="Quitar todos" icon="pi pi-undo" size="small" outlined severity="danger" loading={guardando} onClick={quitarTodos} style={{ width: "auto" }} />
+        )}
+      </div>
       {trabajador.resueltas.length === 0 ? <small style={{ color: "#666" }}>Ninguno en este periodo.</small> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {trabajador.resueltas.map((r) => (
