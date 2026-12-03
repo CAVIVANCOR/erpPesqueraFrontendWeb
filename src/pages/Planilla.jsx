@@ -42,6 +42,7 @@ import CompensacionesDialog from "../components/planilla/CompensacionesDialog";
 import { Menu } from "primereact/menu";
 import BotonImportarMarcaciones from "../components/accesoInstalacion/BotonImportarMarcaciones";
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
+import { generarLiquidacionPDF } from "../components/planilla/reports/generarLiquidacionPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import { generarPlanillaExcel } from "../components/planilla/reports/generarPlanillaExcel";
 import Renta5taDialog from "../components/planilla/Renta5taDialog";
@@ -649,7 +650,7 @@ const Planilla = ({ ruta }) => {
           <Column
             body={(t) => (
               <div style={{ display: "flex", gap: 4 }}>
-                <Button icon="pi pi-file-pdf" rounded outlined severity="danger" onClick={() => setBoletaPdf({ planilla: detalle, trabajador: t })} tooltip="Boleta de esta planilla (PDF, formato R08)" tooltipOptions={{ position: "top" }} />
+                <Button icon="pi pi-file-pdf" rounded outlined severity="danger" onClick={() => setBoletaPdf({ planilla: detalle, trabajador: t })} tooltip={detalle.tipoPlanilla === "LIQUIDACION" ? "Liquidación de beneficios sociales (PDF)" : "Boleta de esta planilla (PDF, formato R08)"} tooltipOptions={{ position: "top" }} />
                 <Button icon="pi pi-calendar" rounded outlined severity="info" onClick={() => abrirBoletaMensual(detalle, t)} tooltip="Boleta mensual: consolida todas las planillas del mes (formato R08)" tooltipOptions={{ position: "top" }} />
               </div>
             )}
@@ -828,9 +829,9 @@ const Planilla = ({ ruta }) => {
         visible={Boolean(boletaPdf)}
         onHide={() => setBoletaPdf(null)}
         data={boletaPdf}
-        generatePDF={generarBoletaPlanillaPDF}
-        fileName={`boleta_${boletaPdf?.trabajador?.personal?.numeroDocumento || "trabajador"}.pdf`}
-        title="Boleta de Pago"
+        generatePDF={boletaPdf?.planilla?.tipoPlanilla === "LIQUIDACION" ? generarLiquidacionPDF : generarBoletaPlanillaPDF}
+        fileName={`${boletaPdf?.planilla?.tipoPlanilla === "LIQUIDACION" ? "liquidacion" : "boleta"}_${boletaPdf?.trabajador?.personal?.numeroDocumento || "trabajador"}.pdf`}
+        title={boletaPdf?.planilla?.tipoPlanilla === "LIQUIDACION" ? "Liquidación de Beneficios Sociales" : "Boleta de Pago"}
       />
 
       <Dialog header="Archivos mensuales (AFPnet y PLAME)" visible={afpnetVisible} style={{ width: "460px" }} onHide={() => setAfpnetVisible(false)} modal className="p-fluid">

@@ -316,3 +316,6 @@ export async function generarBoletaPlanillaPDF(data) {
   const bytes = await pdfDoc.save();
   return new Blob([bytes], { type: "application/pdf" });
 }
+
+// Compartidos con la liquidación de beneficios sociales (mismo logo, paleta y firma del gerente)
+export { cargarLogo, cargarFirma, COLOR_RESPALDO, mezclarConBlanco, aRgb };
