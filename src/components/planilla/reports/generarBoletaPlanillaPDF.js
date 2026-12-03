@@ -69,6 +69,21 @@ const cargarLogo = async (pdfDoc, empresa) => {
   }
 };
 
+/** Carga la firma del gerente general (ficha de Personal, campo urlFirma); sin firma, el espacio queda vacío para firmar a mano */
+const cargarFirma = async (pdfDoc, persona) => {
+  if (!persona?.urlFirma) return null;
+  try {
+    const url = persona.urlFirma.startsWith("http") ? persona.urlFirma : `${import.meta.env.VITE_UPLOADS_URL}/personal-firmas/${persona.urlFirma}`;
+    const respuesta = await fetch(url);
+    if (!respuesta.ok) return null;
+    const bytes = await respuesta.arrayBuffer();
+    return persona.urlFirma.toLowerCase().includes(".png") ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+  } catch (error) {
+    console.error("Error al cargar la firma del gerente general:", error);
+    return null;
+  }
+};
+
 /** Agrupa las suspensiones iguales (mismo tipo y motivo) sumando sus días: dos días de descanso vacacional salen como una sola fila de 2 */
 const agruparSuspensiones = (suspensiones) => {
   const grupos = new Map();
@@ -134,6 +149,8 @@ export async function generarBoletaPlanillaPDF(data) {
     pagina.drawText(String(valor ?? ""), { x, y: yPos, size, font: bold ? fontBold : fontNormal, color });
   const textoCentro = (valor, yPos, opciones = {}) =>
     texto(valor, (ANCHO - anchoTexto(valor, opciones.size || 8, opciones.bold)) / 2, yPos, opciones);
+  const textoCentroEn = (valor, xCentro, yPos, opciones = {}) =>
+    texto(valor, xCentro - anchoTexto(valor, opciones.size || 8, opciones.bold) / 2, yPos, opciones);
 
   /**
    * Fila de tabla con líneas de cuadrícula. `celdas`: [{ t: texto, w: ancho, align: "left" | "right" | "center", bold, color, fondo }].
@@ -275,13 +292,26 @@ export async function generarBoletaPlanillaPDF(data) {
   // Aportes del empleador (no se descuentan al trabajador)
   seccion("Aportes de empleador", "APORTE", 2, trabajador.totalAportesEmpleador, "Total aportes de empleador");
 
-  // Firmas
-  asegurarEspacio(80);
-  y -= 64;
+  // Firmas: el empleador firma el gerente general (representante legal de la empresa; si no está definido, quien aprobó la planilla)
+  const gerente = planilla.representante || planilla.aprobadorGerente || null;
+  const firma = await cargarFirma(pdfDoc, gerente);
+  asegurarEspacio(110);
+  y -= 80;
+  if (firma) {
+    const tamano = firma.size();
+    const escala = Math.min(150 / tamano.width, 56 / tamano.height);
+    pagina.drawImage(firma, { x: margen + 110 - (tamano.width * escala) / 2, y: y + 2, width: tamano.width * escala, height: tamano.height * escala });
+  }
   pagina.drawLine({ start: { x: margen + 20, y }, end: { x: margen + 200, y }, thickness: 0.5, color: COLOR.texto });
   pagina.drawLine({ start: { x: ANCHO - margen - 200, y }, end: { x: ANCHO - margen - 20, y }, thickness: 0.5, color: COLOR.texto });
-  texto("EMPLEADOR", margen + 85, y - 12, { size: 8, bold: true });
-  texto("TRABAJADOR", ANCHO - margen - 135, y - 12, { size: 8, bold: true });
+  textoCentroEn("EMPLEADOR", margen + 110, y - 12, { size: 8, bold: true });
+  if (gerente) {
+    textoCentroEn(`${gerente.apellidos || ""} ${gerente.nombres || ""}`.trim(), margen + 110, y - 22, { size: 7.5, color: COLOR.gris });
+    if (gerente.cargo?.descripcion) textoCentroEn(gerente.cargo.descripcion, margen + 110, y - 31, { size: 7, color: COLOR.gris });
+  }
+  textoCentroEn("TRABAJADOR", ANCHO - margen - 110, y - 12, { size: 8, bold: true });
+  textoCentroEn(`${personal.apellidos || ""} ${personal.nombres || ""}`.trim(), ANCHO - margen - 110, y - 22, { size: 7.5, color: COLOR.gris });
+  textoCentroEn(`DNI ${personal.numeroDocumento || "-"}`, ANCHO - margen - 110, y - 31, { size: 7, color: COLOR.gris });
 
   const bytes = await pdfDoc.save();
   return new Blob([bytes], { type: "application/pdf" });
