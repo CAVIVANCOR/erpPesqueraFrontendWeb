@@ -3,22 +3,53 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { cargarLogo, cargarFirma, COLOR_RESPALDO, mezclarConBlanco, aRgb } from "./generarBoletaPlanillaPDF";
 
 const monto = (valor) => Number(valor || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fecha = (valor) => (valor ? new Date(valor).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-");
+const dos = (n) => String(n).padStart(2, "0");
+const fecha = (valor) => {
+  if (!valor) return "-";
+  const f = new Date(valor);
+  return `${dos(f.getUTCDate())}/${dos(f.getUTCMonth() + 1)}/${f.getUTCFullYear()}`;
+};
 const MS_DIA = 24 * 60 * 60 * 1000;
+const aUtc = (valor) => {
+  const f = new Date(valor);
+  return Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate());
+};
+
+/**
+ * Inicio del periodo que se liquida de cada beneficio, acotado por la fecha de ingreso (solo para mostrarlo en el documento; los importes
+ * salen de la boleta). CTS: desde el último corte semestral (1 de mayo o 1 de noviembre); gratificación y bonificación: desde el inicio del
+ * semestre (1 de enero o 1 de julio); vacaciones: desde el último aniversario de ingreso.
+ */
+const inicioDelPeriodo = (clave, ingreso, cese) => {
+  const c = new Date(cese);
+  const anio = c.getUTCFullYear();
+  const corte = (meses) => {
+    const candidatos = [anio - 1, anio].flatMap((a) => meses.map((m) => Date.UTC(a, m, 1))).filter((t) => t <= aUtc(cese));
+    return Math.max(...candidatos);
+  };
+  let inicio;
+  if (clave === "CTS") inicio = corte([4, 10]);
+  else if (clave === "VACACIONES") {
+    const i = new Date(ingreso);
+    const aniversario = (a) => Date.UTC(a, i.getUTCMonth(), i.getUTCDate());
+    inicio = aniversario(anio) <= aUtc(cese) ? aniversario(anio) : aniversario(anio - 1);
+  } else inicio = corte([0, 6]);
+  return ingreso ? Math.max(inicio, aUtc(ingreso)) : inicio;
+};
 
 // Cada beneficio trunco se reconoce por el nombre con que el concepto quedó guardado en la boleta (los crea el script de conceptos de liquidación)
-const SECCIONES = [
-  { clave: "CTS", titulo: "1.- COMPENSACION POR TIEMPO DE SERVICIOS", total: "TOTAL DE CTS", patron: /CTS TRUNCA/i },
-  { clave: "VACACIONES", titulo: "2.- VACACIONES TRUNCAS", total: "TOTAL DE VACACIONES", patron: /VACACIONES TRUNCAS/i },
-  { clave: "GRATIFICACION", titulo: "3.- GRATIFICACIONES TRUNCAS", total: "TOTAL GRATIFICACIONES TRUNCAS", patron: /^GRATIFICACION TRUNCA/i },
-  { clave: "BONIFICACION", titulo: "4.- BONIFICACION EXTRAORDINARIA", total: "TOTAL BONIFICACION", patron: /BONIFICACION EXTRAORDINARIA TRUNCA/i },
+const BENEFICIOS = [
+  { clave: "CTS", nombre: "Compensación por tiempo de servicios (CTS)", patron: /CTS TRUNCA/i },
+  { clave: "VACACIONES", nombre: "Vacaciones truncas", patron: /VACACIONES TRUNCAS/i },
+  { clave: "GRATIFICACION", nombre: "Gratificación trunca", patron: /^GRATIFICACION TRUNCA/i },
+  { clave: "BONIFICACION", nombre: "Bonificación extraordinaria (9 %)", patron: /BONIFICACION EXTRAORDINARIA TRUNCA/i },
 ];
 
 /**
  * Liquidación de beneficios sociales de un trabajador cesado (no es una boleta de pago): CTS, vacaciones, gratificación y bonificación
- * extraordinaria truncas, el descuento de AFP/ONP sobre la parte remunerativa (las vacaciones) y el total por pagar. Lleva el logo y los
- * colores de la empresa y la firma del gerente general (representante legal), con la declaración de conformidad del trabajador.
- * El sueldo de los días trabajados hasta el cese se paga y se detalla en la boleta de la misma planilla, no en este documento.
+ * extraordinaria truncas, el descuento de AFP/ONP sobre la parte remunerativa (las vacaciones) y el total por pagar. Todo va en tablas con
+ * marco, líneas de cuadrícula y filas alternadas; los importes alinean a la derecha. Lleva el logo y los colores de la empresa y la firma del
+ * gerente general (representante legal). El sueldo de los días trabajados hasta el cese se detalla en la boleta de la misma planilla.
  *
  * @param {Object} data
  * @param {Object} data.planilla - Planilla de liquidación (empresa, fechas, representante)
@@ -35,128 +66,147 @@ export async function generarLiquidacionPDF(data) {
   const { imagen: logo, color: colorLogo } = await cargarLogo(pdfDoc, empresa);
   const base = colorLogo || COLOR_RESPALDO;
   const COLOR = {
-    acento: aRgb(base), tinte: aRgb(mezclarConBlanco(base, 0.88)), blanco: rgb(1, 1, 1),
+    acento: aRgb(base), tinte: aRgb(mezclarConBlanco(base, 0.88)), blanco: rgb(1, 1, 1), franja: rgb(0.962, 0.966, 0.974),
     grilla: rgb(0.74, 0.76, 0.8), gris: rgb(0.35, 0.37, 0.4), texto: rgb(0.1, 0.1, 0.12),
   };
 
   const ANCHO = 595;
   const ALTO = 842;
-  const margen = 48;
+  const margen = 40;
+  const anchoUtil = ANCHO - margen * 2;
   const pagina = pdfDoc.addPage([ANCHO, ALTO]);
-  let y = ALTO - 40;
-  const ancho = (t, size, bold) => (bold ? fontBold : fontNormal).widthOfTextAtSize(String(t ?? ""), size);
-  const texto = (t, x, yPos, { size = 9, bold = false, color = COLOR.texto } = {}) =>
-    pagina.drawText(String(t ?? ""), { x, y: yPos, size, font: bold ? fontBold : fontNormal, color });
-  const derecha = (t, xDerecha, yPos, o = {}) => texto(t, xDerecha - ancho(t, o.size || 9, o.bold), yPos, o);
-  const centro = (t, xCentro, yPos, o = {}) => texto(t, xCentro - ancho(t, o.size || 9, o.bold) / 2, yPos, o);
+  let y = ALTO - 40; // borde superior de lo próximo que se dibuja
 
-  // ── Encabezado: logo y datos del empleador ──
+  const medir = (t, size, bold) => (bold ? fontBold : fontNormal).widthOfTextAtSize(String(t ?? ""), size);
+  const ajustar = (valor, anchoMax, size, bold) => {
+    let t = String(valor ?? "");
+    if (medir(t, size, bold) <= anchoMax) return t;
+    while (t.length > 1 && medir(`${t}...`, size, bold) > anchoMax) t = t.slice(0, -1);
+    return `${t}...`;
+  };
+  /** Celda con marco, fondo opcional y texto alineado y centrado verticalmente; `x` y `yTop` son su esquina superior izquierda */
+  const celda = (x, yTop, w, h, { t = "", align = "left", bold = false, size = 8.5, color = COLOR.texto, fondo = null, borde = COLOR.grilla } = {}) => {
+    pagina.drawRectangle({ x, y: yTop - h, width: w, height: h, color: fondo || undefined, borderColor: borde, borderWidth: 0.6 });
+    const texto = ajustar(t, w - 10, size, bold);
+    const ancho = medir(texto, size, bold);
+    const xt = align === "right" ? x + w - 5 - ancho : align === "center" ? x + (w - ancho) / 2 : x + 5;
+    pagina.drawText(texto, { x: xt, y: yTop - h / 2 - size * 0.35, size, font: bold ? fontBold : fontNormal, color });
+  };
+  /** Fila de tabla: columnas [{ w, t, align, bold }]; las celdas sin fondo propio toman el de la fila */
+  const fila = (columnas, { alto = 20, fondo = null, ...opciones } = {}) => {
+    let x = margen;
+    for (const c of columnas) {
+      celda(x, y, c.w, alto, { ...opciones, ...c, fondo: c.fondo || fondo });
+      x += c.w;
+    }
+    y -= alto;
+  };
+
+  // ── Encabezado: marco con logo, empresa y fecha de emisión ──
+  const ALTO_ENCABEZADO = 62;
+  pagina.drawRectangle({ x: margen, y: y - ALTO_ENCABEZADO, width: anchoUtil, height: ALTO_ENCABEZADO, borderColor: COLOR.grilla, borderWidth: 0.6 });
+  const ANCHO_LOGO = 120;
+  pagina.drawLine({ start: { x: margen + ANCHO_LOGO, y }, end: { x: margen + ANCHO_LOGO, y: y - ALTO_ENCABEZADO }, thickness: 0.6, color: COLOR.grilla });
   if (logo) {
     const t = logo.size();
-    const escala = Math.min(70 / t.width, 44 / t.height);
-    pagina.drawImage(logo, { x: margen, y: y - 40, width: t.width * escala, height: t.height * escala });
+    const escala = Math.min((ANCHO_LOGO - 20) / t.width, (ALTO_ENCABEZADO - 16) / t.height);
+    const w = t.width * escala;
+    const h = t.height * escala;
+    pagina.drawImage(logo, { x: margen + (ANCHO_LOGO - w) / 2, y: y - ALTO_ENCABEZADO + (ALTO_ENCABEZADO - h) / 2, width: w, height: h });
   }
-  const xEmpresa = margen + (logo ? 82 : 0);
-  texto(empresa.razonSocial || "", xEmpresa, y - 10, { size: 11, bold: true, color: COLOR.acento });
-  texto(`RUC ${empresa.ruc || "-"}`, xEmpresa, y - 23, { size: 8, color: COLOR.gris });
-  if (empresa.direccionFiscal) texto(String(empresa.direccionFiscal).slice(0, 80), xEmpresa, y - 34, { size: 8, color: COLOR.gris });
-  y -= 62;
-  pagina.drawRectangle({ x: margen, y: y - 4, width: ANCHO - margen * 2, height: 22, color: COLOR.acento });
-  centro("LIQUIDACIÓN DE BENEFICIOS SOCIALES", ANCHO / 2, y + 3, { size: 13, bold: true, color: COLOR.blanco });
-  y -= 30;
+  pagina.drawText(ajustar(empresa.razonSocial || "", anchoUtil - ANCHO_LOGO - 130, 12, true), { x: margen + ANCHO_LOGO + 12, y: y - 24, size: 12, font: fontBold, color: COLOR.acento });
+  pagina.drawText(`RUC ${empresa.ruc || "-"}`, { x: margen + ANCHO_LOGO + 12, y: y - 38, size: 8.5, font: fontNormal, color: COLOR.gris });
+  if (empresa.direccionFiscal) pagina.drawText(ajustar(empresa.direccionFiscal, anchoUtil - ANCHO_LOGO - 130, 8, false), { x: margen + ANCHO_LOGO + 12, y: y - 50, size: 8, font: fontNormal, color: COLOR.gris });
+  const hoy = new Date();
+  const emision = `${dos(hoy.getDate())}/${dos(hoy.getMonth() + 1)}/${hoy.getFullYear()}`;
+  pagina.drawText("Fecha de emisión", { x: ANCHO - margen - 100, y: y - 24, size: 7.5, font: fontNormal, color: COLOR.gris });
+  pagina.drawText(emision, { x: ANCHO - margen - 100, y: y - 38, size: 10, font: fontBold, color: COLOR.texto });
+  y -= ALTO_ENCABEZADO;
 
-  // ── Datos del trabajador ──
-  const dato = (etiqueta, valor, negrita = true) => {
-    texto(etiqueta, margen, y, { size: 9, bold: true });
-    texto(":", margen + 90, y, { size: 9 });
-    texto(valor, margen + 105, y, { size: 9, bold: negrita });
-    y -= 14;
-  };
-  const fechaCese = planilla.fechaFin;
-  dato("Nombre", `${personal.apellidos || ""} ${personal.nombres || ""}`.trim());
-  dato("DNI", personal.numeroDocumento || "-");
-  dato("Cargo", personal.cargo?.descripcion || "-", false);
-  dato("Fecha Ingreso", fecha(personal.fechaIngreso), false);
-  dato("Fecha Cese", fecha(fechaCese), false);
-  if (personal.motivoCese) dato("Motivo del Cese", personal.motivoCese, false);
-  dato("RMV", `S/ ${monto(trabajador.remuneracionBasica)}`);
-  y -= 8;
+  // ── Título ──
+  fila([{ w: anchoUtil, t: "LIQUIDACIÓN DE BENEFICIOS SOCIALES", align: "center", bold: true, size: 13, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento }], { alto: 26 });
+  y -= 10;
+
+  // ── Datos del trabajador: rejilla de etiqueta y valor ──
+  const W = [92, 165, 92, 166];
+  const par = (e1, v1, e2, v2) =>
+    fila([
+      { w: W[0], t: e1, bold: true, fondo: COLOR.tinte }, { w: W[1], t: v1, bold: true },
+      { w: W[2], t: e2, bold: true, fondo: COLOR.tinte }, { w: W[3], t: v2, bold: true },
+    ], { alto: 19 });
+  const nombre = `${personal.apellidos || ""} ${personal.nombres || ""}`.trim();
+  fila([{ w: W[0], t: "Nombre", bold: true, fondo: COLOR.tinte }, { w: anchoUtil - W[0], t: nombre, bold: true }], { alto: 19 });
+  par("DNI", personal.numeroDocumento || "-", "Cargo", personal.cargo?.descripcion || "-");
+  par("Fecha de ingreso", fecha(personal.fechaIngreso), "Fecha de cese", fecha(planilla.fechaFin));
+  par("RMV", `S/ ${monto(trabajador.remuneracionBasica)}`, "Motivo del cese", personal.motivoCese || "-");
+  y -= 14;
 
   // ── Beneficios truncos ──
+  const C = [196, 64, 64, 61, 40, 90]; // Concepto | Desde | Hasta | Base | Días | Importe
+  const titulos = ["Beneficio", "Desde", "Hasta", "Base (S/)", "Días", "Importe (S/)"];
+  const alineaciones = ["left", "center", "center", "right", "right", "right"];
+  fila(titulos.map((t, i) => ({ w: C[i], t, align: i === 0 ? "left" : alineaciones[i], bold: true, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento })), { alto: 20 });
+
   const conceptos = trabajador.conceptos || [];
-  const diasPeriodo = Math.round((new Date(fechaCese).getTime() - new Date(planilla.fechaInicio).getTime()) / MS_DIA) + 1;
+  const cese = planilla.fechaFin;
   const importes = {};
   let totalBeneficios = 0;
-  const xImporte = ANCHO - margen;
-  for (const seccion of SECCIONES) {
-    const filas = conceptos.filter((c) => c.naturaleza === "INGRESO" && seccion.patron.test(String(c.descripcion || "")));
+  BENEFICIOS.forEach((b, i) => {
+    const filas = conceptos.filter((c) => c.naturaleza === "INGRESO" && b.patron.test(String(c.descripcion || "")));
     const subtotal = filas.reduce((s, c) => s + Number(c.monto || 0), 0);
-    importes[seccion.clave] = subtotal;
+    importes[b.clave] = subtotal;
     totalBeneficios += subtotal;
-    texto(seccion.titulo, margen, y, { size: 10, bold: true });
-    y -= 15;
-    for (const c of filas) {
-      texto(fecha(planilla.fechaInicio), margen + 10, y, { size: 8.5 });
-      texto("AL", margen + 88, y, { size: 8.5 });
-      texto(fecha(fechaCese), margen + 110, y, { size: 8.5 });
-      if (c.base) derecha(monto(c.base), margen + 250, y, { size: 8.5 });
-      texto(`${Number(c.cantidad || diasPeriodo)} Días`, margen + 275, y, { size: 8.5 });
-      derecha(monto(c.monto), xImporte - 8, y, { size: 8.5 });
-      y -= 14;
-    }
-    derecha(seccion.total, xImporte - 110, y - 3, { size: 8.5, bold: true });
-    pagina.drawRectangle({ x: xImporte - 100, y: y - 8, width: 100, height: 16, borderColor: COLOR.texto, borderWidth: 1, color: COLOR.tinte });
-    derecha(`S/. ${monto(subtotal)}`, xImporte - 6, y - 3, { size: 9, bold: true });
-    y -= 26;
-  }
+    const desde = inicioDelPeriodo(b.clave, personal.fechaIngreso, cese);
+    const dias = Math.round((aUtc(cese) - desde) / MS_DIA) + 1;
+    const baseMonto = filas.reduce((s, c) => s + Number(c.base || 0), 0);
+    const celdas = [b.nombre, fecha(desde), fecha(cese), baseMonto ? monto(baseMonto) : "-", String(dias), monto(subtotal)];
+    fila(celdas.map((t, k) => ({ w: C[k], t, align: alineaciones[k], bold: k === 5 })), { alto: 22, fondo: i % 2 === 1 ? COLOR.franja : null });
+  });
 
-  // ── Descuentos: AFP/ONP sobre lo remunerativo (vacaciones). La retención de 5.ª y el sueldo se detallan en la boleta de la planilla ──
+  // ── Descuento de AFP/ONP sobre lo remunerativo (vacaciones); la retención de 5.ª y el sueldo van en la boleta de la planilla ──
   const pensiones = conceptos.filter((c) => c.naturaleza === "DESCUENTO" && Number(c.base) > 0 && !/QUINTA|5TA|RENTA/i.test(String(c.descripcion || "")));
   const tasa = pensiones.reduce((s, c) => s + Number(c.monto || 0) / Number(c.base), 0);
   const descuento = Math.round(importes.VACACIONES * tasa * 100) / 100;
-  texto("5.- DESCUENTOS", margen, y, { size: 10, bold: true });
-  y -= 15;
-  if (descuento > 0) {
-    derecha(monto(importes.VACACIONES), margen + 250, y, { size: 8.5 });
-    derecha(`${(tasa * 100).toFixed(2)}%`, margen + 320, y, { size: 8.5 });
-    derecha(`(${monto(descuento)})`, xImporte - 8, y, { size: 8.5 });
-    y -= 14;
-  }
-  derecha("TOTAL DESCUENTOS AFP", xImporte - 110, y - 3, { size: 8.5, bold: true });
-  pagina.drawRectangle({ x: xImporte - 100, y: y - 8, width: 100, height: 16, borderColor: COLOR.texto, borderWidth: 1, color: COLOR.tinte });
-  derecha(`-S/. ${monto(descuento)}`, xImporte - 6, y - 3, { size: 9, bold: true });
-  y -= 36;
+  const anchoLeyenda = C.slice(0, 5).reduce((s, w) => s + w, 0);
+  fila([
+    { w: anchoLeyenda, t: "TOTAL BENEFICIOS", align: "right", bold: true, fondo: COLOR.tinte },
+    { w: C[5], t: monto(totalBeneficios), align: "right", bold: true, fondo: COLOR.tinte },
+  ], { alto: 20 });
+  fila([
+    { w: anchoLeyenda, t: `(-) Descuento AFP/ONP sobre vacaciones (${(tasa * 100).toFixed(2)} % de ${monto(importes.VACACIONES)})`, align: "right" },
+    { w: C[5], t: descuento > 0 ? `(${monto(descuento)})` : "0.00", align: "right" },
+  ], { alto: 20 });
+  fila([
+    { w: anchoLeyenda, t: "TOTAL POR PAGAR (S/)", align: "right", bold: true, size: 12, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento },
+    { w: C[5], t: monto(totalBeneficios - descuento), align: "right", bold: true, size: 12, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento },
+  ], { alto: 28 });
+  y -= 22;
 
-  // ── Total por pagar ──
-  const total = totalBeneficios - descuento;
-  texto("TOTAL POR PAGAR", margen + 40, y, { size: 14, bold: true, color: COLOR.acento });
-  texto("S/.", margen + 250, y, { size: 11, bold: true });
-  pagina.drawRectangle({ x: xImporte - 120, y: y - 8, width: 120, height: 26, color: COLOR.acento });
-  derecha(`S/.${monto(total)}`, xImporte - 8, y + 1, { size: 13, bold: true, color: COLOR.blanco });
-  y -= 46;
-
-  texto(`He recibido de ${empresa.razonSocial || "la empresa"} el total de mis Beneficios Sociales y sin más que reclamar,`, margen, y, { size: 9, color: COLOR.gris });
-  texto("firmo la presente en señal de conformidad.", margen, y - 12, { size: 9, color: COLOR.gris });
+  const linea = (t, yPos) => pagina.drawText(t, { x: margen, y: yPos, size: 9, font: fontNormal, color: COLOR.gris });
+  linea(`He recibido de ${empresa.razonSocial || "la empresa"} el total de mis Beneficios Sociales y sin más que reclamar,`, y);
+  linea("firmo la presente en señal de conformidad.", y - 13);
 
   // ── Firmas: empleador (gerente general, representante legal) y trabajador ──
   const gerente = planilla.representante || planilla.aprobadorGerente || null;
   const firma = await cargarFirma(pdfDoc, gerente);
-  y -= 90;
+  y -= 100;
+  const centro = (t, xCentro, yPos, size, bold, color) =>
+    pagina.drawText(t, { x: xCentro - medir(t, size, bold) / 2, y: yPos, size, font: bold ? fontBold : fontNormal, color });
   if (firma) {
     const t = firma.size();
     const escala = Math.min(150 / t.width, 56 / t.height);
-    pagina.drawImage(firma, { x: margen + 110 - (t.width * escala) / 2, y: y + 2, width: t.width * escala, height: t.height * escala });
+    pagina.drawImage(firma, { x: margen + 125 - (t.width * escala) / 2, y: y + 2, width: t.width * escala, height: t.height * escala });
   }
-  pagina.drawLine({ start: { x: margen + 10, y }, end: { x: margen + 210, y }, thickness: 0.5, color: COLOR.texto });
-  pagina.drawLine({ start: { x: ANCHO - margen - 210, y }, end: { x: ANCHO - margen - 10, y }, thickness: 0.5, color: COLOR.texto });
-  centro("EMPLEADOR", margen + 110, y - 12, { size: 8.5, bold: true });
+  pagina.drawLine({ start: { x: margen + 10, y }, end: { x: margen + 240, y }, thickness: 0.6, color: COLOR.texto });
+  pagina.drawLine({ start: { x: ANCHO - margen - 240, y }, end: { x: ANCHO - margen - 10, y }, thickness: 0.6, color: COLOR.texto });
+  centro("EMPLEADOR", margen + 125, y - 12, 8.5, true, COLOR.texto);
   if (gerente) {
-    centro(`${gerente.apellidos || ""} ${gerente.nombres || ""}`.trim(), margen + 110, y - 23, { size: 8, color: COLOR.gris });
-    if (gerente.cargo?.descripcion) centro(gerente.cargo.descripcion, margen + 110, y - 33, { size: 7.5, color: COLOR.gris });
+    centro(`${gerente.apellidos || ""} ${gerente.nombres || ""}`.trim(), margen + 125, y - 23, 8, false, COLOR.gris);
+    if (gerente.cargo?.descripcion) centro(gerente.cargo.descripcion, margen + 125, y - 33, 7.5, false, COLOR.gris);
   }
-  centro("TRABAJADOR", ANCHO - margen - 110, y - 12, { size: 8.5, bold: true });
-  centro(`${personal.apellidos || ""} ${personal.nombres || ""}`.trim(), ANCHO - margen - 110, y - 23, { size: 8, color: COLOR.gris });
-  centro(`DNI ${personal.numeroDocumento || "-"}`, ANCHO - margen - 110, y - 33, { size: 7.5, color: COLOR.gris });
+  centro("TRABAJADOR", ANCHO - margen - 125, y - 12, 8.5, true, COLOR.texto);
+  centro(nombre, ANCHO - margen - 125, y - 23, 8, false, COLOR.gris);
+  centro(`DNI ${personal.numeroDocumento || "-"}`, ANCHO - margen - 125, y - 33, 7.5, false, COLOR.gris);
 
   return new Blob([await pdfDoc.save()], { type: "application/pdf" });
 }
