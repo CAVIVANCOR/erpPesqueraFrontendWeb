@@ -18,6 +18,18 @@ export async function getVistaPreviaCierre(params) {
   return res.data;
 }
 
+/** Carga como saldo inicial de provisión lo registrado como deuda inicial de CTS y vacaciones. Body: empresaId, anio. */
+export async function cargarSaldosInicialesDesdeDeudas(datos) {
+  const res = await axios.post(`${API_URL}/provisiones/saldos-iniciales/desde-deudas`, datos, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Provisión acumulada por trabajador y beneficio, sin aplicar en liquidaciones. Params: empresaId, anio (opcional). */
+export async function getProvisiones(params) {
+  const res = await axios.get(`${API_URL}/provisiones`, { headers: getAuthHeaders(), params });
+  return res.data;
+}
+
 /** Contabiliza el mes: asiento consolidado, deudas tributarias y planillas marcadas. Body: empresaId, anio, mes. */
 export async function contabilizarCierre(datos) {
   const res = await axios.post(API_URL, datos, { headers: getAuthHeaders() });

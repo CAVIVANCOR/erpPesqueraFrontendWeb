@@ -17,7 +17,7 @@ import { Column } from "primereact/column";
 import { Message } from "primereact/message";
 import { Tag } from "primereact/tag";
 import { confirmDialog } from "primereact/confirmdialog";
-import { getVistaPreviaCierre, contabilizarCierre, revertirCierre } from "../../api/recursosHumanos/cierrePlanilla";
+import { getVistaPreviaCierre, contabilizarCierre, revertirCierre, cargarSaldosInicialesDesdeDeudas, getProvisiones } from "../../api/recursosHumanos/cierrePlanilla";
 import { formatearFecha } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
@@ -27,6 +27,34 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
   const [mes, setMes] = useState(new Date());
   const [vista, setVista] = useState(null);
   const [cargando, setCargando] = useState(false);
+  const [provisiones, setProvisiones] = useState([]);
+
+  /** Provisión acumulada de cada trabajador (saldos iniciales y meses cerrados) que respalda sus liquidaciones */
+  const cargarProvisiones = async () => {
+    try {
+      setProvisiones(await getProvisiones({ empresaId }));
+    } catch (error) {
+      mostrarError(error, "No se pudieron cargar las provisiones acumuladas");
+    }
+  };
+
+  const cargarSaldosIniciales = () =>
+    confirmDialog({
+      header: "Saldos iniciales de provisión",
+      icon: "pi pi-question-circle",
+      message: `Se cargarán como saldo inicial de provisión del ${mes.getFullYear()} las deudas iniciales de CTS y vacaciones de cada trabajador (los tipos "CTS EMPLEADOS" y "CTS POR PAGAR" se suman, igual que los de vacaciones). Las deudas no se modifican. Puede repetirlo: actualiza los montos. ¿Continuar?`,
+      acceptLabel: "Cargar",
+      rejectLabel: "Cancelar",
+      accept: async () => {
+        try {
+          const r = await cargarSaldosInicialesDesdeDeudas({ empresaId, anio: mes.getFullYear() });
+          toast.current?.show({ severity: "success", summary: "Saldos cargados", detail: `${r.cargados} saldo(s) de ${r.trabajadores} trabajador(es).`, life: 6000 });
+          await cargarProvisiones();
+        } catch (error) {
+          mostrarError(error, "No se pudieron cargar los saldos iniciales de provisión");
+        }
+      },
+    });
 
   const mostrarError = (error, accion) =>
     toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, accion), life: 10000 });
@@ -48,6 +76,10 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
   useEffect(() => {
     if (visible) cargarVista();
   }, [visible, empresaId, mes]);
+
+  useEffect(() => {
+    if (visible && empresaId) cargarProvisiones();
+  }, [visible, empresaId]);
 
   const contabilizar = () =>
     confirmDialog({
@@ -137,6 +169,18 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
               </DataTable>
             </div>
           ))}
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "12px 0 6px" }}>
+            <h4 style={{ margin: 0 }}>Provisiones acumuladas por trabajador (respaldan las liquidaciones)</h4>
+            <Button label="Cargar saldos iniciales desde deudas" icon="pi pi-download" size="small" outlined onClick={cargarSaldosIniciales} disabled={!permisos.puedeEditar} />
+          </div>
+          <DataTable value={provisiones} size="small" emptyMessage="Sin provisiones: cargue los saldos iniciales o cierre un mes" stripedRows paginator rows={10}>
+            <Column field="trabajador" header="Trabajador" sortable />
+            <Column header="Gratificación" body={(p) => dinero(p.GRATIFICACION)} style={{ textAlign: "right", width: 120 }} />
+            <Column header="Bonificación" body={(p) => dinero(p.BONIFICACION)} style={{ textAlign: "right", width: 120 }} />
+            <Column header="CTS" body={(p) => dinero(p.CTS)} style={{ textAlign: "right", width: 120 }} />
+            <Column header="Vacaciones" body={(p) => dinero(p.VACACIONES)} style={{ textAlign: "right", width: 120 }} />
+          </DataTable>
 
           <h4 style={{ margin: "12px 0 6px" }}>Deudas tributarias que se generan (se pagan en Tesorería)</h4>
           <DataTable value={vista.deudas} size="small" emptyMessage="Sin deudas tributarias" stripedRows>
