@@ -58,6 +58,12 @@ export async function generarPlanilla(data) {
   return res.data;
 }
 
+/** Planilla de liquidación de un trabajador cesado (sueldo hasta el cese y beneficios truncos). Body: empresaId, personalId. */
+export async function generarLiquidacionPlanilla(data) {
+  const res = await axios.post(`${API_URL}/liquidacion`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Borra y recalcula las boletas (las correcciones manuales se pierden). */
 export async function regenerarPlanilla(id, usuarioId) {
   const res = await axios.post(`${API_URL}/${id}/regenerar`, { usuarioId }, { headers: getAuthHeaders() });

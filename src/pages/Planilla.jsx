@@ -45,6 +45,7 @@ import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generar
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import { generarPlanillaExcel } from "../components/planilla/reports/generarPlanillaExcel";
 import Renta5taDialog from "../components/planilla/Renta5taDialog";
+import LiquidacionDialog from "../components/planilla/LiquidacionDialog";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
@@ -97,6 +98,7 @@ const Planilla = ({ ruta }) => {
   const [cierreVisible, setCierreVisible] = useState(false);
   // Planilla (con su detalle) cuya renta de 5ta se está revisando
   const [planilla5ta, setPlanilla5ta] = useState(null);
+  const [liquidacionVisible, setLiquidacionVisible] = useState(false);
   const [tardanzasVisible, setTardanzasVisible] = useState(false);
   const [calendarioVisible, setCalendarioVisible] = useState(false);
   const [horariosVisible, setHorariosVisible] = useState(false);
@@ -738,6 +740,13 @@ const Planilla = ({ ruta }) => {
         />
       </div>
       <div style={{ flex: 1 }}>
+        <Button
+          label="Liquidación" icon="pi pi-user-minus" className="p-button-outlined" severity="danger" size="small" style={{ width: "100%" }}
+          onClick={() => setLiquidacionVisible(true)} disabled={loading || !empresaId || !permisos.puedeEditar}
+          tooltip={!empresaId ? "Seleccione una empresa" : "Liquidar a un trabajador cesado (sueldo y beneficios truncos)"} tooltipOptions={{ position: "top" }}
+        />
+      </div>
+      <div style={{ flex: 1 }}>
         {/* Las marcaciones se leen desde aquí, antes de generar la planilla; el botón es el mismo de Personal y Accesos a Instalaciones */}
         <BotonImportarMarcaciones className="p-button-outlined" severity="info" size="small" style={{ width: "100%" }} />
       </div>
@@ -838,6 +847,7 @@ const Planilla = ({ ruta }) => {
         </div>
       </Dialog>
 
+      <LiquidacionDialog visible={liquidacionVisible} onHide={() => setLiquidacionVisible(false)} empresaId={empresaId} toast={toast} onGenerada={cargarDatos} />
       <Renta5taDialog
         visible={Boolean(planilla5ta)} onHide={() => setPlanilla5ta(null)} planilla={planilla5ta} toast={toast} usuarioId={usuarioId}
         puedeEditar={permisos.puedeEditar} onGuardado={() => refrescar(planilla5ta?.id)}

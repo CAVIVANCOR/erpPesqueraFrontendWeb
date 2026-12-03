@@ -53,7 +53,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
     confirmDialog({
       header: "Contabilizar el mes",
       icon: "pi pi-exclamation-triangle",
-      message: `Se creará el asiento consolidado y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
+      message: `Se creará el asiento consolidado de planillas, ${vista.provisiones?.asientos?.length || 0} asiento(s) de provisión y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
       acceptLabel: "Contabilizar",
       rejectLabel: "Cancelar",
       accept: async () => {
@@ -125,6 +125,18 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
             <Column header="Haber" body={(l) => (l.haber ? dinero(l.haber) : "")} style={{ textAlign: "right", width: 130 }} />
           </DataTable>
           <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4 }}>Debe {dinero(vista.totalDebe)} | Haber {dinero(vista.totalHaber)}</div>
+
+          {(vista.provisiones?.asientos || []).map((asiento) => (
+            <div key={asiento.clave}>
+              <h4 style={{ margin: "12px 0 6px" }}>Asiento independiente: {asiento.glosa}</h4>
+              <DataTable value={asiento.lineas} size="small" stripedRows>
+                <Column field="codigoCuenta" header="Cuenta" style={{ width: 110 }} />
+                <Column field="nombreCuenta" header="Descripción" />
+                <Column header="Debe" body={(l) => (l.debe ? dinero(l.debe) : "")} style={{ textAlign: "right", width: 130 }} />
+                <Column header="Haber" body={(l) => (l.haber ? dinero(l.haber) : "")} style={{ textAlign: "right", width: 130 }} />
+              </DataTable>
+            </div>
+          ))}
 
           <h4 style={{ margin: "12px 0 6px" }}>Deudas tributarias que se generan (se pagan en Tesorería)</h4>
           <DataTable value={vista.deudas} size="small" emptyMessage="Sin deudas tributarias" stripedRows>
