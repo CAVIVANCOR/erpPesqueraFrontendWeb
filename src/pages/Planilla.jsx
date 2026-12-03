@@ -83,6 +83,7 @@ const Planilla = ({ ruta }) => {
   const [visible, setVisible] = useState(false);
   const [empresaId, setEmpresaId] = useState(null);
   const [estadoFiltro, setEstadoFiltro] = useState(null);
+  const [quincenaFiltro, setQuincenaFiltro] = useState(null);
   const [expandedRows, setExpandedRows] = useState({});
   const [expandedTrabajadores, setExpandedTrabajadores] = useState({});
   // Corrección manual de un concepto
@@ -174,6 +175,20 @@ const Planilla = ({ ruta }) => {
     setExpandedRows(e.data);
     const abiertas = Object.keys(e.data).filter((id) => !detalles[id]);
     await Promise.all(abiertas.map((id) => cargarDetalle(id)));
+  };
+
+  // Una planilla quincenal es la 1ª quincena si empieza del 1 al 15 del mes y la 2ª si empieza después; las demás periodicidades no tienen quincena
+  const quincenaDe = (planilla) => (Number(planilla.periodicidadDias) === 15 ? (new Date(planilla.fechaInicio).getUTCDate() <= 15 ? 1 : 2) : null);
+  const planillasVisibles = quincenaFiltro ? planillas.filter((p) => quincenaDe(p) === quincenaFiltro) : planillas;
+
+  // Expandir todo abre cada planilla visible (cargando su detalle si falta); contraer todo cierra las planillas y las boletas abiertas
+  const expandirTodo = async () => {
+    setExpandedRows(Object.fromEntries(planillasVisibles.map((p) => [p.id, true])));
+    await Promise.all(planillasVisibles.filter((p) => !detalles[p.id]).map((p) => cargarDetalle(p.id)));
+  };
+  const contraerTodo = () => {
+    setExpandedRows({});
+    setExpandedTrabajadores({});
   };
 
   const opcionesEstado = [
@@ -558,6 +573,16 @@ const Planilla = ({ ruta }) => {
     </div>
   );
 
+  // Renta de 5ta de la boleta con su monto vigente: si se corrigió a mano, es el monto corregido
+  const renta5taDe = (trabajador) =>
+    (trabajador.conceptos || [])
+      .filter((c) => c.naturaleza === "DESCUENTO" && String(c.conceptoPlanilla?.codigo || "").toUpperCase() === "RENTA_5TA")
+      .reduce((suma, c) => suma + Number(c.monto || 0), 0);
+
+  // Total de una columna sobre TODAS las boletas de la planilla (no solo las de la página que se está viendo)
+  const totalBoletas = (detalle, campo) =>
+    formatearMonto((detalle.trabajadores || []).reduce((suma, t) => suma + Number(t[campo] || 0), 0));
+
   // Boletas de la planilla (una por trabajador y contrato)
   const rowExpansionTemplate = (planilla) => {
     const detalle = detalles[planilla.id];
@@ -570,7 +595,17 @@ const Planilla = ({ ruta }) => {
     }
     return (
       <div style={{ padding: "0.5rem 1rem" }}>
-        <h5 style={{ marginTop: 0 }}>Boletas de la planilla</h5>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+          <h5 style={{ margin: 0 }}>Boletas de la planilla</h5>
+          <Button
+            type="button" label="Expandir boletas" icon="pi pi-plus" size="small" text style={{ width: "auto" }}
+            onClick={() => setExpandedTrabajadores((actuales) => ({ ...actuales, ...Object.fromEntries((detalle.trabajadores || []).map((t) => [t.id, true])) }))}
+          />
+          <Button
+            type="button" label="Contraer boletas" icon="pi pi-minus" size="small" text severity="secondary" style={{ width: "auto" }}
+            onClick={() => setExpandedTrabajadores((actuales) => Object.fromEntries(Object.entries(actuales).filter(([id]) => !(detalle.trabajadores || []).some((t) => String(t.id) === id))))}
+          />
+        </div>
         <DataTable
           value={detalle.trabajadores || []}
           size="small"
@@ -580,6 +615,11 @@ const Planilla = ({ ruta }) => {
           onRowToggle={(e) => setExpandedTrabajadores(e.data)}
           rowExpansionTemplate={conceptosExpansionTemplate(detalle)}
           emptyMessage="La planilla no tiene boletas"
+          paginator
+          rows={50}
+          rowsPerPageOptions={[50, 100, 200]}
+          paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink RowsPerPageDropdown CurrentPageReport"
+          currentPageReportTemplate="{first} a {last} de {totalRecords} boletas"
         >
           <Column expander style={{ width: "3rem" }} />
           <Column
@@ -596,13 +636,14 @@ const Planilla = ({ ruta }) => {
               </div>
             )}
           />
-          <Column header="Categoría" body={categoriaBodyTemplate} style={{ width: 110 }} />
+          <Column header="Categoría" body={categoriaBodyTemplate} footer="TOTALES" footerStyle={{ textAlign: "right", fontWeight: "bold" }} style={{ width: 110 }} />
           <Column header="Días" body={(t) => Number(t.diasTrabajados)} style={{ width: 70, textAlign: "center" }} />
-          <Column header="Remuneración" body={(t) => formatearMonto(t.remuneracionBasica)} style={{ width: 130, textAlign: "right" }} />
-          <Column header="Ingresos" body={(t) => formatearMonto(t.totalIngresos)} style={{ width: 130, textAlign: "right" }} />
-          <Column header="Descuentos" body={(t) => formatearMonto(t.totalDescuentos)} style={{ width: 130, textAlign: "right" }} />
-          <Column header="Aportes empleador" body={(t) => formatearMonto(t.totalAportesEmpleador)} style={{ width: 140, textAlign: "right" }} />
-          <Column header="Neto a pagar" body={(t) => <strong>{formatearMonto(t.totalNeto)}</strong>} style={{ width: 130, textAlign: "right" }} />
+          <Column header="Remuneración" body={(t) => formatearMonto(t.remuneracionBasica)} footer={totalBoletas(detalle, "remuneracionBasica")} style={{ width: 130, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
+          <Column header="Ingresos" body={(t) => formatearMonto(t.totalIngresos)} footer={totalBoletas(detalle, "totalIngresos")} style={{ width: 130, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
+          <Column header="Descuentos" body={(t) => formatearMonto(t.totalDescuentos)} footer={totalBoletas(detalle, "totalDescuentos")} style={{ width: 130, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
+          <Column header="Renta 5ta" body={(t) => formatearMonto(renta5taDe(t))} footer={formatearMonto((detalle.trabajadores || []).reduce((suma, t) => suma + renta5taDe(t), 0))} style={{ width: 110, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
+          <Column header="Aportes empleador" body={(t) => formatearMonto(t.totalAportesEmpleador)} footer={totalBoletas(detalle, "totalAportesEmpleador")} style={{ width: 140, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
+          <Column header="Neto a pagar" body={(t) => <strong>{formatearMonto(t.totalNeto)}</strong>} footer={totalBoletas(detalle, "totalNeto")} style={{ width: 130, textAlign: "right" }} footerStyle={{ textAlign: "right", fontWeight: "bold" }} />
           <Column
             body={(t) => (
               <div style={{ display: "flex", gap: 4 }}>
@@ -634,6 +675,10 @@ const Planilla = ({ ruta }) => {
       <div style={{ flex: 2 }}>
         <h3 style={{ margin: 0 }}>Planillas</h3>
         <small style={{ color: "#666", fontWeight: "normal" }}>Total de registros: {planillas.length}</small>
+        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+          <Button type="button" label="Expandir todo" icon="pi pi-plus" size="small" outlined onClick={expandirTodo} disabled={planillasVisibles.length === 0} style={{ width: "auto" }} />
+          <Button type="button" label="Contraer todo" icon="pi pi-minus" size="small" outlined severity="secondary" onClick={contraerTodo} style={{ width: "auto" }} />
+        </div>
       </div>
       <div style={{ flex: 2 }}>
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Empresa</label>
@@ -642,6 +687,13 @@ const Planilla = ({ ruta }) => {
       <div style={{ flex: 1.5 }}>
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Estado</label>
         <Dropdown value={estadoFiltro} options={opcionesEstado} onChange={(e) => setEstadoFiltro(e.value)} placeholder="Todos" showClear style={{ width: "100%" }} />
+      </div>
+      <div style={{ flex: 1.5 }}>
+        <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Quincena</label>
+        <Dropdown
+          value={quincenaFiltro} onChange={(e) => setQuincenaFiltro(e.value)} placeholder="Todas" showClear style={{ width: "100%" }}
+          options={[{ label: "1ª quincena", value: 1 }, { label: "2ª quincena", value: 2 }]}
+        />
       </div>
       <div style={{ flex: 1 }}>
         <Button
@@ -726,7 +778,7 @@ const Planilla = ({ ruta }) => {
       <ConfirmDialog group="planilla" style={{ width: "min(420px, 94vw)" }} />
 
       <DataTable
-        value={planillas}
+        value={planillasVisibles}
         loading={loading}
         header={header}
         emptyMessage="No se encontraron planillas"
@@ -746,6 +798,14 @@ const Planilla = ({ ruta }) => {
         <Column field="descripcion" header="Planilla" sortable body={(p) => <strong>{p.descripcion}</strong>} />
         <Column header="Empresa" body={(p) => p.empresa?.razonSocial} />
         <Column header="Periodo" body={(p) => `${formatearFecha(p.fechaInicio)} - ${formatearFecha(p.fechaFin)}`} style={{ width: 190 }} />
+        <Column
+          header="Quincena"
+          style={{ width: 120, textAlign: "center" }}
+          body={(p) => {
+            const q = quincenaDe(p);
+            return q ? <Tag value={q === 1 ? "1ª QUINCENA" : "2ª QUINCENA"} severity={q === 1 ? "info" : "success"} /> : "-";
+          }}
+        />
         <Column header="Pago" body={periodicidadTexto} style={{ width: 120 }} />
         <Column header="Boletas" body={(p) => p._count?.trabajadores} style={{ width: 80, textAlign: "center" }} />
         <Column header="Ingresos" body={(p) => formatearMonto(p.totalIngresos)} style={{ width: 130, textAlign: "right" }} />
