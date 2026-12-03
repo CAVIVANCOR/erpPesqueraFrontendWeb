@@ -44,6 +44,7 @@ import BotonImportarMarcaciones from "../components/accesoInstalacion/BotonImpor
 import { generarBoletaPlanillaPDF } from "../components/planilla/reports/generarBoletaPlanillaPDF";
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import { generarPlanillaExcel } from "../components/planilla/reports/generarPlanillaExcel";
+import Renta5taDialog from "../components/planilla/Renta5taDialog";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
@@ -93,6 +94,8 @@ const Planilla = ({ ruta }) => {
   const [afpnetMes, setAfpnetMes] = useState(new Date());
   const [plame4taVisible, setPlame4taVisible] = useState(false);
   const [cierreVisible, setCierreVisible] = useState(false);
+  // Planilla (con su detalle) cuya renta de 5ta se está revisando
+  const [planilla5ta, setPlanilla5ta] = useState(null);
   const [tardanzasVisible, setTardanzasVisible] = useState(false);
   const [calendarioVisible, setCalendarioVisible] = useState(false);
   const [horariosVisible, setHorariosVisible] = useState(false);
@@ -409,10 +412,25 @@ const Planilla = ({ ruta }) => {
     }
   };
 
+  // Abre la revisión de la renta de 5ta con el detalle más reciente de la planilla
+  const abrir5ta = async (planilla) => {
+    try {
+      setLoading(true);
+      setPlanilla5ta(await getPlanillaById(planilla.id));
+    } catch (error) {
+      mostrarError(error, "No se pudo cargar la planilla para revisar la renta de 5ta categoría");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const accionesBodyTemplate = (planilla) => {
     const estado = Number(planilla.estadoId);
     return (
       <div className="flex gap-2">
+        {estado === ESTADO_PLANILLA.PENDIENTE && (
+          <Button icon="pi pi-percentage" rounded outlined severity="help" onClick={() => abrir5ta(planilla)} disabled={!permisos.puedeEditar} tooltip="Revisar y corregir la renta de 5ta categoría" tooltipOptions={{ position: "top" }} />
+        )}
         <Button icon="pi pi-file-excel" rounded outlined severity="success" onClick={() => exportarPlanillaExcel(planilla)} tooltip="Exportar la planilla a Excel" tooltipOptions={{ position: "top" }} />
         {estado === ESTADO_PLANILLA.PENDIENTE && (
           <Button icon="pi pi-check" rounded outlined severity="info" onClick={() => handleAprobarJefe(planilla)} disabled={!permisos.puedeEditar} tooltip="Aprobar (jefa de personal)" tooltipOptions={{ position: "top" }} />
@@ -760,6 +778,10 @@ const Planilla = ({ ruta }) => {
         </div>
       </Dialog>
 
+      <Renta5taDialog
+        visible={Boolean(planilla5ta)} onHide={() => setPlanilla5ta(null)} planilla={planilla5ta} toast={toast} usuarioId={usuarioId}
+        puedeEditar={permisos.puedeEditar} onGuardado={() => refrescar(planilla5ta?.id)}
+      />
       <Plame4taDialog visible={plame4taVisible} onHide={() => setPlame4taVisible(false)} empresaId={empresaId} mes={afpnetMes || new Date()} toast={toast} />
       <CierreMensualDialog visible={cierreVisible} onHide={() => { setCierreVisible(false); cargarDatos(); }} empresaId={empresaId} toast={toast} permisos={permisosCierre} />
       <CalendarioLaboralDialog visible={calendarioVisible} onHide={() => setCalendarioVisible(false)} empresaId={empresaId} toast={toast} permisos={permisosCierre} />

@@ -14,31 +14,58 @@ const periodoPlame = (fechaFin) => {
   return `${String(f.getUTCMonth() + 1).padStart(2, "0")}/${f.getUTCFullYear()}`;
 };
 
-// Paleta de la boleta
-const COLOR = {
-  titulo: rgb(0.12, 0.27, 0.45),
-  tituloTexto: rgb(1, 1, 1),
-  encabezadoTabla: rgb(0.82, 0.88, 0.96),
-  datos: rgb(0.95, 0.97, 1),
-  ingresos: rgb(0.86, 0.94, 0.87),
-  descuentos: rgb(0.99, 0.9, 0.86),
-  aportes: rgb(0.93, 0.91, 0.98),
-  neto: rgb(1, 0.93, 0.7),
-  linea: rgb(0.55, 0.6, 0.68),
-  gris: rgb(0.32, 0.32, 0.32),
+// ── Paleta: un solo color de acento (el del logo de la empresa) con sus tintes, más grises neutros ──────────────
+const COLOR_RESPALDO = [0.12, 0.27, 0.45]; // azul sobrio cuando la empresa no tiene logo o no se puede leer
+const mezclarConBlanco = (c, proporcionBlanco) => c.map((v) => v + (1 - v) * proporcionBlanco);
+const aRgb = (c) => rgb(c[0], c[1], c[2]);
+
+/** Color dominante del logo (ignora blancos, negros y grises) para usarlo como acento; null si no se puede determinar */
+const colorDominanteDelLogo = async (bytes, esPng) => {
+  try {
+    const mapa = await createImageBitmap(new Blob([bytes], { type: esPng ? "image/png" : "image/jpeg" }));
+    const lado = 48;
+    const lienzo = document.createElement("canvas");
+    lienzo.width = lado;
+    lienzo.height = lado;
+    const contexto = lienzo.getContext("2d", { willReadFrequently: true });
+    contexto.drawImage(mapa, 0, 0, lado, lado);
+    const { data } = contexto.getImageData(0, 0, lado, lado);
+    const cubos = new Map();
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      if (a < 200 || (max > 235 && min > 215) || max < 40 || max - min < 28) continue;
+      const clave = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+      const cubo = cubos.get(clave) || { n: 0, r: 0, g: 0, b: 0 };
+      cubo.n += 1; cubo.r += r; cubo.g += g; cubo.b += b;
+      cubos.set(clave, cubo);
+    }
+    const mayor = [...cubos.values()].sort((x, y) => y.n - x.n)[0];
+    if (!mayor) return null;
+    let color = [mayor.r / mayor.n / 255, mayor.g / mayor.n / 255, mayor.b / mayor.n / 255];
+    // Un acento demasiado claro no se lee con texto blanco encima: se oscurece
+    const luminancia = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2];
+    if (luminancia > 0.5) color = color.map((v) => v * 0.65);
+    return color;
+  } catch {
+    return null;
+  }
 };
 
-/** Carga el logo de la empresa; si no tiene o no se puede leer, la boleta se imprime sin logo */
+/** Carga el logo de la empresa y su color de acento; sin logo, la boleta usa el azul de respaldo */
 const cargarLogo = async (pdfDoc, empresa) => {
-  if (!empresa?.logo || !empresa?.id) return null;
+  if (!empresa?.logo || !empresa?.id) return { imagen: null, color: null };
   try {
     const respuesta = await fetch(`${import.meta.env.VITE_API_URL}/empresas-logo/${empresa.id}/logo`);
-    if (!respuesta.ok) return null;
+    if (!respuesta.ok) return { imagen: null, color: null };
     const bytes = await respuesta.arrayBuffer();
-    return empresa.logo.toLowerCase().includes(".png") ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+    const esPng = empresa.logo.toLowerCase().includes(".png");
+    const imagen = esPng ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+    return { imagen, color: await colorDominanteDelLogo(bytes, esPng) };
   } catch (error) {
     console.error("Error al cargar el logo de la empresa:", error);
-    return null;
+    return { imagen: null, color: null };
   }
 };
 
@@ -58,7 +85,8 @@ const agruparSuspensiones = (suspensiones) => {
  * Genera la boleta de pago en PDF de un trabajador, con los datos del reporte R08 de PLAME ("Trabajador - Datos de boleta de pago"):
  * logo y datos del empleador, datos del trabajador, jornada (días laborados, no laborados, subsidiados y horas), motivos de suspensión
  * agrupados, ingresos con su código PLAME, descuentos, neto y aportes del empleador.
- * Los conceptos ocultos en boleta y las provisiones no se imprimen.
+ * Todo va en tablas con líneas de cuadrícula y filas alternadas; el color de acento sale del logo de la empresa.
+ * Los conceptos ocultos en boleta, los de importe cero y las provisiones no se imprimen.
  *
  * @param {Object} data
  * @param {Object} data.planilla - Planilla (empresa, descripción, fechas); en la boleta mensual, el periodo del mes
@@ -71,45 +99,78 @@ export async function generarBoletaPlanillaPDF(data) {
   const pdfDoc = await PDFDocument.create();
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const fontNormal = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const logo = await cargarLogo(pdfDoc, empresa);
+  const { imagen: logo, color: colorLogo } = await cargarLogo(pdfDoc, empresa);
+
+  const base = colorLogo || COLOR_RESPALDO;
+  const COLOR = {
+    acento: aRgb(base),
+    tinte: aRgb(mezclarConBlanco(base, 0.88)),
+    tinteMedio: aRgb(mezclarConBlanco(base, 0.78)),
+    blanco: rgb(1, 1, 1),
+    franja: rgb(0.962, 0.966, 0.974),
+    grilla: rgb(0.74, 0.76, 0.8),
+    gris: rgb(0.35, 0.37, 0.4),
+    texto: rgb(0.1, 0.1, 0.12),
+  };
+
   const ANCHO = 595;
   const ALTO = 842;
   const margen = 36;
   const anchoUtil = ANCHO - margen * 2;
+  const ALTO_FILA = 15;
   let pagina = pdfDoc.addPage([ANCHO, ALTO]);
   let numeroPagina = 1;
   let y = ALTO - 36;
 
-  const texto = (valor, x, yPos, { size = 8.5, bold = false, color = rgb(0, 0, 0) } = {}) =>
+  const anchoTexto = (valor, size, bold) => (bold ? fontBold : fontNormal).widthOfTextAtSize(String(valor ?? ""), size);
+  /** Recorta el texto con "..." para que no se salga de su celda */
+  const ajustar = (valor, ancho, size, bold) => {
+    let t = String(valor ?? "");
+    if (anchoTexto(t, size, bold) <= ancho) return t;
+    while (t.length > 1 && anchoTexto(`${t}...`, size, bold) > ancho) t = t.slice(0, -1);
+    return `${t}...`;
+  };
+  const texto = (valor, x, yPos, { size = 8, bold = false, color = COLOR.texto } = {}) =>
     pagina.drawText(String(valor ?? ""), { x, y: yPos, size, font: bold ? fontBold : fontNormal, color });
-  const textoDerecha = (valor, xDerecha, yPos, opciones = {}) => {
-    const font = opciones.bold ? fontBold : fontNormal;
-    texto(valor, xDerecha - font.widthOfTextAtSize(String(valor), opciones.size || 8.5), yPos, opciones);
+  const textoCentro = (valor, yPos, opciones = {}) =>
+    texto(valor, (ANCHO - anchoTexto(valor, opciones.size || 8, opciones.bold)) / 2, yPos, opciones);
+
+  /**
+   * Fila de tabla con líneas de cuadrícula. `celdas`: [{ t: texto, w: ancho, align: "left" | "right" | "center", bold, color, fondo }].
+   * Las celdas sin fondo propio toman el de la fila (para las franjas alternadas).
+   */
+  const fila = (celdas, { fondo = null, alto = ALTO_FILA, size = 8 } = {}) => {
+    asegurarEspacio(alto + 2);
+    let x = margen;
+    for (const celda of celdas) {
+      const relleno = celda.fondo || fondo;
+      pagina.drawRectangle({ x, y: y - alto, width: celda.w, height: alto, color: relleno || undefined, borderColor: COLOR.grilla, borderWidth: 0.4 });
+      const tam = celda.size || size;
+      const contenido = ajustar(celda.t, celda.w - 8, tam, celda.bold);
+      const ancho = anchoTexto(contenido, tam, celda.bold);
+      const xTexto = celda.align === "right" ? x + celda.w - 4 - ancho : celda.align === "center" ? x + (celda.w - ancho) / 2 : x + 4;
+      texto(contenido, xTexto, y - alto + (alto - tam) / 2 + 1.5, { size: tam, bold: celda.bold, color: celda.color || COLOR.texto });
+      x += celda.w;
+    }
+    y -= alto;
   };
-  const textoCentro = (valor, yPos, opciones = {}) => {
-    const font = opciones.bold ? fontBold : fontNormal;
-    texto(valor, (ANCHO - font.widthOfTextAtSize(String(valor), opciones.size || 8.5)) / 2, yPos, opciones);
-  };
-  const linea = (yPos, grosor = 0.5) =>
-    pagina.drawLine({ start: { x: margen, y: yPos }, end: { x: ANCHO - margen, y: yPos }, thickness: grosor, color: COLOR.linea });
-  const fondo = (yPos, alto, color) => pagina.drawRectangle({ x: margen, y: yPos, width: anchoUtil, height: alto, color });
 
   // Banda del título de la boleta (se repite en cada hoja)
   const bandaTitulo = () => {
-    fondo(y - 7, 24, COLOR.titulo);
-    textoCentro("BOLETA DE PAGO", y, { size: 14, bold: true, color: COLOR.tituloTexto });
-    textoDerecha(`Página ${numeroPagina}`, ANCHO - margen - 6, y, { size: 7.5, color: COLOR.tituloTexto });
-    y -= 22;
+    pagina.drawRectangle({ x: margen, y: y - 24, width: anchoUtil, height: 28, color: COLOR.acento });
+    textoCentro("BOLETA DE PAGO", y - 15, { size: 14, bold: true, color: COLOR.blanco });
+    texto(`Página ${numeroPagina}`, ANCHO - margen - 6 - anchoTexto(`Página ${numeroPagina}`, 7.5), y - 14, { size: 7.5, color: COLOR.blanco });
+    y -= 30;
   };
   // Si no cabe lo que sigue, continúa en otra hoja con el mismo título
-  const asegurarEspacio = (necesario) => {
+  function asegurarEspacio(necesario) {
     if (y - necesario > 50) return;
     pagina = pdfDoc.addPage([ANCHO, ALTO]);
     numeroPagina += 1;
     y = ALTO - 36;
     bandaTitulo();
-    y -= 8;
-  };
+    y -= 6;
+  }
 
   // Logo y datos del empleador
   let alturaLogo = 0;
@@ -121,124 +182,104 @@ export async function generarBoletaPlanillaPDF(data) {
     pagina.drawImage(logo, { x: margen, y: y - alturaLogo + 8, width: anchoFinal, height: alturaLogo });
   }
   const xDatos = logo ? margen + 92 : margen;
-  texto(empresa.razonSocial || "-", xDatos, y, { size: 11, bold: true, color: COLOR.titulo });
+  texto(empresa.razonSocial || "-", xDatos, y, { size: 11, bold: true, color: COLOR.acento });
   texto(`RUC: ${empresa.ruc || "-"}`, xDatos, y - 12, { size: 8.5 });
   const direccion = [empresa.direccion, empresa.telefono && `Tel.: ${empresa.telefono}`].filter(Boolean).join("   |   ");
-  if (direccion) texto(direccion.length > 95 ? `${direccion.slice(0, 95)}...` : direccion, xDatos, y - 23, { size: 7.5, color: COLOR.gris });
+  if (direccion) texto(ajustar(direccion, ANCHO - margen - xDatos, 7.5), xDatos, y - 23, { size: 7.5, color: COLOR.gris });
   y -= Math.max(alturaLogo, 34) + 6;
 
   bandaTitulo();
-  y -= 6;
-  textoCentro(`Periodo: ${periodoPlame(planilla.fechaFin)}   |   ${planilla.descripcion || ""}   |   del ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`, y, { size: 8, color: COLOR.gris });
-  y -= 14;
+  y -= 4;
+  textoCentro(`Periodo: ${periodoPlame(planilla.fechaFin)}   |   ${planilla.descripcion || ""}   |   del ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`, y - 8, { size: 8, color: COLOR.gris });
+  y -= 18;
 
-  // Datos del trabajador
+  // Datos del trabajador: tabla de cuatro columnas (etiqueta y valor, dos veces por fila)
   const personal = trabajador.personal || {};
   const categoria = trabajador.esPescador ? "PESCADOR" : trabajador.esObrero ? "OBRERO" : "EMPLEADO";
-  const campo = (etiqueta, valor, x, yPos, anchoEtiqueta) => {
-    texto(etiqueta, x, yPos, { bold: true });
-    texto(valor, x + anchoEtiqueta, yPos);
-  };
-  fondo(y - 40, 54, COLOR.datos);
+  const A4 = [92, 170, 92, anchoUtil - 354];
+  const etiqueta = (t, w) => ({ t, w, bold: true, fondo: COLOR.tinte, color: COLOR.acento });
+  const datos = (t, w, align = "left") => ({ t, w, align });
+  const filaDatos = (e1, v1, e2, v2, alineaV2 = "left") => fila([etiqueta(e1, A4[0]), datos(v1, A4[1]), etiqueta(e2, A4[2]), datos(v2, A4[3], alineaV2)], { fondo: COLOR.blanco });
+  filaDatos("Documento", personal.numeroDocumento || "-", "Nombres y apellidos", `${personal.apellidos || ""} ${personal.nombres || ""}`.trim());
+  filaDatos("Fecha de ingreso", formatearFecha(personal.fechaIngreso), "Cargo", personal.cargo?.descripcion || "-");
+  filaDatos("Categoría", categoria, "Régimen pensionario", personal.entidadPension?.descripcion || "-");
+  filaDatos("CUSPP", personal.cuspp || "-", "Remuneración básica", `S/ ${formatearMonto(trabajador.remuneracionBasica)}`, "right");
   y -= 8;
-  campo("Documento:", personal.numeroDocumento || "-", margen + 6, y, 56);
-  campo("Nombres y apellidos:", `${personal.apellidos || ""} ${personal.nombres || ""}`.trim(), margen + 190, y, 92);
-  y -= 13;
-  campo("Fecha de ingreso:", formatearFecha(personal.fechaIngreso), margen + 6, y, 78);
-  campo("Cargo:", personal.cargo?.descripcion || "-", margen + 190, y, 34);
-  campo("Categoría:", categoria, margen + 410, y, 48);
-  y -= 13;
-  campo("Régimen pensionario:", personal.entidadPension?.descripcion || "-", margen + 6, y, 92);
-  campo("CUSPP:", personal.cuspp || "-", margen + 190, y, 36);
-  y -= 13;
-  campo("Remuneración básica:", `S/ ${formatearMonto(trabajador.remuneracionBasica)}`, margen + 6, y, 92);
-  y -= 14;
 
   // Jornada laboral: días laborados, no laborados, subsidiados y horas de jornada ordinaria
-  fondo(y - 4, 15, COLOR.encabezadoTabla);
-  texto("JORNADA LABORAL", margen + 6, y, { size: 9, bold: true, color: COLOR.titulo });
-  y -= 15;
-  campo("Días laborados:", String(Number(trabajador.diasTrabajados)), margen + 6, y, 66);
-  campo("Días no laborados:", String(Number(trabajador.diasNoLaborados || 0)), margen + 140, y, 76);
-  campo("Días subsidiados:", String(Number(trabajador.diasSubsidiados || 0)), margen + 290, y, 74);
+  fila([{ t: "JORNADA LABORAL", w: anchoUtil, bold: true, color: COLOR.blanco, fondo: COLOR.acento }]);
   const horas = trabajador.horasJornada;
-  campo("Jornada ordinaria (horas):", horas === null || horas === undefined ? "-" : formatearMonto(horas).replace(/\.00$/, ""), margen + 410, y, 104);
-  y -= 10;
+  const J = [anchoUtil / 4 - 22, 44, anchoUtil / 4 + 22, 44];
+  const jornada = (e1, v1, e2, v2) => fila([
+    etiqueta(e1, J[0]), datos(v1, J[1], "right"), etiqueta(e2, J[2]), datos(v2, J[3] + anchoUtil / 2 - 88, "right"),
+  ], { fondo: COLOR.blanco });
+  jornada("Días laborados", String(Number(trabajador.diasTrabajados)), "Días no laborados", String(Number(trabajador.diasNoLaborados || 0)));
+  jornada("Días subsidiados", String(Number(trabajador.diasSubsidiados || 0)), "Jornada ordinaria (horas)", horas === null || horas === undefined ? "-" : formatearMonto(horas).replace(/\.00$/, ""));
+  y -= 8;
 
   // Motivos de suspensión de labores (los iguales se acumulan)
   const suspensiones = agruparSuspensiones(trabajador.suspensiones || []);
   if (suspensiones.length > 0) {
-    y -= 6;
-    fondo(y - 4, 15, COLOR.encabezadoTabla);
-    texto("Tipo", margen + 6, y, { bold: true });
-    texto("Motivo de suspensión", margen + 44, y, { bold: true });
-    textoDerecha("N.º días", ANCHO - margen - 6, y, { bold: true });
-    for (const s of suspensiones) {
-      asegurarEspacio(16);
-      y -= 14;
-      texto(s.codigo, margen + 6, y);
-      texto(s.motivo, margen + 44, y);
-      textoDerecha(String(s.dias), ANCHO - margen - 6, y);
-    }
-    y -= 4;
+    const S = [50, anchoUtil - 110, 60];
+    fila([
+      { t: "Tipo", w: S[0], bold: true, color: COLOR.blanco, fondo: COLOR.acento, align: "center" },
+      { t: "Motivo de suspensión", w: S[1], bold: true, color: COLOR.blanco, fondo: COLOR.acento },
+      { t: "N.º días", w: S[2], bold: true, color: COLOR.blanco, fondo: COLOR.acento, align: "right" },
+    ]);
+    suspensiones.forEach((s, i) => fila([
+      { t: s.codigo, w: S[0], align: "center" }, { t: s.motivo, w: S[1] }, { t: String(s.dias), w: S[2], align: "right" },
+    ], { fondo: i % 2 ? COLOR.franja : COLOR.blanco }));
+    y -= 8;
   }
-  linea(y);
 
-  // Cuadro de conceptos: código, concepto, ingresos, descuentos y neto
-  // Los conceptos con importe cero (horas extra, gratificación, adelantos...) no se imprimen: solo lo que realmente se paga o se descuenta
+  // Cuadro de conceptos: código, concepto y tres columnas de importes (ingresos, descuentos y neto)
   const visibles = (trabajador.conceptos || []).filter(
     (c) => c.conceptoPlanilla?.visibleEnBoleta !== false && c.naturaleza !== "PROVISION" && Number(c.monto) !== 0,
   );
-  const COLUMNA_INGRESO = ANCHO - margen - 150;
-  const COLUMNA_DESCUENTO = ANCHO - margen - 78;
-  const COLUMNA_NETO = ANCHO - margen - 6;
-  y -= 16;
-  fondo(y - 4, 16, COLOR.titulo);
-  const blanco = { bold: true, color: COLOR.tituloTexto };
-  texto("Código", margen + 6, y, blanco);
-  texto("Conceptos", margen + 52, y, blanco);
-  textoDerecha("Ingresos", COLUMNA_INGRESO, y, blanco);
-  textoDerecha("Descuentos", COLUMNA_DESCUENTO, y, blanco);
-  textoDerecha("Neto", COLUMNA_NETO, y, blanco);
+  const COL_IMPORTE = 84;
+  const C = [48, anchoUtil - 48 - COL_IMPORTE * 3, COL_IMPORTE, COL_IMPORTE, COL_IMPORTE];
+  const cabecera = (t, w, align) => ({ t, w, bold: true, color: COLOR.blanco, fondo: COLOR.acento, align });
+  fila([cabecera("Código", C[0], "center"), cabecera("Conceptos", C[1]), cabecera("Ingresos", C[2], "right"), cabecera("Descuentos", C[3], "right"), cabecera("Neto", C[4], "right")], { alto: 17 });
 
-  // Sección con su banda de color y su subtotal; los importes van alineados a la derecha en la columna que corresponde
-  const seccion = (nombre, naturaleza, columna, total, color, rotuloTotal) => {
+  // Sección con su banda de título y su subtotal; el importe va en la columna que le corresponde
+  const seccion = (nombre, naturaleza, indiceColumna, total, rotuloTotal) => {
     const filas = visibles.filter((c) => c.naturaleza === naturaleza);
     if (filas.length === 0) return;
-    asegurarEspacio(48);
-    y -= 18;
-    fondo(y - 4, 15, color);
-    texto(nombre, margen + 6, y, { size: 9, bold: true, color: COLOR.titulo });
-    for (const fila of filas) {
-      asegurarEspacio(18);
-      y -= 14;
-      texto(fila.conceptoPlanilla?.codigoPlame || "", margen + 6, y);
-      texto(fila.descripcion, margen + 52, y);
-      textoDerecha(formatearMonto(fila.monto), columna, y);
-    }
-    y -= 17;
-    fondo(y - 4, 16, color);
-    texto(rotuloTotal, margen + 52, y, { bold: true });
-    textoDerecha(formatearMonto(total), columna, y, { bold: true });
+    asegurarEspacio(60);
+    fila([{ t: nombre, w: anchoUtil, bold: true, color: COLOR.acento, fondo: COLOR.tinteMedio }]);
+    const importe = (valor, bold) => C.map((w, i) => ({ t: i === indiceColumna ? formatearMonto(valor) : "", w, align: "right", bold }));
+    filas.forEach((f, i) => {
+      const celdas = importe(f.monto, false);
+      celdas[0] = { t: f.conceptoPlanilla?.codigoPlame || "", w: C[0], align: "center" };
+      celdas[1] = { t: f.descripcion, w: C[1] };
+      fila(celdas, { fondo: i % 2 ? COLOR.franja : COLOR.blanco });
+    });
+    const subtotal = importe(total, true);
+    subtotal[0] = { t: "", w: C[0] };
+    subtotal[1] = { t: rotuloTotal, w: C[1], bold: true, color: COLOR.acento };
+    fila(subtotal, { fondo: COLOR.tinte });
   };
-  seccion("Ingresos", "INGRESO", COLUMNA_INGRESO, trabajador.totalIngresos, COLOR.ingresos, "Total ingresos");
-  seccion("Descuentos (aportes del trabajador)", "DESCUENTO", COLUMNA_DESCUENTO, trabajador.totalDescuentos, COLOR.descuentos, "Total descuentos (aportes del trabajador)");
+  seccion("Ingresos", "INGRESO", 2, trabajador.totalIngresos, "Total ingresos");
+  seccion("Descuentos (aportes del trabajador)", "DESCUENTO", 3, trabajador.totalDescuentos, "Total descuentos (aportes del trabajador)");
 
   // Neto a pagar
-  asegurarEspacio(44);
-  y -= 32;
-  pagina.drawRectangle({ x: margen, y: y - 8, width: anchoUtil, height: 26, color: COLOR.neto, borderColor: COLOR.linea, borderWidth: 0.7 });
-  texto("NETO A PAGAR (S/)", margen + 8, y, { size: 12, bold: true, color: COLOR.titulo });
-  textoDerecha(formatearMonto(trabajador.totalNeto), COLUMNA_NETO, y, { size: 12, bold: true, color: COLOR.titulo });
+  fila(
+    [
+      { t: "NETO A PAGAR (S/)", w: anchoUtil - COL_IMPORTE * 2, bold: true, size: 11, color: COLOR.blanco, fondo: COLOR.acento },
+      { t: formatearMonto(trabajador.totalNeto), w: COL_IMPORTE * 2, bold: true, size: 11, align: "right", color: COLOR.blanco, fondo: COLOR.acento },
+    ],
+    { alto: 22 },
+  );
+  y -= 8;
 
   // Aportes del empleador (no se descuentan al trabajador)
-  seccion("Aportes de empleador", "APORTE", COLUMNA_INGRESO, trabajador.totalAportesEmpleador, COLOR.aportes, "Total aportes de empleador");
+  seccion("Aportes de empleador", "APORTE", 2, trabajador.totalAportesEmpleador, "Total aportes de empleador");
 
   // Firmas
   asegurarEspacio(80);
-  y -= 70;
-  pagina.drawLine({ start: { x: margen + 20, y }, end: { x: margen + 200, y }, thickness: 0.5, color: rgb(0, 0, 0) });
-  pagina.drawLine({ start: { x: ANCHO - margen - 200, y }, end: { x: ANCHO - margen - 20, y }, thickness: 0.5, color: rgb(0, 0, 0) });
+  y -= 64;
+  pagina.drawLine({ start: { x: margen + 20, y }, end: { x: margen + 200, y }, thickness: 0.5, color: COLOR.texto });
+  pagina.drawLine({ start: { x: ANCHO - margen - 200, y }, end: { x: ANCHO - margen - 20, y }, thickness: 0.5, color: COLOR.texto });
   texto("EMPLEADOR", margen + 85, y - 12, { size: 8, bold: true });
   texto("TRABAJADOR", ANCHO - margen - 135, y - 12, { size: 8, bold: true });
 
