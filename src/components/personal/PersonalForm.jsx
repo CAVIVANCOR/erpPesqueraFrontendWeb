@@ -761,6 +761,7 @@ export default function PersonalForm({
         ? new Date(data.fechaIngreso).toISOString()
         : null,
       fechaCese: data.fechaCese ? new Date(data.fechaCese).toISOString() : null,
+      motivoCese: data.cesado ? String(data.motivoCese || "").trim() || null : null,
       sexo: typeof data.sexo === "boolean" ? data.sexo : false,
       tipoContratoId: data.tipoContratoId ? Number(data.tipoContratoId) : null,
       cargoId: data.cargoId ? Number(data.cargoId) : null,
@@ -1264,6 +1265,32 @@ export default function PersonalForm({
                 <small className="p-error">{errors.fechaCese?.message}</small>
               </div>
             )}
+            {/* Motivo del cese: aparece en la liquidación de beneficios sociales. Lista de motivos habituales, editable para escribir otro */}
+            {watch("cesado") && (
+              <div style={{ flex: 1 }}>
+                <label htmlFor="motivoCese" style={{ fontWeight: 500 }}>
+                  Motivo del cese
+                </label>
+                <Controller
+                  name="motivoCese"
+                  control={control}
+                  render={({ field }) => (
+                    <Dropdown
+                      id="motivoCese"
+                      value={field.value || null}
+                      onChange={(e) => field.onChange(e.value)}
+                      options={["Renuncia voluntaria", "Término de contrato", "Mutuo disenso", "Despido", "Jubilación", "Fallecimiento"]}
+                      editable
+                      showClear
+                      maxLength={150}
+                      placeholder="Seleccione o escriba el motivo"
+                      disabled={readOnly || loading}
+                      style={{ width: "100%" }}
+                    />
+                  )}
+                />
+              </div>
+            )}
           </div>
 
           {/* Teléfono yCorreo Electronico en una sola línea, con proporción 1:2 */}
@@ -1429,6 +1456,7 @@ export default function PersonalForm({
                       field.onChange(nuevoValor);
                       if (!nuevoValor) {
                         setValue("fechaCese", null);
+                        setValue("motivoCese", null);
                       }
                     }}
                     disabled={readOnly || loading}

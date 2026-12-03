@@ -116,7 +116,7 @@ export async function generarLiquidacionPDF(data) {
   }
   pagina.drawText(ajustar(empresa.razonSocial || "", anchoUtil - ANCHO_LOGO - 130, 12, true), { x: margen + ANCHO_LOGO + 12, y: y - 24, size: 12, font: fontBold, color: COLOR.acento });
   pagina.drawText(`RUC ${empresa.ruc || "-"}`, { x: margen + ANCHO_LOGO + 12, y: y - 38, size: 8.5, font: fontNormal, color: COLOR.gris });
-  if (empresa.direccionFiscal) pagina.drawText(ajustar(empresa.direccionFiscal, anchoUtil - ANCHO_LOGO - 130, 8, false), { x: margen + ANCHO_LOGO + 12, y: y - 50, size: 8, font: fontNormal, color: COLOR.gris });
+  if (empresa.direccion) pagina.drawText(ajustar(empresa.direccion, anchoUtil - ANCHO_LOGO - 130, 8, false), { x: margen + ANCHO_LOGO + 12, y: y - 50, size: 8, font: fontNormal, color: COLOR.gris });
   const hoy = new Date();
   const emision = `${dos(hoy.getDate())}/${dos(hoy.getMonth() + 1)}/${hoy.getFullYear()}`;
   pagina.drawText("Fecha de emisión", { x: ANCHO - margen - 100, y: y - 24, size: 7.5, font: fontNormal, color: COLOR.gris });
