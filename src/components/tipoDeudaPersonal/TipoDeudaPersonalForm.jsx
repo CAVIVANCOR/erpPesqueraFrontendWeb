@@ -32,6 +32,7 @@ const TipoDeudaPersonalForm = ({
       categoriaId: null,
       cuentaContableId: null,
       cuentaProvisionId: null,
+      tipoBeneficioProvision: null,
       periodicidad: null,
       activo: true,
     },
@@ -61,6 +62,7 @@ const TipoDeudaPersonalForm = ({
       setValue("categoriaId", defaultValues.categoriaId || null);
       setValue("cuentaContableId", defaultValues.cuentaContableId || null);
       setValue("cuentaProvisionId", defaultValues.cuentaProvisionId || null);
+      setValue("tipoBeneficioProvision", defaultValues.tipoBeneficioProvision || null);
       setValue("periodicidad", defaultValues.periodicidad || null);
       setValue("activo", defaultValues.activo !== undefined ? defaultValues.activo : true);
     } else {
@@ -70,6 +72,7 @@ const TipoDeudaPersonalForm = ({
         categoriaId: null,
         cuentaContableId: null,
         cuentaProvisionId: null,
+      tipoBeneficioProvision: null,
         periodicidad: null,
         activo: true,
       });
@@ -91,6 +94,7 @@ const TipoDeudaPersonalForm = ({
         ? Number(data.cuentaProvisionId)
         : null,
       periodicidad: data.periodicidad || null,
+      tipoBeneficioProvision: data.tipoBeneficioProvision || null,
       activo: Boolean(data.activo),
     };
     onSubmit(datosNormalizados);
@@ -288,6 +292,34 @@ const TipoDeudaPersonalForm = ({
           )}
         />
         {getFormErrorMessage("periodicidad")}
+      </div>
+      <div className="field mt-4">
+        <label htmlFor="tipoBeneficioProvision" className="font-medium">
+          Beneficio social que respalda (provisión)
+        </label>
+        <Controller
+          name="tipoBeneficioProvision"
+          control={control}
+          render={({ field }) => (
+            <Dropdown
+              id="tipoBeneficioProvision"
+              value={field.value}
+              onChange={(e) => field.onChange(e.value)}
+              options={[
+                { label: "CTS", value: "CTS" },
+                { label: "Vacaciones", value: "VACACIONES" },
+                { label: "Gratificación", value: "GRATIFICACION" },
+                { label: "Bonificación extraordinaria", value: "BONIFICACION" },
+              ]}
+              placeholder="Ninguno (no es un beneficio provisionado)"
+              showClear
+              className="w-full"
+            />
+          )}
+        />
+        <small className="text-color-secondary">
+          Se usa en los saldos iniciales de provisión y al liquidar: las deudas de este tipo se reconocen como ese beneficio.
+        </small>
       </div>
       <div className="field mt-4">
         <label htmlFor="activo" className="font-medium">
