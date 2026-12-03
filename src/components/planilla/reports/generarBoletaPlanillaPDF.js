@@ -129,7 +129,7 @@ export async function generarBoletaPlanillaPDF(data) {
 
   bandaTitulo();
   y -= 6;
-  textoCentro(`Periodo (MM/AAAA): ${periodoPlame(planilla.fechaFin)}   |   ${planilla.descripcion || ""}   |   del ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`, y, { size: 8, color: COLOR.gris });
+  textoCentro(`Periodo: ${periodoPlame(planilla.fechaFin)}   |   ${planilla.descripcion || ""}   |   del ${formatearFecha(planilla.fechaInicio)} al ${formatearFecha(planilla.fechaFin)}`, y, { size: 8, color: COLOR.gris });
   y -= 14;
 
   // Datos del trabajador
@@ -185,7 +185,10 @@ export async function generarBoletaPlanillaPDF(data) {
   linea(y);
 
   // Cuadro de conceptos: código, concepto, ingresos, descuentos y neto
-  const visibles = (trabajador.conceptos || []).filter((c) => c.conceptoPlanilla?.visibleEnBoleta !== false && c.naturaleza !== "PROVISION");
+  // Los conceptos con importe cero (horas extra, gratificación, adelantos...) no se imprimen: solo lo que realmente se paga o se descuenta
+  const visibles = (trabajador.conceptos || []).filter(
+    (c) => c.conceptoPlanilla?.visibleEnBoleta !== false && c.naturaleza !== "PROVISION" && Number(c.monto) !== 0,
+  );
   const COLUMNA_INGRESO = ANCHO - margen - 150;
   const COLUMNA_DESCUENTO = ANCHO - margen - 78;
   const COLUMNA_NETO = ANCHO - margen - 6;
