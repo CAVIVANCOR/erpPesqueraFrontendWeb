@@ -9,6 +9,8 @@ import { InputTextarea } from "primereact/inputtextarea";
 import { confirmDialog } from "primereact/confirmdialog";
 import { Tag } from "primereact/tag";
 import { Checkbox } from "primereact/checkbox";
+import { Dropdown } from "primereact/dropdown";
+import { getTiposDetraccionActivos } from "../../api/tipoDetraccion";
 import {
   ProductoSelectorDialog,
   ProductoSelectedDisplay,
@@ -87,7 +89,17 @@ export default function DetallesTab({
     precioUnitarioVenta: null,
     observaciones: "",
     mostrarDescripcionArmada: true,
+    tipoDetraccionId: null,
   });
+  // Tipos de detracción activos: la línea elige el suyo (el producto solo lo sugiere), igual que en Compras
+  const [tiposDetraccion, setTiposDetraccion] = useState([]);
+  useEffect(() => {
+    getTiposDetraccionActivos()
+      .then((tipos) => setTiposDetraccion(tipos || []))
+      .catch((error) =>
+        toast?.current?.show({ severity: "error", summary: "Error", detail: error?.response?.data?.mensaje || error.message || "No se pudieron cargar los tipos de detracción", life: 6000 }),
+      );
+  }, []);
   // ⭐ ASIGNACIÓN DE STOCK: componente autónomo, el JSON vive en memoria y se limpia al cambiar/salir de la PreFactura
   const asignacionStock = useAsignacionStock({
     preFacturaId,
@@ -154,6 +166,7 @@ export default function DetallesTab({
       precioUnitarioVenta: null,
       observaciones: "",
       mostrarDescripcionArmada: true,
+      tipoDetraccionId: null,
     });
     setEditando(false);
     setUsarUnidadComercial(false);
@@ -171,6 +184,7 @@ export default function DetallesTab({
       precioUnitarioVenta: detalle.precioUnitarioVenta ? Number(detalle.precioUnitarioVenta) : null,
       observaciones: detalle.observaciones || "",
       mostrarDescripcionArmada: detalle.mostrarDescripcionArmada !== false,
+      tipoDetraccionId: detalle.tipoDetraccionId ? Number(detalle.tipoDetraccionId) : null,
     });
     setEditando(true);
     setUsarUnidadComercial(tieneUnidadComercial);
@@ -188,6 +202,7 @@ export default function DetallesTab({
       precioUnitarioVenta: null,
       observaciones: "",
       mostrarDescripcionArmada: true,
+      tipoDetraccionId: null,
     });
   };
 
@@ -206,6 +221,8 @@ export default function DetallesTab({
     setDetalleActual({
       ...detalleActual,
       productoId: Number(productoData.productoId),
+      // El producto solo SUGIERE la detracción: el usuario la confirma o la cambia en la línea
+      tipoDetraccionId: producto?.tipoDetraccionId ? Number(producto.tipoDetraccionId) : null,
       precioUnitario: precioPresentacion,
       cantidadVenta: usaComercial ? 1 : null,
       precioUnitarioVenta:
@@ -287,6 +304,8 @@ export default function DetallesTab({
       data.observaciones = String(detalleActual.observaciones || "").trim() || null;
       // Sin descripción armada la observación pasa a ser la única descripción del comprobante: no puede ir vacía
       data.mostrarDescripcionArmada = detalleActual.mostrarDescripcionArmada !== false;
+      // Detracción de esta línea (null = sin detracción); el backend completa el porcentaje con la tasa del tipo
+      data.tipoDetraccionId = detalleActual.tipoDetraccionId ? Number(detalleActual.tipoDetraccionId) : null;
       if (!data.mostrarDescripcionArmada && !data.observaciones) {
         toast?.current?.show({
           severity: "error",
@@ -741,10 +760,10 @@ export default function DetallesTab({
         <Column
           header="% Detrac."
           body={(rowData) => {
-            if (!rowData.producto?.porcentajeDetraccion) return "-";
+            if (!rowData.tipoDetraccionId || !rowData.porcentajeDetraccion) return "-";
             return (
               <div style={{ textAlign: "right", fontWeight: "bold", color: "#FF9800" }}>
-                {Number(rowData.producto.porcentajeDetraccion).toFixed(2)}%
+                {Number(rowData.porcentajeDetraccion).toFixed(2)}%
               </div>
             );
           }}
@@ -990,6 +1009,26 @@ export default function DetallesTab({
                 )}
               </>
             )}
+          </div>
+
+          {/* Detracción de la línea: el producto la sugiere al elegirlo; aquí se confirma o se cambia (igual que en Compras) */}
+          <div style={{ marginTop: "1rem" }}>
+            <label htmlFor="tipoDetraccionLinea" style={{ fontWeight: "bold" }}>
+              Detracción (SPOT)
+            </label>
+            <Dropdown
+              id="tipoDetraccionLinea"
+              value={detalleActual.tipoDetraccionId}
+              onChange={(e) => setDetalleActual({ ...detalleActual, tipoDetraccionId: e.value })}
+              options={tiposDetraccion.map((t) => ({ label: `${t.codigo} - ${t.nombre} (${Number(t.tasa).toFixed(2)}%)`, value: Number(t.id) }))}
+              placeholder="Sin detracción"
+              showClear
+              filter
+              style={{ width: "100%" }}
+            />
+            <small style={{ color: "#6c757d" }}>
+              Elija el tipo que corresponde a esta operación; el porcentaje es la tasa del tipo. Sin tipo, la línea no aplica detracción.
+            </small>
           </div>
 
           {/* Descripción complementaria: se imprime debajo de la descripción del producto en el comprobante (también dentro del XML),
