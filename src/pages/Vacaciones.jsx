@@ -32,6 +32,8 @@ import {
   crearSuspension,
   actualizarSuspension,
   ejecutarSuspension,
+  aprobarAdelantoVacacional,
+  getPeriodosDisponibles,
   anularSuspension,
   eliminarSuspension,
   getSaldosVacaciones,
@@ -89,6 +91,7 @@ const Vacaciones = ({ ruta }) => {
   const [resumen, setResumen] = useState(null);
   const [porMes, setPorMes] = useState({ meses: [] });
   const [dialogoSusp, setDialogoSusp] = useState(null); // suspensión en edición o nueva
+  const [guiaPeriodos, setGuiaPeriodos] = useState(null); // periodos del trabajador, periodo sugerido y avisos (adelanto, vencidos)
   const [dialogoTipo, setDialogoTipo] = useState(null);
   const [dialogoVenta, setDialogoVenta] = useState(null);
   const [filtroTexto, setFiltroTexto] = useState("");
@@ -214,6 +217,41 @@ const Vacaciones = ({ ruta }) => {
   const nuevaSuspension = (personalId = null, periodoVacacionalId = null) =>
     setDialogoSusp({ personalId, tipoSuspensionLaboralId: tipos.find((t) => t.esDescansoVacacional && t.activo)?.id ?? null, periodoVacacionalId, fechaInicio: null, fechaFin: null, observaciones: "", estado: "PROGRAMADA" });
 
+  // Días pedidos (inclusive) del diálogo; sirve para saber si la vacación pide más de lo ganado (adelanto)
+  const diasDelDialogo = dialogoSusp?.fechaInicio && dialogoSusp?.fechaFin
+    ? Math.round((new Date(dialogoSusp.fechaFin).setHours(0, 0, 0, 0) - new Date(dialogoSusp.fechaInicio).setHours(0, 0, 0, 0)) / 86400000) + 1
+    : 0;
+  const personalDialogo = dialogoSusp?.personalId;
+  const esVacacionDialogo = Boolean(tipos.find((t) => Number(t.id) === Number(dialogoSusp?.tipoSuspensionLaboralId))?.esDescansoVacacional);
+
+  // Es adelanto cuando los días pedidos exceden los libres del periodo ELEGIDO (al editar, el saldo no cuenta los días de la propia vacación)
+  const periodoElegido = guiaPeriodos?.periodos.find((p) => p.id === Number(dialogoSusp?.periodoVacacionalId));
+  const esAdelantoActual = Boolean(guiaPeriodos && esVacacionDialogo && diasDelDialogo > 0 && diasDelDialogo > (periodoElegido?.libres ?? 0));
+
+  // La guía se recalcula al cambiar trabajador o días; para una vacación nueva propone el periodo más antiguo con saldo (FIFO)
+  useEffect(() => {
+    if (!personalDialogo || !esVacacionDialogo) return setGuiaPeriodos(null);
+    let vigente = true;
+    getPeriodosDisponibles({ personalId: personalDialogo, dias: diasDelDialogo, excluirSuspensionId: dialogoSusp?.id })
+      .then((g) => {
+        if (!vigente) return;
+        setGuiaPeriodos(g);
+        setDialogoSusp((s) => (s && !s.periodoVacacionalId && g.sugeridoId ? { ...s, periodoVacacionalId: g.sugeridoId } : s));
+      })
+      .catch((error) => mostrarError(error, "No se pudieron consultar los periodos del trabajador"));
+    return () => { vigente = false; };
+  }, [personalDialogo, esVacacionDialogo, diasDelDialogo, dialogoSusp?.periodoVacacionalId]);
+
+  const aprobarAdelanto = async (fila, rol) => {
+    try {
+      await aprobarAdelantoVacacional(fila.id, { rol, actualizadoPor: usuarioId });
+      mostrarOk(rol === "JEFE" ? "Adelanto aprobado por el jefe" : "Adelanto aprobado por gerencia");
+      cargar("suspensiones");
+    } catch (error) {
+      mostrarError(error, "No se pudo aprobar el adelanto de vacaciones");
+    }
+  };
+
   const guardarSuspension = async () => {
     const s = dialogoSusp;
     if (!s.personalId) return mostrarError(new Error("Seleccione el trabajador."), "Falta el trabajador");
@@ -228,6 +266,8 @@ const Vacaciones = ({ ruta }) => {
       fechaFin: new Date(s.fechaFin).toISOString(),
       observaciones: s.observaciones || null,
       estado: s.estado,
+      // Pedir más días de los ganados se registra como adelanto (lo aprueban el jefe y gerencia)
+      esAdelantoVacacional: esAdelantoActual,
     };
     try {
       if (s.id) await actualizarSuspension(s.id, { ...datos, actualizadoPor: usuarioId });
@@ -447,6 +487,27 @@ const Vacaciones = ({ ruta }) => {
             <Column header="Desde" body={(s) => formatearFecha(s.fechaInicio)} />
             <Column header="Hasta" body={(s) => formatearFecha(s.fechaFin)} />
             <Column field="dias" header="Días" />
+            <Column
+              header="Adelanto (aprobación)"
+              body={(s) => {
+                if (!s.esAdelantoVacacional) return "";
+                const boton = (rol, etiqueta, aprobado) => (
+                  <Button
+                    label={etiqueta} icon={aprobado ? "pi pi-check-circle" : "pi pi-clock"} size="small" outlined={!aprobado}
+                    severity={aprobado ? "success" : "warning"} style={{ width: "auto" }}
+                    tooltip={aprobado ? `Aprobado por ${etiqueta.toLowerCase()}` : `Aprobar como ${etiqueta.toLowerCase()}`} tooltipOptions={{ position: "top" }}
+                    disabled={aprobado || s.estado === "ANULADA" || !permisos.puedeEditar} onClick={() => aprobarAdelanto(s, rol)}
+                  />
+                );
+                return (
+                  <div className="flex align-items-center gap-1">
+                    <Tag value="ADELANTO" severity="warning" />
+                    {boton("JEFE", "Jefe", Boolean(s.adelantoAprobadoJefePor))}
+                    {boton("GERENTE", "Gerencia", Boolean(s.adelantoAprobadoGerentePor))}
+                  </div>
+                );
+              }}
+            />
             <Column header="Estado" body={(s) => <Tag value={s.estado} severity={ESTADO_SUSPENSION[s.estado]} />} />
             <Column
               header="Acciones"
@@ -557,14 +618,36 @@ const Vacaciones = ({ ruta }) => {
             </div>
             {tipoSeleccionado?.esDescansoVacacional && (
               <div><label>Periodo vacacional *</label>
-                <Dropdown value={dialogoSusp.periodoVacacionalId} onChange={(e) => setDialogoSusp({ ...dialogoSusp, periodoVacacionalId: e.value })} options={periodosDelPersonal(dialogoSusp.personalId).map((p) => ({ label: `Periodo ${p.numeroPeriodo} (${formatearFecha(p.fechaInicio)} - ${formatearFecha(p.fechaFin)}) - ${p.sinProgramar} días libres`, value: p.id }))} placeholder="Seleccione el periodo del que se descuentan los días" emptyMessage="El trabajador no tiene periodos con días libres: use Generar periodos" />
+                <Dropdown value={dialogoSusp.periodoVacacionalId} onChange={(e) => setDialogoSusp({ ...dialogoSusp, periodoVacacionalId: e.value })} options={(guiaPeriodos?.periodos || []).map((p) => ({ label: `Periodo ${p.numeroPeriodo} (${formatearFecha(p.fechaInicio)} - ${formatearFecha(p.fechaFin)}) - ${p.libres} días libres${p.vencido ? " - VENCIDO" : ""}${p.id === guiaPeriodos.sugeridoId ? " - sugerido" : ""}`, value: p.id }))} placeholder="Seleccione el periodo del que se descuentan los días" emptyMessage="El trabajador no tiene periodos: use Generar periodos" />
               </div>
             )}
+            {tipoSeleccionado?.esDescansoVacacional && guiaPeriodos && (() => {
+              const elegido = guiaPeriodos.periodos.find((p) => p.id === Number(dialogoSusp.periodoVacacionalId));
+              const libres = elegido?.libres ?? 0;
+              const pideAdelanto = diasDelDialogo > libres && diasDelDialogo > 0;
+              const caja = (color, fondo, icono, titulo, texto) => (
+                <div style={{ display: "flex", gap: 10, padding: "10px 12px", borderRadius: 6, borderLeft: `4px solid ${color}`, background: fondo }}>
+                  <i className={`pi ${icono}`} style={{ color, fontSize: 20, marginTop: 2 }} />
+                  <div><b style={{ color }}>{titulo}</b><div style={{ fontSize: 13, color: "#334155" }}>{texto}</div></div>
+                </div>
+              );
+              return (
+                <div className="flex flex-column gap-2">
+                  {diasDelDialogo === 0
+                    ? caja("#3b82f6", "#eff6ff", "pi-info-circle", `Saldo disponible: ${guiaPeriodos.totalLibres} día(s)`, "Elija las fechas para ver si alcanza.")
+                    : pideAdelanto
+                      ? caja("#d97706", "#fffbeb", "pi-exclamation-triangle", "ADELANTO de vacaciones", `Pide ${diasDelDialogo} día(s) y el periodo elegido solo tiene ${libres}. Se registrará como adelanto: lo deben aprobar el jefe y gerencia, y recién entonces se puede ejecutar. Si el trabajador cesa antes de ganarlo, se descuenta de su liquidación.`)
+                      : caja("#16a34a", "#f0fdf4", "pi-check-circle", "Saldo suficiente", `Se descuentan ${diasDelDialogo} día(s) de los ${libres} libres del periodo; quedarán ${libres - diasDelDialogo}.`)}
+                  {guiaPeriodos.periodosVencidos.length > 0 &&
+                    caja("#dc2626", "#fef2f2", "pi-times-circle", "Periodo vencido sin gozar", `Periodo(s) ${guiaPeriodos.periodosVencidos.join(", ")}: pasó la fecha límite de goce. La ley obliga a pagar además la indemnización vacacional; conviene programar estos días primero.`)}
+                </div>
+              );
+            })()}
             <div className="flex gap-2">
               <div style={{ flex: 1 }}><label>Desde *</label><Calendar value={dialogoSusp.fechaInicio} onChange={(e) => setDialogoSusp({ ...dialogoSusp, fechaInicio: e.value })} dateFormat="dd/mm/yy" showIcon /></div>
               <div style={{ flex: 1 }}><label>Hasta *</label><Calendar value={dialogoSusp.fechaFin} onChange={(e) => setDialogoSusp({ ...dialogoSusp, fechaFin: e.value })} dateFormat="dd/mm/yy" showIcon /></div>
             </div>
-            <div><label>Estado</label><Dropdown value={dialogoSusp.estado} onChange={(e) => setDialogoSusp({ ...dialogoSusp, estado: e.value })} options={["PROGRAMADA", "EJECUTADA"]} /></div>
+            <div><label>Estado</label><Dropdown value={dialogoSusp.estado} onChange={(e) => setDialogoSusp({ ...dialogoSusp, estado: e.value })} options={esAdelantoActual ? ["PROGRAMADA"] : ["PROGRAMADA", "EJECUTADA"]} /></div>
             <div><label>Observaciones</label><InputTextarea value={dialogoSusp.observaciones || ""} onChange={(e) => setDialogoSusp({ ...dialogoSusp, observaciones: e.target.value })} rows={2} /></div>
             <Button label="Guardar" icon="pi pi-check" onClick={guardarSuspension} />
           </div>

@@ -34,6 +34,10 @@ export const actualizarSuspension = (id, data) => put(`/suspensiones/${id}`, dat
 export const ejecutarSuspension = (id, data) => post(`/suspensiones/${id}/ejecutar`, data);
 export const anularSuspension = (id, data) => post(`/suspensiones/${id}/anular`, data);
 export const eliminarSuspension = (id) => del(`/suspensiones/${id}`);
+// Adelanto de vacaciones: lo aprueban el jefe (rol JEFE) y gerencia (rol GERENTE)
+export const aprobarAdelantoVacacional = (id, data) => post(`/suspensiones/${id}/aprobar-adelanto`, data);
+// Periodos con días libres, periodo sugerido (el más antiguo) y avisos de adelanto o vencimiento. Params: personalId, dias
+export const getPeriodosDisponibles = (filtros) => get("/periodos-disponibles", filtros);
 
 // Reportes
 export const getSaldosVacaciones = (filtros) => get("/saldos", filtros);
