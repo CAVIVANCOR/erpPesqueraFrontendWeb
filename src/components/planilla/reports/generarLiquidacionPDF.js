@@ -117,10 +117,6 @@ export async function generarLiquidacionPDF(data) {
   pagina.drawText(ajustar(empresa.razonSocial || "", anchoUtil - ANCHO_LOGO - 130, 12, true), { x: margen + ANCHO_LOGO + 12, y: y - 24, size: 12, font: fontBold, color: COLOR.acento });
   pagina.drawText(`RUC ${empresa.ruc || "-"}`, { x: margen + ANCHO_LOGO + 12, y: y - 38, size: 8.5, font: fontNormal, color: COLOR.gris });
   if (empresa.direccion) pagina.drawText(ajustar(empresa.direccion, anchoUtil - ANCHO_LOGO - 130, 8, false), { x: margen + ANCHO_LOGO + 12, y: y - 50, size: 8, font: fontNormal, color: COLOR.gris });
-  const hoy = new Date();
-  const emision = `${dos(hoy.getDate())}/${dos(hoy.getMonth() + 1)}/${hoy.getFullYear()}`;
-  pagina.drawText("Fecha de emisión", { x: ANCHO - margen - 100, y: y - 24, size: 7.5, font: fontNormal, color: COLOR.gris });
-  pagina.drawText(emision, { x: ANCHO - margen - 100, y: y - 38, size: 10, font: fontBold, color: COLOR.texto });
   y -= ALTO_ENCABEZADO;
 
   // ── Título ──
@@ -158,15 +154,21 @@ export async function generarLiquidacionPDF(data) {
     totalBeneficios += subtotal;
     const desde = inicioDelPeriodo(b.clave, personal.fechaIngreso, cese);
     const dias = Math.round((aUtc(cese) - desde) / MS_DIA) + 1;
-    const baseMonto = filas.reduce((s, c) => s + Number(c.base || 0), 0);
+    // Base computable de cada beneficio (como en el modelo de liquidación): vacaciones y gratificación sobre la remuneración mensual (RMV);
+    // la CTS sobre la RMV más 1/6 de la gratificación; la bonificación extraordinaria sobre el importe de la gratificación
+    const rmv = Number(trabajador.remuneracionBasica || 0);
+    const baseMonto = { CTS: rmv + rmv / 6, VACACIONES: rmv, GRATIFICACION: rmv, BONIFICACION: importes.GRATIFICACION || 0 }[b.clave] || 0;
     const celdas = [b.nombre, fecha(desde), fecha(cese), baseMonto ? monto(baseMonto) : "-", String(dias), monto(subtotal)];
     fila(celdas.map((t, k) => ({ w: C[k], t, align: alineaciones[k], bold: k === 5 })), { alto: 22, fondo: i % 2 === 1 ? COLOR.franja : null });
   });
 
   // ── Descuento de AFP/ONP sobre lo remunerativo (vacaciones); la retención de 5.ª y el sueldo van en la boleta de la planilla ──
-  const pensiones = conceptos.filter((c) => c.naturaleza === "DESCUENTO" && Number(c.base) > 0 && !/QUINTA|5TA|RENTA/i.test(String(c.descripcion || "")));
-  const tasa = pensiones.reduce((s, c) => s + Number(c.monto || 0) / Number(c.base), 0);
-  const descuento = Math.round(importes.VACACIONES * tasa * 100) / 100;
+  // En la boleta de una liquidación solo hay beneficios truncos y de ellos únicamente las vacaciones son remunerativas (afectas a AFP/ONP), así que
+  // los descuentos de pensión de la boleta (aporte, prima y comisión; sin la renta de 5.ª) son los de las vacaciones. La tasa efectiva sale de dividirlos.
+  const descuento = Math.round(
+    conceptos.filter((c) => c.naturaleza === "DESCUENTO" && !/QUINTA|5TA|RENTA/i.test(String(c.descripcion || ""))).reduce((s, c) => s + Number(c.monto || 0), 0) * 100,
+  ) / 100;
+  const tasa = importes.VACACIONES > 0 ? descuento / importes.VACACIONES : 0;
   const anchoLeyenda = C.slice(0, 5).reduce((s, w) => s + w, 0);
   fila([
     { w: anchoLeyenda, t: "TOTAL BENEFICIOS", align: "right", bold: true, fondo: COLOR.tinte },
