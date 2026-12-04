@@ -190,7 +190,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "12px 0 6px" }}>
             <h4 style={{ margin: 0 }}>Provisiones acumuladas por trabajador (respaldan las liquidaciones)</h4>
-            <Button label="Cargar saldos iniciales desde deudas" icon="pi pi-download" size="small" outlined onClick={cargarSaldosIniciales} disabled={!permisos.puedeEditar} />
+            <Button label="Cargar saldos iniciales desde deudas" icon="pi pi-download" size="small" outlined onClick={cargarSaldosIniciales} disabled={!permisos.puedeCrear} tooltip={!permisos.puedeCrear ? "No tiene permiso para cargar los saldos iniciales" : "Carga como saldo inicial las deudas iniciales de CTS y vacaciones de cada trabajador"} />
           </div>
           <DataTable value={provisiones} size="small" emptyMessage="Sin provisiones: cargue los saldos iniciales o cierre un mes" stripedRows paginator rows={10}>
             <Column field="trabajador" header="Trabajador" sortable />
