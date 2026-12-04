@@ -109,6 +109,223 @@ const COLUMNAS_ASIENTO = [
   { titulo: "Haber", campo: "haber", ancho: 16, tipo: "moneda" },
 ];
 
+const relleno = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+// Colores por grupo en la matriz: azul para las cuentas del Debe y verde para las del Haber (encabezado fuerte, cuerpo suave)
+const GRUPO = {
+  debe: { fuerte: "FF2F5597", suave: "FFEAF0FA", total: "FFD9E2F3" },
+  haber: { fuerte: "FF548235", suave: "FFEDF5E6", total: "FFD5E8C8" },
+};
+const letraColumna = (n) => {
+  let s = "";
+  for (let i = n; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+};
+
+/**
+ * Matriz del detalle del asiento consolidado: una fila por trabajador y una columna por cuenta (primero las del Debe, luego las del Haber),
+ * como la planilla de control de la contadora. La fila TOTAL suma cada columna con fórmula y se compara con la línea del asiento
+ * (diferencia 0.00 = el detalle explica exactamente el total). El Haber se muestra en positivo.
+ */
+const matrizDetalleAsiento = (libro, vista, subtitulo) => {
+  const lineas = vista.lineas || [];
+  const origenes = vista.origenes || [];
+  const columnasCuenta = [
+    ...lineas.filter((l) => l.debe > 0).map((l) => ({ ...l, lado: "debe" })),
+    ...lineas.filter((l) => l.haber > 0 && !(l.debe > 0)).map((l) => ({ ...l, lado: "haber" })),
+  ];
+  const hoja = libro.addWorksheet("Detalle del asiento", { views: [{ showGridLines: false, state: "frozen", xSplit: 2, ySplit: 6 }] });
+  const totalColumnas = 2 + columnasCuenta.length;
+  titulo(hoja, "DETALLE DEL ASIENTO CONSOLIDADO POR TRABAJADOR", subtitulo, Math.max(totalColumnas, 4));
+  hoja.getColumn(1).width = 6;
+  hoja.getColumn(2).width = 42;
+
+  // Fila 4: grupos DEBE / HABER; fila 5: código de cuenta; fila 6: nombre de la cuenta
+  const nDebe = columnasCuenta.filter((c) => c.lado === "debe").length;
+  const grupo = (desde, hasta, texto, colores) => {
+    if (hasta < desde) return;
+    hoja.mergeCells(4, desde, 4, hasta);
+    const celda = hoja.getCell(4, desde);
+    celda.value = texto;
+    celda.font = { bold: true, size: 12, color: { argb: COLOR.blanco } };
+    celda.fill = relleno(colores.fuerte);
+    celda.alignment = { horizontal: "center", vertical: "middle" };
+  };
+  grupo(3, 2 + nDebe, "DEBE", GRUPO.debe);
+  grupo(3 + nDebe, totalColumnas, "HABER", GRUPO.haber);
+  ["N.º", "NOMBRES Y APELLIDOS"].forEach((t, i) => {
+    hoja.mergeCells(4, i + 1, 6, i + 1);
+    const celda = hoja.getCell(4, i + 1);
+    celda.value = t;
+    celda.font = { bold: true, color: { argb: COLOR.blanco } };
+    celda.fill = relleno(COLOR.titulo);
+    celda.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    celda.border = BORDES;
+  });
+  columnasCuenta.forEach((c, i) => {
+    const col = i + 3;
+    hoja.getColumn(col).width = 15;
+    const colores = GRUPO[c.lado];
+    [[5, c.codigoCuenta, true], [6, c.nombreCuenta, false]].forEach(([f, valor, negrita]) => {
+      const celda = hoja.getCell(f, col);
+      celda.value = valor;
+      celda.font = { bold: negrita, size: negrita ? 11 : 9, color: { argb: COLOR.blanco } };
+      celda.fill = relleno(colores.fuerte);
+      celda.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      celda.border = BORDES;
+    });
+  });
+  hoja.getRow(6).height = 42;
+
+  // Filas por trabajador (orden alfabético); el valor de cada cuenta es el neto de su lado
+  const porTrabajador = new Map();
+  origenes.forEach((o) => {
+    const fila = porTrabajador.get(o.personalId) || { trabajador: o.trabajador, montos: new Map() };
+    fila.montos.set(o.codigoCuenta, (fila.montos.get(o.codigoCuenta) || 0) + o.monto);
+    porTrabajador.set(o.personalId, fila);
+  });
+  const trabajadores = [...porTrabajador.values()].sort((a, b) => a.trabajador.localeCompare(b.trabajador, "es"));
+  const primera = 7;
+  trabajadores.forEach((t, indice) => {
+    const r = hoja.getRow(primera + indice);
+    r.getCell(1).value = indice + 1;
+    r.getCell(1).alignment = { horizontal: "center" };
+    r.getCell(2).value = t.trabajador;
+    for (let c = 1; c <= 2; c += 1) r.getCell(c).border = BORDES;
+    columnasCuenta.forEach((cuenta, i) => {
+      const bruto = t.montos.get(cuenta.codigoCuenta) || 0;
+      const celda = r.getCell(i + 3);
+      celda.value = cuenta.lado === "debe" ? bruto : -bruto;
+      celda.numFmt = FORMATO_MONEDA;
+      celda.alignment = { horizontal: "right" };
+      celda.fill = relleno(indice % 2 === 1 ? GRUPO[cuenta.lado].total : GRUPO[cuenta.lado].suave);
+      celda.border = BORDES;
+    });
+  });
+
+  // Totales: suma del detalle (fórmula), total de la línea del asiento y diferencia
+  const ultima = primera + trabajadores.length - 1;
+  const filaSuma = ultima + 1;
+  const filaAsiento = ultima + 2;
+  const filaDiferencia = ultima + 3;
+  [[filaSuma, "TOTAL DEL DETALLE"], [filaAsiento, "TOTAL DEL ASIENTO"], [filaDiferencia, "DIFERENCIA"]].forEach(([f, texto]) => {
+    hoja.mergeCells(f, 1, f, 2);
+    const celda = hoja.getCell(f, 1);
+    celda.value = texto;
+    celda.font = { bold: true, color: { argb: COLOR.blanco } };
+    celda.fill = relleno(COLOR.titulo);
+    celda.alignment = { horizontal: "right" };
+    celda.border = BORDES;
+  });
+  columnasCuenta.forEach((cuenta, i) => {
+    const col = i + 3;
+    const letra = letraColumna(col);
+    const suma = trabajadores.reduce((s, t) => s + (cuenta.lado === "debe" ? 1 : -1) * (t.montos.get(cuenta.codigoCuenta) || 0), 0);
+    const totalLinea = cuenta.lado === "debe" ? cuenta.debe : cuenta.haber;
+    const diferencia = Math.round((suma - totalLinea) * 100) / 100;
+    const colores = GRUPO[cuenta.lado];
+    const escribir = (fila, valor, relleno_, negrita = true, color = COLOR.titulo) => {
+      const celda = hoja.getCell(fila, col);
+      celda.value = valor;
+      celda.numFmt = FORMATO_MONEDA;
+      celda.font = { bold: negrita, color: { argb: color } };
+      celda.fill = relleno(relleno_);
+      celda.alignment = { horizontal: "right" };
+      celda.border = BORDES;
+    };
+    escribir(filaSuma, trabajadores.length ? { formula: `SUM(${letra}${primera}:${letra}${ultima})`, result: suma } : 0, colores.total);
+    escribir(filaAsiento, totalLinea, colores.total);
+    // Verde si el detalle explica el total; rojo si no cuadra
+    escribir(filaDiferencia, { formula: `ROUND(${letra}${filaSuma}-${letra}${filaAsiento},2)`, result: diferencia }, diferencia === 0 ? "FFE2EFDA" : "FFF8CBAD", true, diferencia === 0 ? "FF375623" : "FFC00000");
+  });
+  hoja.getRow(filaSuma).height = 20;
+};
+
+/**
+ * Detalle de las provisiones del mes por trabajador: base y monto de cada beneficio (gratificación, bonificación, CTS, vacaciones).
+ */
+const hojaDetalleProvisiones = (libro, vista, subtitulo) => {
+  const filas = vista.provisiones?.detalle || [];
+  if (!filas.length) return;
+  const beneficios = [["GRATIFICACION", "Gratificación"], ["BONIFICACION", "Bonificación"], ["CTS", "CTS"], ["VACACIONES", "Vacaciones"]];
+  const hoja = libro.addWorksheet("Detalle de provisiones", { views: [{ showGridLines: false, state: "frozen", xSplit: 2, ySplit: 5 }] });
+  const columnas = 2 + beneficios.length * 2;
+  titulo(hoja, "DETALLE DE LAS PROVISIONES DEL MES POR TRABAJADOR", subtitulo, columnas);
+  hoja.getColumn(1).width = 6;
+  hoja.getColumn(2).width = 42;
+  [["N.º", 1], ["NOMBRES Y APELLIDOS", 2]].forEach(([t, c]) => {
+    hoja.mergeCells(4, c, 5, c);
+    const celda = hoja.getCell(4, c);
+    celda.value = t;
+    celda.font = { bold: true, color: { argb: COLOR.blanco } };
+    celda.fill = relleno(COLOR.titulo);
+    celda.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    celda.border = BORDES;
+  });
+  const paleta = [GRUPO.debe, GRUPO.haber, GRUPO.debe, GRUPO.haber];
+  beneficios.forEach(([, etiqueta], i) => {
+    const col = 3 + i * 2;
+    hoja.mergeCells(4, col, 4, col + 1);
+    const g = hoja.getCell(4, col);
+    g.value = etiqueta.toUpperCase();
+    g.font = { bold: true, color: { argb: COLOR.blanco } };
+    g.fill = relleno(paleta[i].fuerte);
+    g.alignment = { horizontal: "center" };
+    ["Base", "Provisión"].forEach((t, k) => {
+      hoja.getColumn(col + k).width = 15;
+      const celda = hoja.getCell(5, col + k);
+      celda.value = t;
+      celda.font = { bold: true, color: { argb: COLOR.blanco } };
+      celda.fill = relleno(paleta[i].fuerte);
+      celda.alignment = { horizontal: "center" };
+      celda.border = BORDES;
+    });
+  });
+  const personas = new Map();
+  filas.forEach((f) => {
+    const p = personas.get(f.personalId) || { nombre: f.nombre };
+    p[f.tipoBeneficio] = { base: f.base, monto: f.monto };
+    personas.set(f.personalId, p);
+  });
+  const lista = [...personas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const primera = 6;
+  lista.forEach((p, indice) => {
+    const r = hoja.getRow(primera + indice);
+    r.getCell(1).value = indice + 1;
+    r.getCell(1).alignment = { horizontal: "center" };
+    r.getCell(2).value = p.nombre;
+    for (let c = 1; c <= 2; c += 1) r.getCell(c).border = BORDES;
+    beneficios.forEach(([clave], i) => {
+      ["base", "monto"].forEach((campo, k) => {
+        const celda = r.getCell(3 + i * 2 + k);
+        celda.value = Number(p[clave]?.[campo] || 0);
+        celda.numFmt = FORMATO_MONEDA;
+        celda.alignment = { horizontal: "right" };
+        celda.fill = relleno(indice % 2 === 1 ? paleta[i].total : paleta[i].suave);
+        celda.border = BORDES;
+      });
+    });
+  });
+  const filaTotal = primera + lista.length;
+  hoja.mergeCells(filaTotal, 1, filaTotal, 2);
+  const etiqueta = hoja.getCell(filaTotal, 1);
+  etiqueta.value = "TOTAL";
+  etiqueta.font = { bold: true, color: { argb: COLOR.blanco } };
+  etiqueta.fill = relleno(COLOR.titulo);
+  etiqueta.alignment = { horizontal: "right" };
+  etiqueta.border = BORDES;
+  for (let c = 3; c <= columnas; c += 1) {
+    const letra = letraColumna(c);
+    const suma = lista.reduce((s, p) => s + Number(p[beneficios[Math.floor((c - 3) / 2)][0]]?.[(c - 3) % 2 === 0 ? "base" : "monto"] || 0), 0);
+    const celda = hoja.getCell(filaTotal, c);
+    celda.value = { formula: `SUM(${letra}${primera}:${letra}${filaTotal - 1})`, result: suma };
+    celda.numFmt = FORMATO_MONEDA;
+    celda.font = { bold: true, color: { argb: COLOR.titulo } };
+    celda.fill = relleno(paleta[Math.floor((c - 3) / 2)].total);
+    celda.alignment = { horizontal: "right" };
+    celda.border = BORDES;
+  }
+};
+
 const sumar = (lineas, campo) => (lineas || []).reduce((s, l) => s + Number(l[campo] || 0), 0);
 
 /**
@@ -176,7 +393,12 @@ export async function generarCierreMensualExcel(vista, provisiones = []) {
   titulo(asiento, "ASIENTO CONSOLIDADO DEL MES", subtitulo, 4);
   tabla(asiento, 4, COLUMNAS_ASIENTO, vista.lineas || [], { debe: sumar(vista.lineas, "debe"), haber: sumar(vista.lineas, "haber") });
 
-  // ── Hoja 3: asientos independientes de provisión (uno por beneficio) ──
+  // ── Hoja 3: detalle del asiento por trabajador (matriz trabajador x cuenta) para corroborar de dónde sale cada total ──
+  matrizDetalleAsiento(libro, vista, subtitulo);
+
+  hojaDetalleProvisiones(libro, vista, subtitulo);
+
+  // ── Hoja: asientos independientes de provisión (uno por beneficio) ──
   const asientosProvision = vista.provisiones?.asientos || [];
   if (asientosProvision.length) {
     const hojaProv = libro.addWorksheet("Asientos de provisión", { views: [{ showGridLines: false }] });
