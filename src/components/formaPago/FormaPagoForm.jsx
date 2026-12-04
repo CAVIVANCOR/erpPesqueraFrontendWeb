@@ -21,6 +21,8 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { InputText } from "primereact/inputtext";
 import { Checkbox } from "primereact/checkbox";
+import { InputNumber } from "primereact/inputnumber";
+import BooleanToggleButton from "../common/BooleanToggleButton";
 import { Button } from "primereact/button";
 import { classNames } from "primereact/utils";
 import { crearFormaPago, actualizarFormaPago } from "../../api/formaPago";
@@ -52,6 +54,18 @@ const esquemaValidacion = yup.object().shape({
   activo: yup
     .boolean()
     .default(true),
+  esCredito: yup.boolean().default(false),
+  esFactoringCompras: yup.boolean().default(false),
+  // Los días de crédito determinan el vencimiento automático de la venta o compra: obligatorios (mayor a cero) cuando la forma de pago es a crédito
+  diasCredito: yup
+    .number()
+    .nullable()
+    .transform((value, originalValue) => (originalValue === "" || originalValue === null ? null : value))
+    .when("esCredito", {
+      is: true,
+      then: (schema) => schema.required("Indique los días de crédito (mayor a cero)").min(1, "Los días de crédito deben ser mayores a cero").integer("Debe ser un número entero de días"),
+      otherwise: (schema) => schema.nullable(),
+    }),
 });
 
 const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) => {
@@ -65,6 +79,7 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
     formState: { errors },
     reset,
     setValue,
+    watch,
   } = useForm({
     resolver: yupResolver(esquemaValidacion),
     defaultValues: {
@@ -74,8 +89,12 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
       esCliente: false,
       esProveedor: false,
       activo: true,
+      esCredito: false,
+      esFactoringCompras: false,
+      diasCredito: null,
     },
   });
+  const esCreditoActual = watch("esCredito");
 
   // Efecto para cargar datos en modo edición
   useEffect(() => {
@@ -86,6 +105,9 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
       setValue("esCliente", formaPago.esCliente || false);
       setValue("esProveedor", formaPago.esProveedor || false);
       setValue("activo", formaPago.activo !== false); // Por defecto true
+      setValue("esCredito", Boolean(formaPago.esCredito));
+      setValue("esFactoringCompras", Boolean(formaPago.esFactoringCompras));
+      setValue("diasCredito", formaPago.diasCredito != null ? Number(formaPago.diasCredito) : null);
     } else {
       reset({
         nombre: "",
@@ -94,6 +116,9 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
         esCliente: false,
         esProveedor: false,
         activo: true,
+        esCredito: false,
+        esFactoringCompras: false,
+        diasCredito: null,
       });
     }
   }, [formaPago, setValue, reset]);
@@ -113,6 +138,10 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
         esCliente: data.esCliente,
         esProveedor: data.esProveedor,
         activo: data.activo,
+        esCredito: Boolean(data.esCredito),
+        esFactoringCompras: Boolean(data.esFactoringCompras),
+        // Una forma de pago al contado no tiene días de crédito
+        diasCredito: data.esCredito && data.diasCredito ? Number(data.diasCredito) : null,
       };
       if (esEdicion) {
         await actualizarFormaPago(formaPago.id, datosNormalizados);
@@ -286,6 +315,80 @@ const FormaPagoForm = ({ formaPago, onGuardar, onCancelar, readOnly = false }) =
           {errors.activo && (
             <small className="p-error p-d-block">{errors.activo.message}</small>
           )}
+        </div>
+
+        {/* Condición de pago: contado o crédito, con sus días (vencimiento automático en ventas y compras) */}
+        <div className="p-col-12 p-md-4 p-field">
+          <label className="p-d-block">Condición de pago</label>
+          <Controller
+            name="esCredito"
+            control={control}
+            render={({ field }) => (
+              <BooleanToggleButton
+                value={field.value}
+                onChange={(valor) => {
+                  field.onChange(valor);
+                  if (!valor) setValue("diasCredito", null);
+                }}
+                labelTrue="CRÉDITO"
+                labelFalse="CONTADO"
+                severityTrue="warning"
+                severityFalse="success"
+                icon={field.value ? "pi pi-calendar" : "pi pi-money-bill"}
+                disabled={readOnly}
+              />
+            )}
+          />
+        </div>
+
+        <div className="p-col-12 p-md-4 p-field">
+          <label htmlFor="diasCredito" className="p-d-block">
+            Días de crédito {esCreditoActual && <span className="p-error">*</span>}
+          </label>
+          <Controller
+            name="diasCredito"
+            control={control}
+            render={({ field }) => (
+              <InputNumber
+                id="diasCredito"
+                value={field.value}
+                onValueChange={(e) => field.onChange(e.value)}
+                min={1}
+                max={999}
+                useGrouping={false}
+                suffix=" días"
+                placeholder={esCreditoActual ? "Ej. 30, 60, 90" : "Solo para crédito"}
+                className={getFieldClass("diasCredito")}
+                disabled={readOnly || !esCreditoActual}
+              />
+            )}
+          />
+          {errors.diasCredito && <small className="p-error p-d-block">{errors.diasCredito.message}</small>}
+          <small className="p-d-block" style={{ color: "#6b7280" }}>
+            El vencimiento de la venta se calcula con estos días.
+          </small>
+        </div>
+
+        <div className="p-col-12 p-md-4 p-field">
+          <label className="p-d-block">Factoring de compras</label>
+          <Controller
+            name="esFactoringCompras"
+            control={control}
+            render={({ field }) => (
+              <BooleanToggleButton
+                value={field.value}
+                onChange={field.onChange}
+                labelTrue="CEDIDA A ENTIDAD FINANCIERA"
+                labelFalse="NO ES FACTORING"
+                severityTrue="info"
+                severityFalse="secondary"
+                disabled={readOnly}
+              />
+            )}
+          />
+          <small className="p-d-block" style={{ color: "#6b7280" }}>
+            La compra con esta forma de pago fue cedida por el proveedor a una entidad financiera.
+          </small>
         </div>
       </div>
 

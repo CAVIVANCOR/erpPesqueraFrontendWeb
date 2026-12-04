@@ -124,6 +124,24 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
       },
     });
 
+  /** Exporta a Excel lo mismo que muestra el diálogo (vista previa del mes y provisiones acumuladas) */
+  const exportarExcel = async () => {
+    try {
+      const { generarCierreMensualExcel } = await import("./reports/generarCierreMensualExcel");
+      const blob = await generarCierreMensualExcel(vista, provisiones);
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `Cierre_mensual_planillas_${vista.anio}-${String(vista.mes).padStart(2, "0")}.xlsx`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      document.body.removeChild(enlace);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      mostrarError(error, "No se pudo exportar el cierre mensual a Excel");
+    }
+  };
+
   return (
     <Dialog header="Cierre mensual de planillas" visible={visible} style={{ width: "950px" }} onHide={onHide} modal>
       <div style={{ display: "flex", gap: 12, alignItems: "end", marginBottom: 12 }}>
@@ -193,6 +211,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
       )}
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <Button label="Exportar a Excel" icon="pi pi-file-excel" severity="success" outlined onClick={exportarExcel} disabled={!vista} tooltip="Exporta toda la información mostrada en este diálogo" />
         <Button label="Cerrar" icon="pi pi-times" className="p-button-text" onClick={onHide} />
         {vista?.cierre && <Button label="Revertir el cierre" icon="pi pi-undo" severity="danger" outlined onClick={revertir} loading={cargando} disabled={!permisos.puedeEliminar} tooltip={!permisos.puedeEliminar ? "No tiene permiso para revertir el cierre" : undefined} />}
         <Button label="Contabilizar el mes" icon="pi pi-check" severity="success" onClick={contabilizar} disabled={!vista?.puedeContabilizar || !permisos.puedeCrear} loading={cargando} tooltip={!permisos.puedeCrear ? "No tiene permiso para contabilizar el mes" : undefined} />
