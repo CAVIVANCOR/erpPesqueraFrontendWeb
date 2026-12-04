@@ -278,7 +278,21 @@ export default function PreFacturaForm({
 
   // Handler genérico para cambios en cualquier campo
   const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData((prev) => {
+      const siguiente = { ...prev, [field]: value };
+      // El vencimiento se calcula solo: fecha del documento + días de crédito de la forma de pago (al contado vence el mismo día).
+      // Se recalcula al elegir la forma de pago o cambiar la fecha del documento; el usuario aún puede ajustarlo a mano después.
+      if (field === "formaPagoId" || field === "fechaDocumento") {
+        const forma = (formasPago || []).find((f) => Number(f.id) === Number(siguiente.formaPagoId));
+        if (forma && siguiente.fechaDocumento) {
+          const vencimiento = new Date(siguiente.fechaDocumento);
+          vencimiento.setHours(0, 0, 0, 0);
+          if (forma.esCredito && Number(forma.diasCredito) > 0) vencimiento.setDate(vencimiento.getDate() + Number(forma.diasCredito));
+          siguiente.fechaVencimiento = vencimiento;
+        }
+      }
+      return siguiente;
+    });
   };
 
   // Actualizar formData cuando cambian los defaultValues (modo edición)

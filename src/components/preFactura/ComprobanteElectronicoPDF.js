@@ -196,8 +196,8 @@ export async function generarPDFComprobanteElectronico(c) {
     c.guiaRemision ? ["GUÍA DE REMISIÓN", c.guiaRemision] : null,
   ].filter(Boolean);
   const filasDer = [
-    ["NRO DE DOCUMENTO", c.numeroDocumentoCliente],
-    ["TIPO DOCUMENTO", c.tipoDocumentoCliente?.codigo],
+    // Una sola línea: el tipo de documento del cliente como etiqueta (RUC, DNI...) y su número como valor
+    [String(c.tipoDocumentoCliente?.codigo || "DOCUMENTO").toUpperCase(), c.numeroDocumentoCliente],
     ["MONEDA", c.moneda?.nombreLargo || c.moneda?.codigoSunat],
     ["FORMA DE PAGO", c.formaPago?.nombre],
   ];
