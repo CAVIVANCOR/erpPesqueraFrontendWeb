@@ -368,7 +368,41 @@ export async function generarPDFComprobanteElectronico(c) {
   const lado = 80;
   const yQr = Math.min(yLey - 4, yPie - altoSon - 10);
   if (qr) page.drawImage(qr, { x: MARGEN, y: yQr - lado, width: lado, height: lado });
-  // Junto al QR no se imprime texto adicional (representación impresa, consulta de validez, hash ni estado SUNAT)
+  // Junto al QR no se imprime texto de validez, hash ni estado SUNAT. En su lugar, en facturas y boletas, las CUENTAS PARA DEPÓSITO de la empresa
+  // (las marcadas "mostrar en comprobantes" en Cuentas Corrientes): banco, moneda, número de cuenta y CCI, en tabla con marco y filas alternadas.
+  const cuentasDeposito = c.cuentasDeposito || [];
+  if (["01", "03"].includes(codigoTipo) && cuentasDeposito.length > 0) {
+    const xC = MARGEN + lado + 10;
+    const anchoC = anchoIzquierda - lado - 10;
+    const anchos = [0.28, 0.13, 0.295, 0.295].map((p) => p * anchoC);
+    const alto = 11;
+    const recortar = (t, w, size, f) => {
+      let s = limpiar(t);
+      while (s.length > 1 && f.widthOfTextAtSize(s, size) > w - 6) s = s.slice(0, -1);
+      return s;
+    };
+    const dibujarFila = (celdas, yTop, { encabezado = false, franja = false } = {}) => {
+      let x = xC;
+      celdas.forEach((t, i) => {
+        page.drawRectangle({
+          x, y: yTop - alto, width: anchos[i], height: alto, borderColor: encabezado ? AZUL : rgb(0.74, 0.76, 0.8), borderWidth: 0.5,
+          color: encabezado ? AZUL : franja ? rgb(0.962, 0.966, 0.974) : undefined,
+        });
+        const f = encabezado ? fontBold : font;
+        page.drawText(recortar(t, anchos[i], 6.5, f), { x: x + 3, y: yTop - 8, size: 6.5, font: f, color: encabezado ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.12) });
+        x += anchos[i];
+      });
+    };
+    let yC = yQr - 2;
+    page.drawText("CUENTAS PARA DEPÓSITO", { x: xC, y: yC - 7, size: 7, font: fontBold, color: AZUL });
+    yC -= 10;
+    dibujarFila(["BANCO", "MONEDA", "N° DE CUENTA", "CCI"], yC, { encabezado: true });
+    yC -= alto;
+    cuentasDeposito.forEach((q, i) => {
+      dibujarFila([q.banco?.nombre || "-", q.moneda?.simbolo || q.moneda?.codigoSunat || "-", q.numeroCuenta || "-", q.numeroCuentaCCI || "-"], yC, { franja: i % 2 === 1 });
+      yC -= alto;
+    });
+  }
 
   // ───────────── MARCA DE PRUEBA Y NUMERACIÓN DE PÁGINAS ─────────────
   const paginas = pdfDoc.getPages();

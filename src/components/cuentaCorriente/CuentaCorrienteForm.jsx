@@ -16,6 +16,7 @@ import { getBancos } from "../../api/banco";
 import { getMonedas } from "../../api/moneda";
 import { getAllTipoCuentaCorriente } from "../../api/tipoCuentaCorriente";
 import PlanCuentaContableSelector from "../common/PlanCuentaContableSelector";
+import BooleanToggleButton from "../common/BooleanToggleButton";
 import AuditoriaDialog from "../common/AuditoriaDialog";
 import { getPersonal } from "../../api/personal";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
@@ -43,6 +44,8 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
   const [fechaCierre, setFechaCierre] = useState(null);
   const [cuentaContableId, setCuentaContableId] = useState(null);
   const [activa, setActiva] = useState(true);
+  // true = la cuenta se imprime al pie de los comprobantes electrónicos de la empresa (cuentas para depósito)
+  const [mostrarEnComprobantes, setMostrarEnComprobantes] = useState(false);
 
   // Catálogos
   const [empresas, setEmpresas] = useState([]);
@@ -121,6 +124,7 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
       cuenta.cuentaContableId ? Number(cuenta.cuentaContableId) : null,
     );
     setActiva(cuenta.activa !== undefined ? cuenta.activa : true);
+    setMostrarEnComprobantes(Boolean(cuenta.mostrarEnComprobantes));
   };
 
   const handleSubmit = async (e) => {
@@ -238,6 +242,8 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
       fechaCierre: fechaCierre || null,
       cuentaContableId: Number(cuentaContableId),
       activa: activa,
+      // Una tarjeta de crédito no recibe depósitos: nunca se imprime en los comprobantes
+      mostrarEnComprobantes: esTarjeta ? false : mostrarEnComprobantes,
       // Quién crea o modifica lo registra el servidor con el usuario autenticado: el formulario ya no lo envía
     };
 
@@ -646,6 +652,27 @@ const CuentaCorrienteForm = ({ cuenta, isEdit, onClose, toast }) => {
               }
               tooltipOptions={{ position: "top" }}
             />
+          </div>
+
+          <div style={{ flex: 1 }}>
+            <label style={{ fontWeight: "bold", color: "#374151" }}>
+              Cuenta para depósitos
+            </label>
+            <BooleanToggleButton
+              value={mostrarEnComprobantes}
+              onChange={setMostrarEnComprobantes}
+              labelTrue="SE MUESTRA EN COMPROBANTES"
+              labelFalse="NO SE MUESTRA EN COMPROBANTES"
+              severityTrue="success"
+              severityFalse="secondary"
+              icon={mostrarEnComprobantes ? "pi pi-eye" : "pi pi-eye-slash"}
+              disabled={esTarjeta}
+            />
+            <small style={{ color: "#6b7280" }}>
+              {esTarjeta
+                ? "Las tarjetas de crédito no se imprimen en los comprobantes"
+                : "Si está activa, se imprime al pie de las facturas y boletas de la empresa"}
+            </small>
           </div>
         </div>
 
