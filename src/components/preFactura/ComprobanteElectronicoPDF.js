@@ -267,15 +267,14 @@ export async function generarPDFComprobanteElectronico(c) {
     // La línea puede ir sin descripción armada (mostrarDescripcionArmada = false): entonces solo se imprime la observación, igual que en el XML
     const sinDescripcionArmada = d.mostrarDescripcionArmada === false;
     const anchoDesc = columnas[COL_DESCRIPCION].ancho - 6;
-    const lineasDesc = sinDescripcionArmada ? [] : ajustarTexto(d.descripcion, font, 8, anchoDesc);
-    const altoDescripcion = sinDescripcionArmada ? 0 : Math.max(1, lineasDesc.length) * 10;
-    // Observación de la línea (misma que viaja en el XML): debajo de la descripción, en letra menor. Solo caracteres que admite la fuente.
-    const lineasObs = String(d.observaciones || "")
-      .replace(/[^\x20-\x7E\u00A0-\u00FF\n\r]/g, "?")
-      .split(/\r?\n/)
-      .flatMap((parrafo) => ajustarTexto(parrafo.trim(), font, 7, anchoDesc))
-      .filter(Boolean);
-    const alto = Math.max(altoDescripcion + lineasObs.length * 9, 10) + 6;
+    // La descripción armada y la observación de la línea (la misma que viaja en el XML) se imprimen como UN solo texto continuo: mismo tamaño,
+    // mismo color y todo en negrita, una a continuación de la otra (los saltos de línea de la observación se vuelven espacios).
+    const textoLinea = [sinDescripcionArmada ? null : d.descripcion, d.observaciones]
+      .map((t) => String(t ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim())
+      .filter(Boolean)
+      .join(" ");
+    const lineasDesc = ajustarTexto(textoLinea, fontBold, 8, anchoDesc);
+    const alto = Math.max(lineasDesc.length * 10, 10) + 6;
     if (y - alto < MARGEN + ALTO_PIE + 4) {
       nuevaPagina();
       dibujarCabeceraTabla();
@@ -295,8 +294,7 @@ export async function generarPDFComprobanteElectronico(c) {
     let x = MARGEN;
     columnas.forEach((col, i) => {
       if (i === COL_DESCRIPCION) {
-        lineasDesc.forEach((l, k) => texto(l, x + 3, y - 9 - k * 10, { size: 8 }));
-        lineasObs.forEach((l, k) => texto(l, x + 3, y - 9 - altoDescripcion - k * 9 + (sinDescripcionArmada ? 0 : 1), { size: 7, color: rgb(0.35, 0.35, 0.35) }));
+        lineasDesc.forEach((l, k) => texto(l, x + 3, y - 9 - k * 10, { size: 8, bold: true }));
       } else {
         texto(celdas[i], x + 2, y - 9, { size: 8, alinear: col.alinear, ancho: col.ancho - 4 });
       }
