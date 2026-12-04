@@ -325,7 +325,18 @@ export async function generarPDFComprobanteElectronico(c) {
   }
 
   // Monto en letras en un recuadro
-  const lineasSon = ajustarTexto(`SON: ${c.montoEnLetras || ""}`, fontBold, 8, anchoIzquierda - 8);
+  // El monto en letras guardado en el comprobante es la leyenda de SUNAT ("TRESCIENTOS TREINTA Y UNO Y 58/100 DOLARES AMERICANOS"). En el PDF se
+  // imprime con el importe y en minúsculas: "US$ 331.58 (Trescientos treinta y uno con 58/100 dólares americanos)". El XML conserva la leyenda original.
+  const textoMontoEnLetras = () => {
+    const original = String(c.montoEnLetras || "").trim();
+    const importe = `${String(simbolo).replace(/\.$/, "")} ${num(c.totalComprobante)}`;
+    const partes = original.match(/^(.*?)\s+(?:Y|CON)\s+(\d{1,2})\/100\s+(.*)$/i);
+    if (!partes) return `${importe} (${original.toLowerCase().replace(/^./, (l) => l.toUpperCase())})`;
+    const palabras = partes[1].toLowerCase().replace(/^./, (l) => l.toUpperCase());
+    const moneda = partes[3].toLowerCase().replace(/\bdolares\b/g, "dólares");
+    return `${importe} (${palabras} con ${partes[2]}/100 ${moneda})`;
+  };
+  const lineasSon = ajustarTexto(textoMontoEnLetras(), fontBold, 8, anchoIzquierda - 8);
   const altoSon = lineasSon.length * 10 + 8;
   caja(MARGEN, yPie, anchoIzquierda, altoSon);
   lineasSon.forEach((l, k) => texto(l, MARGEN + 4, yPie - 11 - k * 10, { size: 8, bold: true }));
@@ -357,20 +368,7 @@ export async function generarPDFComprobanteElectronico(c) {
   const lado = 80;
   const yQr = Math.min(yLey - 4, yPie - altoSon - 10);
   if (qr) page.drawImage(qr, { x: MARGEN, y: yQr - lado, width: lado, height: lado });
-  const xTxt = MARGEN + lado + 10;
-  let yTxt = yQr - 8;
-  const pie = [
-    `Representación impresa de la ${(TITULO_TIPO[codigoTipo] || "comprobante electrónico").toLowerCase()}.`,
-    "Consulte la validez del comprobante en el portal de SUNAT (www.sunat.gob.pe) con el RUC del emisor, tipo, serie y número.",
-    c.hashCpe ? `Hash: ${c.hashCpe}` : null,
-    c.descripcionEstadoProveedor ? `Estado SUNAT: ${c.descripcionEstadoProveedor}` : null,
-  ].filter(Boolean);
-  for (const p of pie) {
-    for (const linea of ajustarTexto(p, font, 7.5, xTotales - 10 - xTxt)) {
-      texto(linea, xTxt, yTxt, { size: 7.5, color: GRIS });
-      yTxt -= 9;
-    }
-  }
+  // Junto al QR no se imprime texto adicional (representación impresa, consulta de validez, hash ni estado SUNAT)
 
   // ───────────── MARCA DE PRUEBA Y NUMERACIÓN DE PÁGINAS ─────────────
   const paginas = pdfDoc.getPages();
