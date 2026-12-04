@@ -40,6 +40,8 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
 
   const cargarSaldosIniciales = () =>
     confirmDialog({
+      // La página de Planillas monta un único ConfirmDialog con este grupo; sin él la confirmación no se muestra y el botón parece no hacer nada
+      group: "planilla",
       header: "Saldos iniciales de provisión",
       icon: "pi pi-question-circle",
       message: `Se cargarán como saldo inicial de provisión del ${mes.getFullYear()} las deudas iniciales de CTS y vacaciones de cada trabajador (los tipos "CTS EMPLEADOS" y "CTS POR PAGAR" se suman, igual que los de vacaciones). Las deudas no se modifican. Puede repetirlo: actualiza los montos. ¿Continuar?`,
@@ -83,6 +85,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
 
   const contabilizar = () =>
     confirmDialog({
+      group: "planilla",
       header: "Contabilizar el mes",
       icon: "pi pi-exclamation-triangle",
       message: `Se creará el asiento consolidado de planillas, ${vista.provisiones?.asientos?.length || 0} asiento(s) de provisión y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
@@ -104,6 +107,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
 
   const revertir = () =>
     confirmDialog({
+      group: "planilla",
       header: "Revertir el cierre",
       icon: "pi pi-exclamation-triangle",
       message: "Se eliminarán las deudas tributarias y el asiento del cierre, y las planillas del mes quedarán libres. ¿Continuar?",
