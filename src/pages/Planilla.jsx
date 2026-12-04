@@ -275,9 +275,10 @@ const Planilla = ({ ruta }) => {
     confirmarAccion({
       planilla,
       header: "Aprobar como gerente general",
-      mensaje: `¿Aprobar "${planilla.descripcion}" como gerente general? Se crean las deudas con el personal y el asiento contable, y la planilla ya no se podrá regenerar.`,
-      acceptLabel: "Sí, aprobar y contabilizar",
-      exito: "Planilla aprobada: deudas y asiento contable creados",
+      // La planilla NO genera asiento al aprobarse: solo crea las deudas con el personal. El asiento consolidado se genera en el Cierre mensual.
+      mensaje: `¿Aprobar "${planilla.descripcion}" como gerente general? Se crean las deudas con el personal para que Tesorería pueda pagar, y la planilla ya no se podrá regenerar. El asiento contable NO se genera ahora: se contabiliza todo el mes en el Cierre mensual.`,
+      acceptLabel: "Sí, aprobar",
+      exito: "Planilla aprobada: deudas con el personal creadas",
       fallo: "No se pudo aprobar la planilla",
       accion: () => aprobarPlanillaGerencia(planilla.id, usuarioId),
     });
@@ -454,7 +455,7 @@ const Planilla = ({ ruta }) => {
           <Button icon="pi pi-check" rounded outlined severity="info" onClick={() => handleAprobarJefe(planilla)} disabled={!permisos.puedeEditar} tooltip="Aprobar (jefa de personal)" tooltipOptions={{ position: "top" }} />
         )}
         {estado === ESTADO_PLANILLA.APROBADO_JEFE_PERSONAL && (
-          <Button icon="pi pi-verified" rounded outlined severity="success" onClick={() => handleAprobarGerencia(planilla)} disabled={!permisos.puedeEditar} tooltip="Aprobar (gerente general) y contabilizar" tooltipOptions={{ position: "top" }} />
+          <Button icon="pi pi-verified" rounded outlined severity="success" onClick={() => handleAprobarGerencia(planilla)} disabled={!permisos.puedeEditar} tooltip="Aprobar (gerente general): crea las deudas con el personal" tooltipOptions={{ position: "top" }} />
         )}
         {estado !== ESTADO_PLANILLA.APROBADO_GERENCIA && (
           <Button icon="pi pi-refresh" rounded outlined className="p-button-warning" onClick={() => handleRegenerar(planilla)} disabled={!permisos.puedeEditar} tooltip="Regenerar" tooltipOptions={{ position: "top" }} />
