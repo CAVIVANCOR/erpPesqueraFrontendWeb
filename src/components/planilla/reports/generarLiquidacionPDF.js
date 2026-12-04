@@ -138,9 +138,9 @@ export async function generarLiquidacionPDF(data) {
   y -= 14;
 
   // ── Beneficios truncos ──
-  const C = [196, 64, 64, 61, 40, 90]; // Concepto | Desde | Hasta | Base | Días | Importe
-  const titulos = ["Beneficio", "Desde", "Hasta", "Base (S/)", "Días", "Importe (S/)"];
-  const alineaciones = ["left", "center", "center", "right", "right", "right"];
+  const C = [156, 62, 62, 61, 40, 40, 94]; // Concepto | Desde | Hasta | Base | Meses | Días | Importe
+  const titulos = ["Beneficio", "Desde", "Hasta", "Base (S/)", "Meses", "Días", "Importe (S/)"];
+  const alineaciones = ["left", "center", "center", "right", "right", "right", "right"];
   fila(titulos.map((t, i) => ({ w: C[i], t, align: i === 0 ? "left" : alineaciones[i], bold: true, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento })), { alto: 20 });
 
   const conceptos = trabajador.conceptos || [];
@@ -153,13 +153,18 @@ export async function generarLiquidacionPDF(data) {
     importes[b.clave] = subtotal;
     totalBeneficios += subtotal;
     const desde = inicioDelPeriodo(b.clave, personal.fechaIngreso, cese);
-    const dias = Math.round((aUtc(cese) - desde) / MS_DIA) + 1;
+    // Periodo en meses completos y días sobrantes (del inicio al cese, ambos inclusive): 01/01 al 17/01 = 0 meses y 17 días
+    const inicio = new Date(desde);
+    const finExclusivo = aUtc(cese) + MS_DIA;
+    let meses = 0;
+    while (Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth() + meses + 1, inicio.getUTCDate()) <= finExclusivo) meses += 1;
+    const dias = Math.round((finExclusivo - Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth() + meses, inicio.getUTCDate())) / MS_DIA);
     // Base computable de cada beneficio (como en el modelo de liquidación): vacaciones y gratificación sobre la remuneración mensual (RMV);
     // la CTS sobre la RMV más 1/6 de la gratificación; la bonificación extraordinaria sobre el importe de la gratificación
     const rmv = Number(trabajador.remuneracionBasica || 0);
     const baseMonto = { CTS: rmv + rmv / 6, VACACIONES: rmv, GRATIFICACION: rmv, BONIFICACION: importes.GRATIFICACION || 0 }[b.clave] || 0;
-    const celdas = [b.nombre, fecha(desde), fecha(cese), baseMonto ? monto(baseMonto) : "-", String(dias), monto(subtotal)];
-    fila(celdas.map((t, k) => ({ w: C[k], t, align: alineaciones[k], bold: k === 5 })), { alto: 22, fondo: i % 2 === 1 ? COLOR.franja : null });
+    const celdas = [b.nombre, fecha(desde), fecha(cese), baseMonto ? monto(baseMonto) : "-", String(meses), String(dias), monto(subtotal)];
+    fila(celdas.map((t, k) => ({ w: C[k], t, align: alineaciones[k], bold: k === 6 })), { alto: 22, fondo: i % 2 === 1 ? COLOR.franja : null });
   });
 
   // ── Descuento de AFP/ONP sobre lo remunerativo (vacaciones); la retención de 5.ª y el sueldo van en la boleta de la planilla ──
@@ -169,18 +174,18 @@ export async function generarLiquidacionPDF(data) {
     conceptos.filter((c) => c.naturaleza === "DESCUENTO" && !/QUINTA|5TA|RENTA/i.test(String(c.descripcion || ""))).reduce((s, c) => s + Number(c.monto || 0), 0) * 100,
   ) / 100;
   const tasa = importes.VACACIONES > 0 ? descuento / importes.VACACIONES : 0;
-  const anchoLeyenda = C.slice(0, 5).reduce((s, w) => s + w, 0);
+  const anchoLeyenda = C.slice(0, 6).reduce((s, w) => s + w, 0);
   fila([
     { w: anchoLeyenda, t: "TOTAL BENEFICIOS", align: "right", bold: true, fondo: COLOR.tinte },
-    { w: C[5], t: monto(totalBeneficios), align: "right", bold: true, fondo: COLOR.tinte },
+    { w: C[6], t: monto(totalBeneficios), align: "right", bold: true, fondo: COLOR.tinte },
   ], { alto: 20 });
   fila([
     { w: anchoLeyenda, t: `(-) Descuento AFP/ONP sobre vacaciones (${(tasa * 100).toFixed(2)} % de ${monto(importes.VACACIONES)})`, align: "right" },
-    { w: C[5], t: descuento > 0 ? `(${monto(descuento)})` : "0.00", align: "right" },
+    { w: C[6], t: descuento > 0 ? `(${monto(descuento)})` : "0.00", align: "right" },
   ], { alto: 20 });
   fila([
     { w: anchoLeyenda, t: "TOTAL POR PAGAR (S/)", align: "right", bold: true, size: 12, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento },
-    { w: C[5], t: monto(totalBeneficios - descuento), align: "right", bold: true, size: 12, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento },
+    { w: C[6], t: monto(totalBeneficios - descuento), align: "right", bold: true, size: 12, color: COLOR.blanco, fondo: COLOR.acento, borde: COLOR.acento },
   ], { alto: 28 });
   y -= 22;
 
