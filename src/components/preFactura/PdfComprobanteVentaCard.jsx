@@ -96,7 +96,8 @@ const PdfComprobanteVentaCard = ({
   };
   // Antes de emitir, el usuario confirma la dirección fiscal del cliente (queda grabada en el XML firmado y no se puede cambiar después)
   const [confirmandoDireccion, setConfirmandoDireccion] = useState(false);
-  const generar = () => setConfirmandoDireccion(true);
+  // En una boleta la dirección del cliente no es obligatoria: se emite sin pedir esa confirmación
+  const generar = () => (Number(tipoDocumentoId) === 4 ? ejecutarGeneracion() : setConfirmandoDireccion(true));
 
   const handleGenerarClick = () => {
     // FLUJO A: documento ya numerado (emitido fuera del ERP, por el portal de SUNAT). El usuario decide antes de que el ERP asigne otro número.

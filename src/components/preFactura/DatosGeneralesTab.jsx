@@ -825,7 +825,9 @@ export default function DatosGeneralesTab({
                         onChange("numeroDcmtoAfectoNCND", datos.numeroDocumentoFinal);
                         // Cargar items automáticamente
                         if (onCargarItemsDocAfecto && datos.detalles && datos.detalles.length > 0) {
-                          onCargarItemsDocAfecto(datos.detalles);
+                          // Al terminar de crear las líneas se vuelve a montar la tabla del detalle para que se vean de inmediato
+                          // (antes solo aparecían después de guardar la nota)
+                          Promise.resolve(onCargarItemsDocAfecto(datos.detalles)).then(() => setVersionDetalles((v) => v + 1));
                         }
                       });
                     });

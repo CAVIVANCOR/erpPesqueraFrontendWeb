@@ -185,13 +185,21 @@ export async function generarPDFComprobanteElectronico(c) {
     }
     return yy;
   };
+  const direccionReal = c.direccionCliente && !/^sin direcci[oó]n$/i.test(String(c.direccionCliente).trim());
+  const totalEnSoles = String(c.moneda?.codigoSunat || "PEN").toUpperCase() === "PEN" ? Number(c.totalComprobante) : Number(c.totalComprobante) * Number(c.tipoCambio || 1);
+  const mostrarDireccionCliente = codigoTipo === "03" ? Boolean(direccionReal) && totalEnSoles > 700 : codigoTipo === "01" ? true : Boolean(direccionReal);
   const anchoColIzq = 320;
   const xColDer = MARGEN + anchoColIzq + 14;
   const filasIzq = [
+    // Orden de la cabecera: primero el cliente (señor(es) y dirección) y después las fechas
+    ["SEÑOR(ES)", c.razonSocialCliente],
+    // La dirección es obligatoria en facturas. En boletas solo se imprime si hay una real y la boleta supera S/ 700; nunca "Sin dirección"
+    mostrarDireccionCliente ? ["DIRECCIÓN", c.direccionCliente] : null,
     ["FECHA DE EMISIÓN", `${formatearFecha(c.fechaEmision)} ${c.horaEmision || ""}`.trim()],
     c.fechaVencimiento ? ["FECHA DE VENCIMIENTO", formatearFecha(c.fechaVencimiento)] : null,
-    ["SEÑOR(ES)", c.razonSocialCliente],
-    ["DIRECCIÓN", c.direccionCliente],
+    // Notas de crédito y débito: documento que modifican y motivo (catálogo 09 / 10 de SUNAT)
+    ["07", "08"].includes(codigoTipo) && c.comprobanteModifica ? ["DOC. QUE MODIFICA", c.comprobanteModifica.numeroCompleto] : null,
+    ["07", "08"].includes(codigoTipo) && c.motivoNotaCreditoDebito ? ["MOTIVO", `${c.motivoNotaCreditoDebito.codigoSunat} - ${c.motivoNotaCreditoDebito.descripcion}`] : null,
     c.ordenCompra ? ["ORDEN DE COMPRA", c.ordenCompra] : null,
     c.guiaRemision ? ["GUÍA DE REMISIÓN", c.guiaRemision] : null,
   ].filter(Boolean);

@@ -26,6 +26,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { SERIES_DOCUMENTO, getDescripcionSerie } from "../../utils/utils";
 import AsientoContableManager from "../common/AsientoContableManager";
 import PdfComprobanteVentaCard from "./PdfComprobanteVentaCard";
+import ProblemasComprobanteDialog from "./ProblemasComprobanteDialog";
 import { generarYSubirPDFComprobanteElectronico } from "./ComprobanteElectronicoPDF";
 import { crearDetallePreFactura } from "../../api/detallePreFactura";
 import { ESTADO_PREFACTURA } from "../../utils/estados.constants";
@@ -1612,6 +1613,9 @@ export default function PreFacturaForm({
       numCorreDocFinal: p.numCorreDocFinal || "",
       numeroDocumentoFinal: p.numeroDocumentoFinal || "",
     }));
+  // Problemas de validación SUNAT del comprobante (se muestran en un diálogo)
+  const [problemasComprobante, setProblemasComprobante] = useState([]);
+
   // Handler para generar comprobante electrónico
   const handleGenerarComprobanteClick = async () => {
     let comprobanteId = null;
@@ -1639,6 +1643,13 @@ export default function PreFacturaForm({
       }
     } catch (error) {
       console.error("Error al generar comprobante:", error);
+      // Validación contra SUNAT: el servidor devuelve la lista completa de problemas y se muestra en un diálogo (no en un toast que se pierde)
+      const problemasSunat = error?.response?.data?.problemas;
+      if (Array.isArray(problemasSunat) && problemasSunat.length > 0) {
+        setProblemasComprobante(problemasSunat);
+        await cargarComprobantes();
+        return;
+      }
       toast?.current?.show({
         severity: "error",
         summary: "Error",
@@ -2000,7 +2011,9 @@ export default function PreFacturaForm({
                   dirFiscalId={formData.dirFiscalId}
                   readOnly={readOnly}
                 />
-              )}            </>
+              )}
+              <ProblemasComprobanteDialog visible={problemasComprobante.length > 0} problemas={problemasComprobante} onHide={() => setProblemasComprobante([])} />
+            </>
           )}        </TabPanel>
       </TabView>
 
