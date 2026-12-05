@@ -133,6 +133,13 @@ const matrizDetalleAsiento = (libro, vista, subtitulo) => {
     ...lineas.filter((l) => l.debe > 0).map((l) => ({ ...l, lado: "debe" })),
     ...lineas.filter((l) => l.haber > 0 && !(l.debe > 0)).map((l) => ({ ...l, lado: "haber" })),
   ];
+  // Cuenta con Debe y Haber (provisión aplicada en bruto): la columna del Debe toma solo lo aplicado y la del Haber solo la obligación; las demás, todo
+  const montoDeCuenta = (trabajador, cuenta) => {
+    const dual = lineas.filter((l) => l.codigoCuenta === cuenta.codigoCuenta).length > 1;
+    const A = trabajador.montos.get(`${cuenta.codigoCuenta}|A`) || 0;
+    const N = trabajador.montos.get(`${cuenta.codigoCuenta}|N`) || 0;
+    return dual ? (cuenta.lado === "debe" ? A : N) : A + N;
+  };
   const hoja = libro.addWorksheet("Detalle del asiento", { views: [{ showGridLines: false, state: "frozen", xSplit: 2, ySplit: 6 }] });
   const totalColumnas = 2 + columnasCuenta.length;
   titulo(hoja, "DETALLE DEL ASIENTO CONSOLIDADO POR TRABAJADOR", subtitulo, Math.max(totalColumnas, 4));
@@ -179,8 +186,10 @@ const matrizDetalleAsiento = (libro, vista, subtitulo) => {
   // Filas por trabajador (orden alfabético); el valor de cada cuenta es el neto de su lado
   const porTrabajador = new Map();
   origenes.forEach((o) => {
-    const fila = porTrabajador.get(o.personalId) || { trabajador: o.trabajador, montos: new Map() };
-    fila.montos.set(o.codigoCuenta, (fila.montos.get(o.codigoCuenta) || 0) + o.monto);
+    const fila = porTrabajador.get(o.personalId) || { personalId: o.personalId, trabajador: o.trabajador, montos: new Map() };
+    // Se separa la provisión aplicada (A) de lo demás (N): una cuenta con Debe y Haber en el asiento (ej. 411501) tiene dos columnas
+    const clave = `${o.codigoCuenta}|${o.aplicada ? "A" : "N"}`;
+    fila.montos.set(clave, (fila.montos.get(clave) || 0) + o.monto);
     porTrabajador.set(o.personalId, fila);
   });
   const trabajadores = [...porTrabajador.values()].sort((a, b) => a.trabajador.localeCompare(b.trabajador, "es"));
@@ -192,7 +201,7 @@ const matrizDetalleAsiento = (libro, vista, subtitulo) => {
     r.getCell(2).value = t.trabajador;
     for (let c = 1; c <= 2; c += 1) r.getCell(c).border = BORDES;
     columnasCuenta.forEach((cuenta, i) => {
-      const bruto = t.montos.get(cuenta.codigoCuenta) || 0;
+      const bruto = montoDeCuenta(t, cuenta);
       const celda = r.getCell(i + 3);
       celda.value = cuenta.lado === "debe" ? bruto : -bruto;
       celda.numFmt = FORMATO_MONEDA;
@@ -200,6 +209,44 @@ const matrizDetalleAsiento = (libro, vista, subtitulo) => {
       celda.fill = relleno(indice % 2 === 1 ? GRUPO[cuenta.lado].total : GRUPO[cuenta.lado].suave);
       celda.border = BORDES;
     });
+    // Conciliación contra las boletas: el Debe del trabajador debe ser igual a sus ingresos de boleta más los aportes del empleador
+    const concil = (vista.conciliacion || []).find((c) => c.personalId === t.personalId) || { ingresos: 0, aportes: 0 };
+    const columnaPrimera = letraColumna(3);
+    const columnaDebeUltima = letraColumna(2 + nDebe);
+    const debeDetalle = columnasCuenta.reduce((s, c) => s + (c.lado === "debe" ? montoDeCuenta(t, c) : 0), 0);
+    const fila_ = primera + indice;
+    const valores = [
+      concil.ingresos,
+      concil.aportes,
+      { formula: `${letraColumna(totalColumnas + 1)}${fila_}+${letraColumna(totalColumnas + 2)}${fila_}`, result: concil.ingresos + concil.aportes },
+      { formula: `SUM(${columnaPrimera}${fila_}:${columnaDebeUltima}${fila_})`, result: debeDetalle },
+      { formula: `ROUND(${letraColumna(totalColumnas + 4)}${fila_}-${letraColumna(totalColumnas + 3)}${fila_},2)`, result: Math.round((debeDetalle - concil.ingresos - concil.aportes) * 100) / 100 },
+    ];
+    valores.forEach((valor, k) => {
+      const celda = r.getCell(totalColumnas + 1 + k);
+      celda.value = valor;
+      celda.numFmt = FORMATO_MONEDA;
+      celda.alignment = { horizontal: "right" };
+      celda.fill = relleno(indice % 2 === 1 ? "FFE7E6E6" : "FFF2F2F2");
+      celda.border = BORDES;
+    });
+  });
+  // Encabezado de la conciliación (agrupa las 5 columnas bajo "CONCILIACIÓN CON BOLETAS")
+  hoja.mergeCells(4, totalColumnas + 1, 4, totalColumnas + 5);
+  const encabezadoConcil = hoja.getCell(4, totalColumnas + 1);
+  encabezadoConcil.value = "CONCILIACIÓN CON BOLETAS";
+  encabezadoConcil.font = { bold: true, size: 12, color: { argb: COLOR.blanco } };
+  encabezadoConcil.fill = relleno("FF595959");
+  encabezadoConcil.alignment = { horizontal: "center", vertical: "middle" };
+  ["Ingresos de boletas", "Aportes empleador", "Total esperado", "Debe del detalle", "Diferencia"].forEach((t, k) => {
+    hoja.mergeCells(5, totalColumnas + 1 + k, 6, totalColumnas + 1 + k);
+    const celda = hoja.getCell(5, totalColumnas + 1 + k);
+    celda.value = t;
+    celda.font = { bold: true, color: { argb: COLOR.blanco } };
+    celda.fill = relleno("FF595959");
+    celda.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    celda.border = BORDES;
+    hoja.getColumn(totalColumnas + 1 + k).width = 16;
   });
 
   // Totales: suma del detalle (fórmula), total de la línea del asiento y diferencia
@@ -219,7 +266,7 @@ const matrizDetalleAsiento = (libro, vista, subtitulo) => {
   columnasCuenta.forEach((cuenta, i) => {
     const col = i + 3;
     const letra = letraColumna(col);
-    const suma = trabajadores.reduce((s, t) => s + (cuenta.lado === "debe" ? 1 : -1) * (t.montos.get(cuenta.codigoCuenta) || 0), 0);
+    const suma = trabajadores.reduce((s, t) => s + (cuenta.lado === "debe" ? 1 : -1) * montoDeCuenta(t, cuenta), 0);
     const totalLinea = cuenta.lado === "debe" ? cuenta.debe : cuenta.haber;
     const diferencia = Math.round((suma - totalLinea) * 100) / 100;
     const colores = GRUPO[cuenta.lado];

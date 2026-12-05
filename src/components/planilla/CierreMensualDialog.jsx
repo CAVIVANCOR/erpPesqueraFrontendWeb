@@ -51,7 +51,8 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
         try {
           const r = await cargarSaldosInicialesDesdeDeudas({ empresaId, anio: mes.getFullYear() });
           toast.current?.show({ severity: "success", summary: "Saldos cargados", detail: `${r.cargados} saldo(s) de ${r.trabajadores} trabajador(es).`, life: 6000 });
-          await cargarProvisiones();
+          // El asiento del mes depende de los saldos de provisión (neteo de vacaciones): se recalcula la vista previa para que ya los use
+          await Promise.all([cargarProvisiones(), cargarVista()]);
         } catch (error) {
           mostrarError(error, "No se pudieron cargar los saldos iniciales de provisión");
         }

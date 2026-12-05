@@ -3,6 +3,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { Tag } from "primereact/tag";
+import { Checkbox } from "primereact/checkbox";
 import AsientoPrevioPrestamoDialog from "../../../components/movimientoCaja/PrestamosPagoEspecializado/AsientoPrevioPrestamoDialog";
 import { formatearNumero, formatearFecha } from "../../../utils/utils";
 import { getResponsiveFontSize } from "../../../utils/utils";
@@ -134,6 +135,9 @@ const resolverCaso = (tipo, tipoDeuda) => {
   return "TODOS";
 };
 
+// Estado VENCIDO de una deuda con personal (mismo valor que ESTADOS_DEUDA.VENCIDO del backend de pagos de deudas con personal)
+const ESTADO_DEUDA_VENCIDO = 117;
+
 const PendientesTable = ({
   pendientes,
   loading,
@@ -154,6 +158,9 @@ const PendientesTable = ({
 }) => {
   // Préstamo aprobado con asiento del flujo anterior cuyo detalle se revisa para decidir si se elimina
   const [filaAsientoPrevio, setFilaAsientoPrevio] = React.useState(null);
+  // Deudas con Personal: neto por trabajador y planilla (true) o deuda por deuda (false), y filas desplegadas del neto
+  const [agruparPorTrabajador, setAgruparPorTrabajador] = React.useState(true);
+  const [filasExpandidas, setFilasExpandidas] = React.useState(null);
   // Templates
   const tipoTemplate = (rowData) => {
     return (
@@ -584,13 +591,72 @@ const PendientesTable = ({
   // Columnas del caso activo (si faltara el caso, se usa el layout base)
   const columnasActivas = COLUMNAS_POR_CASO[claveCaso] || COLUMNAS_BASE;
 
-  return (
-    <>
+  // ── DEUDAS CON PERSONAL: vista agrupada por trabajador y planilla ──
+  // La deuda de planilla se guarda por tipo (sueldos, movilidad, vacaciones...) porque cada tipo tiene su cuenta contable y el asiento del pago reparte por
+  // cuenta. Para el usuario de Tesorería, en cambio, el trabajador cobra UN neto por planilla: aquí se agrupan sus deudas (mismo trabajador y mismo
+  // documento PLN-<planilla>) en una fila con el neto a pagar, que se puede desplegar. Marcarla selecciona todas sus deudas y el pago múltiple
+  // existente las paga con un solo egreso. Los saldos iniciales y otras deudas (no de planilla) quedan en su propia sección.
+  const vistaAgrupada = esDeudasPersonal && agruparPorTrabajador;
+  const esDeudaDePlanilla = (d) => !d.esSaldoInicial && d.personal?.id && String(d.documentoNumero || "").startsWith("PLN-");
+  const gruposPlanilla = [];
+  const deudasSueltas = [];
+  if (vistaAgrupada) {
+    const porClave = new Map();
+    (pendientes || []).forEach((d) => {
+      if (!esDeudaDePlanilla(d)) return deudasSueltas.push(d);
+      const clave = `${d.personal.id}|${d.documentoNumero}`;
+      const grupo = porClave.get(clave) || {
+        id: `G-${clave}`, esGrupo: true, tipo: "EGRESO", personal: d.personal, entidadComercial: d.entidadComercial, documentoNumero: d.documentoNumero,
+        planilla: d.observaciones, moneda: d.moneda, fechaEmision: d.fechaEmision, fechaVencimiento: d.fechaVencimiento, estado: d.estado, centimos: 0, componentes: [],
+      };
+      grupo.centimos += Math.round((Number(d.saldoPendiente) || 0) * 100);
+      grupo.componentes.push(d);
+      // La fila toma el estado más urgente: si alguna deuda está vencida, el grupo figura vencido
+      if (d.estado?.id === ESTADO_DEUDA_VENCIDO) grupo.estado = d.estado;
+      porClave.set(clave, grupo);
+    });
+    gruposPlanilla.push(...[...porClave.values()].map((g) => ({ ...g, saldoPendiente: g.centimos / 100 })));
+    // Orden: planilla (más reciente primero) y dentro de ella por nombre del trabajador
+    gruposPlanilla.sort((a, b) => String(b.documentoNumero).localeCompare(String(a.documentoNumero), "es", { numeric: true }) || nombrePersonal(a).localeCompare(nombrePersonal(b), "es", { sensitivity: "base" }));
+  }
+
+  const idsSeleccionados = new Set((seleccion || []).map((s) => s.id));
+  const grupoMarcado = (g) => g.componentes.every((c) => idsSeleccionados.has(c.id));
+  // Marca o desmarca todas las deudas de los grupos indicados, conservando el resto de la selección
+  const alternarGrupos = (grupos, marcar) => {
+    const idsGrupos = new Set(grupos.flatMap((g) => g.componentes.map((c) => c.id)));
+    const resto = (seleccion || []).filter((s) => !idsGrupos.has(s.id));
+    onSeleccionChange?.(marcar ? [...resto, ...grupos.flatMap((g) => g.componentes)] : resto);
+  };
+  const todosLosGruposMarcados = gruposPlanilla.length > 0 && gruposPlanilla.every(grupoMarcado);
+
+  const totalesGrupos = () => {
+    const totales = new Map();
+    gruposPlanilla.forEach((g) => totales.set(g.moneda?.simbolo || "", (totales.get(g.moneda?.simbolo || "") || 0) + g.centimos));
+    return [...totales.entries()].map(([simbolo, centimos]) => ({ simbolo, total: centimos / 100 }));
+  };
+
+  const interruptorVista = esDeudasPersonal && (
+    <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.5rem" }}>
+      <Button
+        type="button"
+        size="small"
+        icon={agruparPorTrabajador ? "pi pi-users" : "pi pi-list"}
+        label={agruparPorTrabajador ? "VISTA: NETO POR TRABAJADOR" : "VISTA: DEUDA POR DEUDA"}
+        severity={agruparPorTrabajador ? "success" : "secondary"}
+        onClick={() => setAgruparPorTrabajador((v) => !v)}
+        tooltip="Cambia entre el neto por trabajador y planilla, y el detalle de cada deuda"
+      />
+    </div>
+  );
+
+  // Tabla de deudas una por una (todas las secciones salvo el neto por trabajador)
+  const tablaDetalle = (filas) => (
     <DataTable
-      value={pendientes}
+      value={filas}
       loading={loading}
       {...(claveCaso === "DEUDAS_PERSONAL" || claveCaso === "DEUDAS_TRIBUTARIAS" || claveCaso === "COBRAR" || claveCaso === "PAGAR" || claveCaso === "PRESTAMOS_CUOTAS" || claveCaso === "PRESTAMOS_DESEMBOLSOS"
-        ? { selection: seleccion, onSelectionChange: (e) => onSeleccionChange?.(e.value), dataKey: "id", isDataSelectable: (e) => !(e.data.asientosPrevios?.length > 0) }
+        ? { selection: seleccion, onSelectionChange: (e) => onSeleccionChange?.(vistaAgrupada ? [...(seleccion || []).filter((s) => !filas.some((f) => f.id === s.id)), ...e.value.filter((v) => filas.some((f) => f.id === v.id))] : e.value), dataKey: "id", isDataSelectable: (e) => !(e.data.asientosPrevios?.length > 0) }
         : {})}
       paginator
       rows={20}
@@ -606,6 +672,61 @@ const PendientesTable = ({
         <Column key={`${claveCaso}-${clave}`} {...definicionesColumnas[clave]} />
       ))}
     </DataTable>
+  );
+
+  return (
+    <>
+    {interruptorVista}
+    {vistaAgrupada ? (
+      <>
+        <h4 style={{ margin: "0.5rem 0" }}>Neto a pagar por trabajador y planilla</h4>
+        <DataTable
+          value={gruposPlanilla}
+          loading={loading}
+          dataKey="id"
+          expandedRows={filasExpandidas}
+          onRowToggle={(e) => setFilasExpandidas(e.data)}
+          rowExpansionTemplate={(g) => (
+            <DataTable value={g.componentes} size="small" showGridlines>
+              <Column header="Tipo de deuda" body={tipoDeudaTemplate} />
+              <Column header="Saldo pendiente" body={montoTemplate} style={{ width: "180px" }} />
+              <Column header="Estado" body={estadoTemplate} style={{ width: "120px" }} />
+            </DataTable>
+          )}
+          paginator
+          rows={20}
+          rowsPerPageOptions={[10, 20, 50, 100]}
+          emptyMessage="No hay netos de planilla pendientes"
+          stripedRows
+          showGridlines
+          size="small"
+          style={{ fontSize: getResponsiveFontSize() }}
+        >
+          <Column
+            style={{ width: "3rem" }}
+            headerStyle={{ width: "3rem" }}
+            header={<Checkbox checked={todosLosGruposMarcados} onChange={(e) => alternarGrupos(gruposPlanilla, e.checked)} />}
+            body={(g) => <Checkbox checked={grupoMarcado(g)} onChange={(e) => alternarGrupos([g], e.checked)} />}
+          />
+          <Column expander style={{ width: "3rem" }} />
+          <Column header="Personal" body={personalTemplate} style={{ width: "260px" }} footer={`TOTAL (${gruposPlanilla.length} trabajadores)`} footerStyle={{ fontWeight: "bold" }} />
+          <Column header="Planilla" field="planilla" style={{ width: "220px" }} />
+          <Column header="Deudas" body={(g) => g.componentes.length} style={{ width: "80px", textAlign: "center" }} />
+          <Column header="F. Vencimiento" body={fechaVencimientoTemplate} style={{ width: "130px", textAlign: "center" }} />
+          <Column
+            header="Neto a pagar"
+            body={montoTemplate}
+            style={{ width: "180px" }}
+            footer={<div className="text-right font-bold">{totalesGrupos().map(({ simbolo, total }) => <div key={simbolo || "sin-moneda"}>{simbolo} {formatearNumero(total)}</div>)}</div>}
+          />
+          <Column header="Estado" body={estadoTemplate} style={{ width: "120px" }} />
+        </DataTable>
+        <h4 style={{ margin: "1rem 0 0.5rem" }}>Saldos iniciales y otras deudas</h4>
+        {tablaDetalle(deudasSueltas)}
+      </>
+    ) : (
+      tablaDetalle(pendientes)
+    )}
       <AsientoPrevioPrestamoDialog
         visible={Boolean(filaAsientoPrevio)}
         onHide={() => setFilaAsientoPrevio(null)}
