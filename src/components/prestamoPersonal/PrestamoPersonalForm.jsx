@@ -51,7 +51,9 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
     setAviso(null);
   };
 
-  const datos = () => ({
+  // Con cronograma calculado se envían también los montos de cuota (editables); al simular se pide el cronograma original
+  const datos = ({ conCuotas = true } = {}) => ({
+    ...(conCuotas && cronograma.length > 0 ? { cuotas: cronograma.map((c) => ({ numeroCuota: c.numeroCuota, montoCuota: c.montoCuota })) } : {}),
     empresaId,
     personalId,
     monedaId,
@@ -67,7 +69,7 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
     try {
       setSimulando(true);
       setAviso(null);
-      setCronograma(await simularCronogramaPrestamo({ ...datos(), id: prestamo?.id }));
+      setCronograma(await simularCronogramaPrestamo({ ...datos({ conCuotas: false }), id: prestamo?.id }));
     } catch (error) {
       setCronograma([]);
       setAviso(mensajeDeError(error, "No se pudo calcular el cronograma"));
@@ -75,6 +77,12 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
       setSimulando(false);
     }
   };
+
+  // El usuario puede cambiar el monto de cualquier cuota (p. ej. una última cuota mayor); la suma debe seguir siendo el monto del préstamo
+  const editarMontoCuota = (numeroCuota, valor) => setCronograma((actual) => actual.map((c) => (c.numeroCuota === numeroCuota ? { ...c, montoCuota: valor || 0 } : c)));
+  const sumaCuotas = Math.round(cronograma.reduce((s, c) => s + Number(c.montoCuota), 0) * 100) / 100;
+  const diferencia = Math.round((sumaCuotas - Number(monto || 0)) * 100) / 100;
+  const cuotasCuadran = cronograma.length > 0 && Math.abs(diferencia) < 0.01 && cronograma.every((c) => Number(c.montoCuota) > 0);
 
   const completo = personalId && monedaId && monto > 0 && numeroCuotas >= 1 && periodicidadDias && fechaPrimeraCuota;
   const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 5 };
@@ -100,7 +108,11 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
         </div>
         <div className="field col-6 md:col-4">
           <label style={etiqueta}>Monto a desembolsar *</label>
-          <InputNumber value={monto} onValueChange={(e) => invalidar(setMonto)(e.value)} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={readOnly} />
+          <InputNumber value={monto} onValueChange={(e) => {
+            // El monto se puede corregir con el cronograma ya calculado: no se borra, queda la diferencia con las cuotas para que se ajusten
+            setMonto(e.value);
+            setAviso(null);
+          }} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={readOnly} />
         </div>
         <div className="field col-6 md:col-3">
           <label style={etiqueta}>Número de cuotas *</label>
@@ -127,16 +139,32 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
       <DataTable value={cronograma} size="small" showGridlines stripedRows emptyMessage="Calcule el cronograma para revisarlo antes de guardar">
         <Column field="numeroCuota" header="Cuota" style={{ width: 80, textAlign: "center" }} />
         <Column header="Vencimiento" body={(c) => formatearFecha(c.fechaVencimiento)} style={{ width: 140 }} />
-        <Column header="Monto" body={(c) => dinero(c.montoCuota)} style={{ textAlign: "right" }} />
+        <Column
+          header="Monto"
+          style={{ textAlign: "right", width: 180 }}
+          body={(c) =>
+            readOnly ? (
+              dinero(c.montoCuota)
+            ) : (
+              <InputNumber value={Number(c.montoCuota)} onValueChange={(e) => editarMontoCuota(c.numeroCuota, e.value)} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0.01} inputStyle={{ textAlign: "right" }} />
+            )
+          }
+        />
         {prestamo && <Column header="Saldo" body={(c) => dinero(c.saldoPendiente)} style={{ textAlign: "right" }} />}
         {prestamo && <Column header="Estado" body={(c) => c.estado?.descripcion?.replace("CUOTA PRESTAMO PERSONAL: ", "") || ""} style={{ width: 120 }} />}
       </DataTable>
-      {cronograma.length > 0 && <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4 }}>Total: {dinero(cronograma.reduce((s, c) => s + Number(c.montoCuota), 0))}</div>}
+      {cronograma.length > 0 && (
+        <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4, color: cuotasCuadran ? undefined : "#c0392b" }}>
+          Total cuotas: {dinero(sumaCuotas)} · Monto del préstamo: {dinero(monto)}
+          {!cuotasCuadran && ` · Diferencia: ${dinero(diferencia)} (ajuste las cuotas hasta que sea 0.00)`}
+        </div>
+      )}
+      {!readOnly && cronograma.length > 0 && <small style={{ display: "block", textAlign: "right", color: "#666" }}>Puede editar el monto de cada cuota; la suma debe ser igual al monto del préstamo.</small>}
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
         <Button type="button" label="Cancelar" icon="pi pi-times" className="p-button-text" onClick={onCancel} />
         {!readOnly && (
-          <Button type="button" label={prestamo ? "Actualizar solicitud" : "Registrar solicitud"} icon="pi pi-save" severity="success" onClick={() => onSave(datos())} loading={loading} disabled={!completo || cronograma.length === 0} tooltip={cronograma.length === 0 ? "Calcule el cronograma antes de guardar" : undefined} />
+          <Button type="button" label={prestamo ? "Actualizar solicitud" : "Registrar solicitud"} icon="pi pi-save" severity="success" onClick={() => onSave(datos())} loading={loading} disabled={!completo || !cuotasCuadran} tooltip={cronograma.length === 0 ? "Calcule el cronograma antes de guardar" : !cuotasCuadran ? "La suma de las cuotas debe ser igual al monto del préstamo" : undefined} />
         )}
       </div>
     </div>
