@@ -82,8 +82,8 @@ export async function aprobarPlanillaJefePersonal(id, usuarioId) {
 }
 
 /** Crea las deudas con el personal y el asiento contable. */
-export async function aprobarPlanillaGerencia(id, usuarioId) {
-  const res = await axios.post(`${API_URL}/${id}/aprobar-gerencia`, { usuarioId }, { headers: getAuthHeaders() });
+export async function aprobarPlanillaGerencia(id, usuarioId, claveGerente) {
+  const res = await axios.post(`${API_URL}/${id}/aprobar-gerencia`, { usuarioId, claveGerente }, { headers: getAuthHeaders() });
   return res.data;
 }
 

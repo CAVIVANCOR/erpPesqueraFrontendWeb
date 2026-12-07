@@ -22,6 +22,7 @@ import {
 } from "../api/recursosHumanos/prestamoPersonal";
 import PrestamoPersonalForm from "../components/prestamoPersonal/PrestamoPersonalForm";
 import EmpresaSelector from "../components/common/EmpresaSelector";
+import AprobacionGerenteDialog from "../components/common/AprobacionGerenteDialog";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize, formatearFecha } from "../utils/utils";
 import { mensajeDeError } from "../utils/mensajeError";
@@ -44,6 +45,7 @@ const PrestamoPersonal = ({ ruta }) => {
   const [visible, setVisible] = useState(false);
   const [seleccionado, setSeleccionado] = useState(null);
   const [expandedRows, setExpandedRows] = useState({});
+  const [prestamoPorAprobar, setPrestamoPorAprobar] = useState(null);
 
   useEffect(() => {
     cargarDatos();
@@ -132,14 +134,17 @@ const PrestamoPersonal = ({ ruta }) => {
     });
   };
 
-  const aprobar = (p) =>
-    confirmarAccion(p, {
-      header: "Aprobar préstamo",
-      mensaje: `¿Aprobar el préstamo ${p.numeroPrestamo} de ${p.moneda?.simbolo} ${dinero(p.montoPrestamo)} a ${p.personal?.apellidos} ${p.personal?.nombres}? Quedará listo para que Tesorería lo desembolse.`,
-      aceptar: "Sí, aprobar",
-      accion: aprobarPrestamoPersonal,
-      exito: "Préstamo aprobado: ya aparece en Tesorería para desembolsar",
-    });
+  // La aprobación se firma con la clave del Gerente General de la empresa (diálogo genérico con su foto y nombre)
+  const aprobar = (p) => {
+    if (!permisos.puedeEditar) return denegar("aprobar préstamos");
+    setPrestamoPorAprobar(p);
+  };
+  const confirmarAprobacion = async (clave) => {
+    await aprobarPrestamoPersonal(prestamoPorAprobar.id, clave);
+    toast.current?.show({ severity: "success", summary: "Éxito", detail: "Préstamo aprobado: ya aparece en Tesorería para desembolsar", life: 5000 });
+    setPrestamoPorAprobar(null);
+    cargarDatos();
+  };
   const anular = (p) =>
     confirmarAccion(p, {
       header: "Anular préstamo",
@@ -209,6 +214,14 @@ const PrestamoPersonal = ({ ruta }) => {
     <div className="card">
       <Toast ref={toast} />
       <ConfirmDialog />
+      <AprobacionGerenteDialog
+        visible={Boolean(prestamoPorAprobar)}
+        empresaId={prestamoPorAprobar?.empresaId}
+        titulo="Aprobar préstamo al personal"
+        mensaje={prestamoPorAprobar ? `Préstamo ${prestamoPorAprobar.numeroPrestamo} de ${prestamoPorAprobar.moneda?.simbolo} ${dinero(prestamoPorAprobar.montoPrestamo)} a ${prestamoPorAprobar.personal?.apellidos} ${prestamoPorAprobar.personal?.nombres}. Quedará listo para que Tesorería lo desembolse.` : ""}
+        onConfirmar={confirmarAprobacion}
+        onHide={() => setPrestamoPorAprobar(null)}
+      />
       <DataTable
         value={filtrados}
         loading={loading}

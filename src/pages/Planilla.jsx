@@ -48,6 +48,7 @@ import { generarPlanillaExcel } from "../components/planilla/reports/generarPlan
 import Renta5taDialog from "../components/planilla/Renta5taDialog";
 import LiquidacionDialog from "../components/planilla/LiquidacionDialog";
 import EmpresaSelector from "../components/common/EmpresaSelector";
+import AprobacionGerenteDialog from "../components/common/AprobacionGerenteDialog";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize, formatearFecha } from "../utils/utils";
@@ -81,6 +82,7 @@ const Planilla = ({ ruta }) => {
   // Marcaciones por planilla (solo lectura), cargadas junto con el detalle
   const [marcaciones, setMarcaciones] = useState({});
   const [loading, setLoading] = useState(false);
+  const [planillaPorAprobar, setPlanillaPorAprobar] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const [visible, setVisible] = useState(false);
   const [empresaId, setEmpresaId] = useState(null);
@@ -270,18 +272,19 @@ const Planilla = ({ ruta }) => {
     });
   };
 
+  // La aprobación de gerencia se firma con la clave del Gerente General de la empresa (diálogo genérico con su foto y nombre).
+  // La planilla NO genera asiento al aprobarse: solo crea las deudas con el personal. El asiento consolidado se genera en el Cierre mensual.
   const handleAprobarGerencia = (planilla) => {
     if (!permisos.puedeEditar) return denegar("aprobar planillas");
-    confirmarAccion({
-      planilla,
-      header: "Aprobar como gerente general",
-      // La planilla NO genera asiento al aprobarse: solo crea las deudas con el personal. El asiento consolidado se genera en el Cierre mensual.
-      mensaje: `¿Aprobar "${planilla.descripcion}" como gerente general? Se crean las deudas con el personal para que Tesorería pueda pagar, y la planilla ya no se podrá regenerar. El asiento contable NO se genera ahora: se contabiliza todo el mes en el Cierre mensual.`,
-      acceptLabel: "Sí, aprobar",
-      exito: "Planilla aprobada: deudas con el personal creadas",
-      fallo: "No se pudo aprobar la planilla",
-      accion: () => aprobarPlanillaGerencia(planilla.id, usuarioId),
-    });
+    setPlanillaPorAprobar(planilla);
+  };
+
+  const confirmarAprobacionGerencia = async (clave) => {
+    const planilla = planillaPorAprobar;
+    await aprobarPlanillaGerencia(planilla.id, usuarioId, clave);
+    toast.current?.show({ severity: "success", summary: "Éxito", detail: "Planilla aprobada: deudas con el personal creadas", life: 3000 });
+    setPlanillaPorAprobar(null);
+    await refrescar(planilla.id);
   };
 
   const handleReabrir = (planilla) => {
@@ -787,6 +790,14 @@ const Planilla = ({ ruta }) => {
     <div className="card">
       <Toast ref={toast} />
       <ConfirmDialog group="planilla" style={{ width: "min(420px, 94vw)" }} />
+      <AprobacionGerenteDialog
+        visible={Boolean(planillaPorAprobar)}
+        empresaId={planillaPorAprobar?.empresaId}
+        titulo="Aprobar planilla como Gerente General"
+        mensaje={planillaPorAprobar ? `"${planillaPorAprobar.descripcion}": se crean las deudas con el personal para que Tesorería pueda pagar, y la planilla ya no se podrá regenerar. El asiento contable NO se genera ahora: se contabiliza todo el mes en el Cierre mensual.` : ""}
+        onConfirmar={confirmarAprobacionGerencia}
+        onHide={() => setPlanillaPorAprobar(null)}
+      />
 
       <DataTable
         value={planillasVisibles}

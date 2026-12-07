@@ -22,7 +22,8 @@ export const getPrestamoPersonalPorId = (id) => get(`/${id}`);
 export const simularCronogramaPrestamo = (datos) => post("/simular", datos);
 export const crearPrestamoPersonal = (datos) => post("", datos);
 export const actualizarPrestamoPersonal = async (id, datos) => (await axios.put(`${API_URL}/${id}`, datos, { headers: getAuthHeaders() })).data;
-export const aprobarPrestamoPersonal = (id) => post(`/${id}/aprobar`);
+/** Aprobación del gerente: se firma con la clave del Gerente General de la empresa (la valida el servidor). */
+export const aprobarPrestamoPersonal = (id, claveGerente) => post(`/${id}/aprobar`, { claveGerente });
 export const anularPrestamoPersonal = (id) => post(`/${id}/anular`);
 
 /** Tesorería: desembolsa un préstamo aprobado (egreso de caja con asiento). */
