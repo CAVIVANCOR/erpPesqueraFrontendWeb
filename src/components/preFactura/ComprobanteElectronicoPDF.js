@@ -158,7 +158,8 @@ export async function generarPDFComprobanteElectronico(c) {
     texto(linea, xEmisor, yEmisor, { size: 11, bold: true });
     yEmisor -= 13;
   }
-  const datosEmisor = [c.empresa?.direccion, c.empresa?.telefono && `Tel: ${c.empresa.telefono}`, c.empresa?.email].filter(Boolean);
+  // El correo del emisor siempre en minúsculas (en la ficha puede estar registrado en mayúsculas)
+  const datosEmisor = [c.empresa?.direccion, c.empresa?.telefono && `Tel: ${c.empresa.telefono}`, c.empresa?.email && String(c.empresa.email).trim().toLowerCase()].filter(Boolean);
   for (const dato of datosEmisor) {
     for (const linea of ajustarTexto(dato, font, 8, anchoEmisor)) {
       texto(linea, xEmisor, yEmisor, { size: 8, color: GRIS });
@@ -195,7 +196,8 @@ export async function generarPDFComprobanteElectronico(c) {
     ["SEÑOR(ES)", c.razonSocialCliente],
     // La dirección es obligatoria en facturas. En boletas solo se imprime si hay una real y la boleta supera S/ 700; nunca "Sin dirección"
     mostrarDireccionCliente ? ["DIRECCIÓN", c.direccionCliente] : null,
-    ["FECHA DE EMISIÓN", `${formatearFecha(c.fechaEmision)} ${c.horaEmision || ""}`.trim()],
+    // Solo la fecha: la hora de emisión no se imprime (sigue viajando en el XML a SUNAT)
+    ["FECHA DE EMISIÓN", formatearFecha(c.fechaEmision)],
     c.fechaVencimiento ? ["FECHA DE VENCIMIENTO", formatearFecha(c.fechaVencimiento)] : null,
     // Notas de crédito y débito: documento que modifican y motivo (catálogo 09 / 10 de SUNAT)
     ["07", "08"].includes(codigoTipo) && c.comprobanteModifica ? ["DOC. QUE MODIFICA", c.comprobanteModifica.numeroCompleto] : null,
@@ -226,8 +228,21 @@ export async function generarPDFComprobanteElectronico(c) {
   const anchoTabla = columnas.reduce((s, col) => s + col.ancho, 0);
   const COL_DESCRIPCION = 3;
   const ALTO_CABECERA = 24;
-  // Reserva al pie para el monto en letras, el QR y los totales: la tabla llega hasta ahí en cada hoja
-  const ALTO_PIE = 215;
+  // BLOQUES INFORMATIVOS AL PIE, a todo el ancho y bajo el monto en letras, el QR y los totales: "Información de la detracción" (si el comprobante la
+  // tiene) y "Información del crédito" con su tabla de cuotas (facturas al crédito). Su alto se calcula antes porque la tabla de ítems debe dejarles lugar.
+  const ALTO_LINEA_INFO = 11;
+  const ANCHO_ETIQUETA_INFO = 150;
+  const tieneDetraccion = Boolean(c.sujetoDetraccion && Number(c.montoDetraccion) > 0);
+  const cuotasCredito = c.cuotas || [];
+  const CUOTAS_POR_FILA = 3;
+  const altoDetraccion = tieneDetraccion ? ALTO_LINEA_INFO * 4 + 8 : 0;
+  const altoCreditoInfo = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * 3 + 8 : 0;
+  const altoCuotas = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * (1 + Math.ceil(cuotasCredito.length / CUOTAS_POR_FILA)) + 8 : 0;
+  const bloquesInfo = [altoDetraccion, altoCreditoInfo, altoCuotas].filter(Boolean);
+  const SEPARACION_BLOQUES = 4;
+  const ALTO_BLOQUES = bloquesInfo.length > 0 ? bloquesInfo.reduce((s, h) => s + h, 0) + SEPARACION_BLOQUES * bloquesInfo.length : 0;
+  // Reserva al pie para el monto en letras, el QR y los totales (más los bloques informativos): la tabla llega hasta ahí en cada hoja
+  const ALTO_PIE = 215 + ALTO_BLOQUES;
   let yTopeTabla = y;
 
   const dibujarCabeceraTabla = () => {
@@ -268,12 +283,12 @@ export async function generarPDFComprobanteElectronico(c) {
     const sinDescripcionArmada = d.mostrarDescripcionArmada === false;
     const anchoDesc = columnas[COL_DESCRIPCION].ancho - 6;
     // La descripción armada y la observación de la línea (la misma que viaja en el XML) se imprimen como UN solo texto continuo: mismo tamaño,
-    // mismo color y todo en negrita, una a continuación de la otra (los saltos de línea de la observación se vuelven espacios).
+    // mismo color y la misma letra normal (sin negrita), una a continuación de la otra (los saltos de línea de la observación se vuelven espacios).
     const textoLinea = [sinDescripcionArmada ? null : d.descripcion, d.observaciones]
       .map((t) => String(t ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim())
       .filter(Boolean)
       .join(" ");
-    const lineasDesc = ajustarTexto(textoLinea, fontBold, 8, anchoDesc);
+    const lineasDesc = ajustarTexto(textoLinea, font, 8, anchoDesc);
     const alto = Math.max(lineasDesc.length * 10, 10) + 6;
     if (y - alto < MARGEN + ALTO_PIE + 4) {
       nuevaPagina();
@@ -294,7 +309,7 @@ export async function generarPDFComprobanteElectronico(c) {
     let x = MARGEN;
     columnas.forEach((col, i) => {
       if (i === COL_DESCRIPCION) {
-        lineasDesc.forEach((l, k) => texto(l, x + 3, y - 9 - k * 10, { size: 8, bold: true }));
+        lineasDesc.forEach((l, k) => texto(l, x + 3, y - 9 - k * 10, { size: 8 }));
       } else {
         texto(celdas[i], x + 2, y - 9, { size: 8, alinear: col.alinear, ancho: col.ancho - 4 });
       }
@@ -352,16 +367,7 @@ export async function generarPDFComprobanteElectronico(c) {
   if (lineasAnticipo.length > 0) {
     leyendas.push(`ANTICIPOS DESCONTADOS: ${lineasAnticipo.map((d) => `${d.codigoProducto} (${simbolo} ${num(d.total)})`).join(", ")}`);
   }
-  if (c.sujetoDetraccion && Number(c.montoDetraccion) > 0) {
-    leyendas.push(
-      `Operación sujeta al Sistema de Pago de Obligaciones Tributarias (SPOT): ${num(c.porcentajeDetraccion)}% - Monto de la detracción S/ ${num(c.montoDetraccion)}${c.empresa?.cuentaDetraccion ? ` - Cuenta Banco de la Nación N° ${c.empresa.cuentaDetraccion}` : ""}`,
-    );
-  }
-  if ((c.cuotas || []).length > 0) {
-    leyendas.push(
-      `Crédito - Cuotas: ${c.cuotas.map((q) => `N° ${q.numeroCuota}: ${simbolo} ${num(q.montoCuota)} vence ${formatearFecha(q.fechaVencimiento)}`).join("; ")}`,
-    );
-  }
+  // La detracción y el crédito con sus cuotas ya no van como leyendas de texto: se imprimen en sus bloques a todo el ancho al final de la hoja
   for (const leyenda of leyendas) {
     for (const linea of ajustarTexto(leyenda, font, 7.5, anchoIzquierda)) {
       texto(linea, MARGEN, yLey - 7, { size: 7.5 });
@@ -380,13 +386,23 @@ export async function generarPDFComprobanteElectronico(c) {
   if (["01", "03"].includes(codigoTipo) && cuentasDeposito.length > 0) {
     const xC = MARGEN + lado + 10;
     const anchoC = anchoIzquierda - lado - 10;
-    const anchos = [0.28, 0.13, 0.295, 0.295].map((p) => p * anchoC);
     const alto = 11;
-    const recortar = (t, w, size, f) => {
-      let s = limpiar(t);
-      while (s.length > 1 && f.widthOfTextAtSize(s, size) > w - 6) s = s.slice(0, -1);
-      return s;
-    };
+    const encabezados = ["BANCO", "MONEDA", "N° DE CUENTA", "CCI"];
+    const filasCuentas = cuentasDeposito.map((q) => [q.banco?.nombre || "-", q.moneda?.simbolo || q.moneda?.codigoSunat || "-", q.numeroCuenta || "-", q.numeroCuentaCCI || "-"]);
+    // Ningún dato se recorta: cada columna mide lo que necesita su texto más largo (encabezado incluido) y, si todo no cabe en el ancho disponible,
+    // se reduce la letra de la tabla hasta que quepa. El ancho que sobre se reparte por igual entre las columnas.
+    const RELLENO_CELDA = 8;
+    const medir = (t, f, size) => f.widthOfTextAtSize(limpiar(t), size) + RELLENO_CELDA;
+    const anchosNecesarios = (size) => encabezados.map((h, i) => Math.max(medir(h, fontBold, size), ...filasCuentas.map((r) => medir(r[i], font, size))));
+    let tamCuentas = 6.5;
+    let anchos = anchosNecesarios(tamCuentas);
+    for (const tam of [6.5, 6, 5.5, 5, 4.5]) {
+      tamCuentas = tam;
+      anchos = anchosNecesarios(tam);
+      if (anchos.reduce((s, a) => s + a, 0) <= anchoC) break;
+    }
+    const sobrante = Math.max(0, anchoC - anchos.reduce((s, a) => s + a, 0));
+    anchos = anchos.map((a) => a + sobrante / anchos.length);
     const dibujarFila = (celdas, yTop, { encabezado = false, franja = false } = {}) => {
       let x = xC;
       celdas.forEach((t, i) => {
@@ -395,26 +411,96 @@ export async function generarPDFComprobanteElectronico(c) {
           color: encabezado ? AZUL : franja ? rgb(0.962, 0.966, 0.974) : undefined,
         });
         const f = encabezado ? fontBold : font;
-        page.drawText(recortar(t, anchos[i], 6.5, f), { x: x + 3, y: yTop - 8, size: 6.5, font: f, color: encabezado ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.12) });
+        page.drawText(limpiar(t), { x: x + RELLENO_CELDA / 2, y: yTop - 8, size: tamCuentas, font: f, color: encabezado ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.12) });
         x += anchos[i];
       });
     };
     let yC = yQr - 2;
     page.drawText("CUENTAS PARA DEPÓSITO", { x: xC, y: yC - 7, size: 7, font: fontBold, color: AZUL });
     yC -= 10;
-    dibujarFila(["BANCO", "MONEDA", "N° DE CUENTA", "CCI"], yC, { encabezado: true });
+    dibujarFila(encabezados, yC, { encabezado: true });
     yC -= alto;
-    cuentasDeposito.forEach((q, i) => {
-      dibujarFila([q.banco?.nombre || "-", q.moneda?.simbolo || q.moneda?.codigoSunat || "-", q.numeroCuenta || "-", q.numeroCuentaCCI || "-"], yC, { franja: i % 2 === 1 });
+    filasCuentas.forEach((fila, i) => {
+      dibujarFila(fila, yC, { franja: i % 2 === 1 });
       yC -= alto;
+    });
+  }
+
+  // ───────────── BLOQUES INFORMATIVOS: DETRACCIÓN Y CRÉDITO (a todo el ancho, al final de la hoja) ─────────────
+  let yBloque = MARGEN + ALTO_BLOQUES;
+  const TAM_INFO = 7.5;
+  // Fila "Etiqueta:  valor" dentro de un bloque; la etiqueta ocupa una columna fija para que los valores queden alineados
+  const filaInfo = (yFila, etiqueta, valor, { dosPuntos = false } = {}) => {
+    texto(etiqueta, MARGEN + 5, yFila, { size: TAM_INFO });
+    if (dosPuntos) texto(":", MARGEN + ANCHO_ETIQUETA_INFO - 8, yFila, { size: TAM_INFO });
+    texto(valor, MARGEN + ANCHO_ETIQUETA_INFO + 2, yFila, { size: TAM_INFO });
+  };
+
+  if (tieneDetraccion) {
+    caja(MARGEN, yBloque, anchoUtil, altoDetraccion, 0.8);
+    let yL = yBloque - 9;
+    texto("Información de la detracción", MARGEN + 5, yL, { size: 8, bold: true });
+    yL -= ALTO_LINEA_INFO;
+    filaInfo(yL, "Leyenda:", "Operación sujeta al Sistema de Pago de Obligaciones Tributarias con el Gobierno Central");
+    yL -= ALTO_LINEA_INFO;
+    const codigoBien = String(c.codigoDetraccion || "").trim().padStart(3, "0");
+    filaInfo(yL, "Bien o Servicio:", `${codigoBien}${c.detraccionNombre ? ` ${c.detraccionNombre}` : ""}`);
+    yL -= ALTO_LINEA_INFO;
+    // La detracción se paga siempre en soles: si el comprobante es en otra moneda se convierte con su tipo de cambio
+    const montoDetraccionSoles = String(c.moneda?.codigoSunat || "PEN") === "PEN" ? Number(c.montoDetraccion) : Math.round(Number(c.montoDetraccion) * Number(c.tipoCambio || 1) * 100) / 100;
+    filaInfo(yL, "Nro. Cta. Banco de la Nación:", c.empresa?.cuentaDetraccion || "-");
+    texto("Porcentaje de detracción:", MARGEN + 255, yL, { size: TAM_INFO });
+    texto(num(c.porcentajeDetraccion), MARGEN + 345, yL, { size: TAM_INFO });
+    texto("Monto detracción:", MARGEN + 385, yL, { size: TAM_INFO });
+    texto(`S/ ${num(montoDetraccionSoles)}`, MARGEN + 450, yL, { size: TAM_INFO, alinear: "der", ancho: 60 });
+    yBloque -= altoDetraccion + SEPARACION_BLOQUES;
+  }
+
+  if (cuotasCredito.length > 0) {
+    // Monto neto pendiente de pago = suma de las cuotas (total menos detracción y retención)
+    const netoPendiente = cuotasCredito.reduce((s, q) => s + Number(q.montoCuota), 0);
+    caja(MARGEN, yBloque, anchoUtil, altoCreditoInfo, 0.8);
+    let yL = yBloque - 9;
+    texto("Información del crédito", MARGEN + 5, yL, { size: 8, bold: true });
+    texto(":", MARGEN + ANCHO_ETIQUETA_INFO - 8, yL, { size: TAM_INFO });
+    yL -= ALTO_LINEA_INFO;
+    filaInfo(yL, "Monto neto pendiente de pago", `${simbolo} ${num(netoPendiente)}`, { dosPuntos: true });
+    yL -= ALTO_LINEA_INFO;
+    filaInfo(yL, "Total de Cuotas", String(cuotasCredito.length), { dosPuntos: true });
+    yBloque -= altoCreditoInfo + SEPARACION_BLOQUES;
+
+    // Tabla de cuotas: grupos de Nº Cuota / Fec. Venc. / Monto, tres cuotas por fila
+    caja(MARGEN, yBloque, anchoUtil, altoCuotas, 0.8);
+    const anchoGrupo = anchoUtil / CUOTAS_POR_FILA;
+    for (let g = 0; g < CUOTAS_POR_FILA; g += 1) {
+      const xG = MARGEN + g * anchoGrupo;
+      texto("Nº Cuota", xG + 6, yBloque - 9, { size: TAM_INFO, bold: true });
+      texto("Fec. Venc.", xG + 52, yBloque - 9, { size: TAM_INFO, bold: true });
+      texto("Monto", xG + 118, yBloque - 9, { size: TAM_INFO, bold: true });
+    }
+    cuotasCredito.forEach((q, i) => {
+      const xG = MARGEN + (i % CUOTAS_POR_FILA) * anchoGrupo;
+      const yQ = yBloque - 9 - ALTO_LINEA_INFO * (1 + Math.floor(i / CUOTAS_POR_FILA));
+      texto(String(q.numeroCuota), xG + 6, yQ, { size: TAM_INFO });
+      texto(formatearFecha(q.fechaVencimiento), xG + 52, yQ, { size: TAM_INFO });
+      texto(num(q.montoCuota), xG + 100, yQ, { size: TAM_INFO, alinear: "der", ancho: 52 });
     });
   }
 
   // ───────────── MARCA DE PRUEBA Y NUMERACIÓN DE PÁGINAS ─────────────
   const paginas = pdfDoc.getPages();
+  // Iniciales (en mayúsculas) del usuario que generó el PDF, para saber quién emitió el comprobante: primera letra de cada nombre y apellido
+  const usuarioLogueado = useAuthStore.getState().usuario;
+  const nombreUsuario = `${usuarioLogueado?.nombres || ""} ${usuarioLogueado?.apellidos || ""}`.trim() || usuarioLogueado?.nombreCompleto || usuarioLogueado?.username || "";
+  const inicialesUsuario = limpiar(nombreUsuario).split(/\s+/).filter(Boolean).map((palabra) => palabra[0]).join("").toUpperCase();
   paginas.forEach((p, i) => {
+    if (inicialesUsuario) {
+      p.drawText(inicialesUsuario, { x: MARGEN, y: 20, size: 8, font: fontBold, color: GRIS });
+    }
     if (esDemo) {
-      p.drawText("DOCUMENTO DE PRUEBA - SIN VALOR TRIBUTARIO", { x: MARGEN, y: 20, size: 8, font: fontBold, color: rgb(0.8, 0.1, 0.1) });
+      // Centrada, para no pisar las iniciales del usuario a la izquierda ni la numeración de páginas a la derecha
+      const marca = "DOCUMENTO DE PRUEBA - SIN VALOR TRIBUTARIO";
+      p.drawText(marca, { x: (ANCHO - fontBold.widthOfTextAtSize(marca, 8)) / 2, y: 20, size: 8, font: fontBold, color: rgb(0.8, 0.1, 0.1) });
     }
     const t = `Pág. ${i + 1} de ${paginas.length}`;
     p.drawText(t, { x: ANCHO - MARGEN - font.widthOfTextAtSize(t, 8), y: 20, size: 8, font, color: GRIS });
