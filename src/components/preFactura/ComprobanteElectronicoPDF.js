@@ -14,6 +14,7 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import QRCode from "qrcode";
 import { formatearNumero } from "../../utils/utils";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
+import { getPersonalPorId } from "../../api/personal";
 
 const A4 = [595.28, 841.89];
 const MARGEN = 40;
@@ -237,7 +238,7 @@ export async function generarPDFComprobanteElectronico(c) {
   const CUOTAS_POR_FILA = 3;
   const altoDetraccion = tieneDetraccion ? ALTO_LINEA_INFO * 4 + 8 : 0;
   const altoCreditoInfo = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * 3 + 8 : 0;
-  const altoCuotas = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * (1 + Math.ceil(cuotasCredito.length / CUOTAS_POR_FILA)) + 8 : 0;
+  const altoCuotas = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * Math.ceil(cuotasCredito.length / CUOTAS_POR_FILA) + 8 : 0;
   const bloquesInfo = [altoDetraccion, altoCreditoInfo, altoCuotas].filter(Boolean);
   const SEPARACION_BLOQUES = 4;
   const ALTO_BLOQUES = bloquesInfo.length > 0 ? bloquesInfo.reduce((s, h) => s + h, 0) + SEPARACION_BLOQUES * bloquesInfo.length : 0;
@@ -469,18 +470,12 @@ export async function generarPDFComprobanteElectronico(c) {
     filaInfo(yL, "Total de Cuotas", String(cuotasCredito.length), { dosPuntos: true });
     yBloque -= altoCreditoInfo + SEPARACION_BLOQUES;
 
-    // Tabla de cuotas: grupos de Nº Cuota / Fec. Venc. / Monto, tres cuotas por fila
+    // Tabla de cuotas sin rótulos: Nº de cuota, fecha de vencimiento y monto, tres cuotas por fila
     caja(MARGEN, yBloque, anchoUtil, altoCuotas, 0.8);
     const anchoGrupo = anchoUtil / CUOTAS_POR_FILA;
-    for (let g = 0; g < CUOTAS_POR_FILA; g += 1) {
-      const xG = MARGEN + g * anchoGrupo;
-      texto("Nº Cuota", xG + 6, yBloque - 9, { size: TAM_INFO, bold: true });
-      texto("Fec. Venc.", xG + 52, yBloque - 9, { size: TAM_INFO, bold: true });
-      texto("Monto", xG + 118, yBloque - 9, { size: TAM_INFO, bold: true });
-    }
     cuotasCredito.forEach((q, i) => {
       const xG = MARGEN + (i % CUOTAS_POR_FILA) * anchoGrupo;
-      const yQ = yBloque - 9 - ALTO_LINEA_INFO * (1 + Math.floor(i / CUOTAS_POR_FILA));
+      const yQ = yBloque - 9 - ALTO_LINEA_INFO * Math.floor(i / CUOTAS_POR_FILA);
       texto(String(q.numeroCuota), xG + 6, yQ, { size: TAM_INFO });
       texto(formatearFecha(q.fechaVencimiento), xG + 52, yQ, { size: TAM_INFO });
       texto(num(q.montoCuota), xG + 100, yQ, { size: TAM_INFO, alinear: "der", ancho: 52 });
@@ -490,8 +485,18 @@ export async function generarPDFComprobanteElectronico(c) {
   // ───────────── MARCA DE PRUEBA Y NUMERACIÓN DE PÁGINAS ─────────────
   const paginas = pdfDoc.getPages();
   // Iniciales (en mayúsculas) del usuario que generó el PDF, para saber quién emitió el comprobante: primera letra de cada nombre y apellido
+  // El nombre sale de la ficha de Personal del usuario (nombres y apellidos); el nombre de usuario de acceso (ej. "JIman") no sirve para calcular iniciales
   const usuarioLogueado = useAuthStore.getState().usuario;
-  const nombreUsuario = `${usuarioLogueado?.nombres || ""} ${usuarioLogueado?.apellidos || ""}`.trim() || usuarioLogueado?.nombreCompleto || usuarioLogueado?.username || "";
+  let nombreUsuario = "";
+  if (usuarioLogueado?.personalId) {
+    try {
+      const personal = await getPersonalPorId(usuarioLogueado.personalId);
+      nombreUsuario = `${personal?.nombres || ""} ${personal?.apellidos || ""}`.trim();
+    } catch (error) {
+      console.error("No se pudo obtener el personal del usuario para las iniciales del comprobante:", error);
+    }
+  }
+  nombreUsuario = nombreUsuario || `${usuarioLogueado?.nombres || ""} ${usuarioLogueado?.apellidos || ""}`.trim() || usuarioLogueado?.nombreCompleto || "";
   const inicialesUsuario = limpiar(nombreUsuario).split(/\s+/).filter(Boolean).map((palabra) => palabra[0]).join("").toUpperCase();
   paginas.forEach((p, i) => {
     if (inicialesUsuario) {
