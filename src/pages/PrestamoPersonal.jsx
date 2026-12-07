@@ -141,7 +141,7 @@ const PrestamoPersonal = ({ ruta }) => {
   };
   const confirmarAprobacion = async (clave) => {
     await aprobarPrestamoPersonal(prestamoPorAprobar.id, clave);
-    toast.current?.show({ severity: "success", summary: "Éxito", detail: "Préstamo aprobado: ya aparece en Tesorería para desembolsar", life: 5000 });
+    toast.current?.show({ severity: "success", summary: "Éxito", detail: prestamoPorAprobar.esSaldoInicial ? "Préstamo de saldo inicial aprobado: quedó vigente con sus cuotas por cobrar en Tesorería" : "Préstamo aprobado: ya aparece en Tesorería para desembolsar", life: 5000 });
     setPrestamoPorAprobar(null);
     cargarDatos();
   };
@@ -218,7 +218,7 @@ const PrestamoPersonal = ({ ruta }) => {
         visible={Boolean(prestamoPorAprobar)}
         empresaId={prestamoPorAprobar?.empresaId}
         titulo="Aprobar préstamo al personal"
-        mensaje={prestamoPorAprobar ? `Préstamo ${prestamoPorAprobar.numeroPrestamo} de ${prestamoPorAprobar.moneda?.simbolo} ${dinero(prestamoPorAprobar.montoPrestamo)} a ${prestamoPorAprobar.personal?.apellidos} ${prestamoPorAprobar.personal?.nombres}. Quedará listo para que Tesorería lo desembolse.` : ""}
+        mensaje={prestamoPorAprobar ? `Préstamo ${prestamoPorAprobar.numeroPrestamo} de ${prestamoPorAprobar.moneda?.simbolo} ${dinero(prestamoPorAprobar.montoPrestamo)} a ${prestamoPorAprobar.personal?.apellidos} ${prestamoPorAprobar.personal?.nombres}. ${prestamoPorAprobar.esSaldoInicial ? "Es un préstamo de saldo inicial: ya se desembolsó antes, queda vigente con su saldo pendiente y sus cuotas por cobrar, sin desembolso ni asiento." : "Quedará listo para que Tesorería lo desembolse."}` : ""}
         onConfirmar={confirmarAprobacion}
         onHide={() => setPrestamoPorAprobar(null)}
       />
@@ -239,7 +239,12 @@ const PrestamoPersonal = ({ ruta }) => {
         style={{ fontSize: getResponsiveFontSize() }}
       >
         <Column expander style={{ width: "3rem" }} />
-        <Column field="numeroPrestamo" header="Número" sortable body={(p) => <strong>{p.numeroPrestamo}</strong>} style={{ width: 150 }} />
+        <Column field="numeroPrestamo" header="Número" sortable body={(p) => (
+            <span>
+              <strong>{p.numeroPrestamo}</strong>
+              {p.esSaldoInicial && <Tag value="SALDO INICIAL" severity="warning" style={{ marginLeft: 6 }} />}
+            </span>
+          )} style={{ width: 230 }} />
         <Column header="Trabajador" body={(p) => `${p.personal?.apellidos || ""} ${p.personal?.nombres || ""}`.trim()} sortable sortField="personal.apellidos" />
         <Column header="Monto" body={(p) => `${p.moneda?.simbolo || ""} ${dinero(p.montoPrestamo)}`} style={{ textAlign: "right", width: 140 }} />
         <Column header="Cuotas" body={(p) => `${p.numeroCuotas} · ${p.periodicidadDias === 30 ? "mensual" : p.periodicidadDias === 15 ? "quincenal" : "semanal"}`} style={{ width: 140 }} />

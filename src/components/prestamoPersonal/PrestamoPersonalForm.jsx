@@ -10,6 +10,7 @@ import { Button } from "primereact/button";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
+import BooleanToggleButton from "../common/BooleanToggleButton";
 import { getPersonalActivoPorEmpresa } from "../../api/personal";
 import { getAllMonedas } from "../../api/moneda";
 import { simularCronogramaPrestamo } from "../../api/recursosHumanos/prestamoPersonal";
@@ -34,6 +35,10 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
   const [periodicidadDias, setPeriodicidadDias] = useState(prestamo ? Number(prestamo.periodicidadDias) : 30);
   const [fechaPrimeraCuota, setFechaPrimeraCuota] = useState(prestamo ? new Date(prestamo.fechaPrimeraCuota) : null);
   const [motivo, setMotivo] = useState(prestamo?.motivo || "");
+  // Préstamo de saldo inicial (de años anteriores): ya se desembolsó, no pasa por Tesorería; se registra su fecha de desembolso original y lo que falta pagar
+  const [esSaldoInicial, setEsSaldoInicial] = useState(Boolean(prestamo?.esSaldoInicial));
+  const [fechaDesembolso, setFechaDesembolso] = useState(prestamo?.esSaldoInicial && prestamo.fechaDesembolso ? new Date(prestamo.fechaDesembolso) : null);
+  const [saldoPendiente, setSaldoPendiente] = useState(prestamo?.esSaldoInicial ? Number(prestamo.saldoPendiente) : null);
   const [cronograma, setCronograma] = useState(prestamo?.cuotas || []);
   const [aviso, setAviso] = useState(null);
   const [simulando, setSimulando] = useState(false);
@@ -63,6 +68,7 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
     // Fecha persistida: siempre con toISOString() (medianoche local)
     fechaPrimeraCuota: fechaPrimeraCuota ? fechaPrimeraCuota.toISOString() : null,
     motivo: motivo.trim() || null,
+    ...(esSaldoInicial ? { esSaldoInicial: true, saldoPendiente, fechaDesembolso: fechaDesembolso ? fechaDesembolso.toISOString() : null } : {}),
   });
 
   const simular = async () => {
@@ -83,16 +89,31 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
   // Las fechas también se pueden ajustar (las quincenas reales no siempre caen en el 15 o el último día del mes); el servidor exige que sean crecientes
   const editarFechaCuota = (numeroCuota, fecha) => setCronograma((actual) => actual.map((c) => (c.numeroCuota === numeroCuota ? { ...c, fechaVencimiento: fecha } : c)));
   const sumaCuotas = Math.round(cronograma.reduce((s, c) => s + Number(c.montoCuota), 0) * 100) / 100;
-  const diferencia = Math.round((sumaCuotas - Number(monto || 0)) * 100) / 100;
+  // Las cuotas deben sumar el monto del préstamo; en un saldo inicial, el saldo pendiente
+  const baseCuotas = esSaldoInicial ? saldoPendiente : monto;
+  const diferencia = Math.round((sumaCuotas - Number(baseCuotas || 0)) * 100) / 100;
   const cuotasCuadran = cronograma.length > 0 && Math.abs(diferencia) < 0.01 && cronograma.every((c) => Number(c.montoCuota) > 0);
 
-  const completo = personalId && monedaId && monto > 0 && numeroCuotas >= 1 && periodicidadDias && fechaPrimeraCuota;
+  const completo =
+    personalId && monedaId && monto > 0 && numeroCuotas >= 1 && periodicidadDias && fechaPrimeraCuota && (!esSaldoInicial || (fechaDesembolso && saldoPendiente > 0 && saldoPendiente <= monto));
   const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 5 };
 
   return (
     <div>
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       <div className="p-fluid formgrid grid">
+        <div className="field col-12">
+          <BooleanToggleButton
+            value={esSaldoInicial}
+            onChange={(valor) => invalidar(setEsSaldoInicial)(valor)}
+            labelTrue="PRÉSTAMO DE SALDO INICIAL (de años anteriores, ya desembolsado)"
+            labelFalse="PRÉSTAMO NUEVO (se desembolsa en Tesorería)"
+            severityTrue="warning"
+            severityFalse="success"
+            icon="pi-wallet"
+            disabled={readOnly || Boolean(prestamo)}
+          />
+        </div>
         <div className="field col-12 md:col-6">
           <label style={etiqueta}>Trabajador *</label>
           <Dropdown
@@ -109,15 +130,29 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
           <Dropdown value={monedaId} options={monedas.map((m) => ({ label: m.codigoSunat || m.simbolo, value: Number(m.id) }))} onChange={(e) => invalidar(setMonedaId)(e.value)} disabled={readOnly} />
         </div>
         <div className="field col-6 md:col-4">
-          <label style={etiqueta}>Monto a desembolsar *</label>
+          <label style={etiqueta}>{esSaldoInicial ? "Monto original del préstamo *" : "Monto a desembolsar *"}</label>
           <InputNumber value={monto} onValueChange={(e) => {
             // El monto se puede corregir con el cronograma ya calculado: no se borra, queda la diferencia con las cuotas para que se ajusten
             setMonto(e.value);
             setAviso(null);
           }} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={readOnly} />
         </div>
+        {esSaldoInicial && (
+          <>
+            <div className="field col-6 md:col-4">
+              <label style={etiqueta}>Fecha de desembolso original *</label>
+              <Calendar value={fechaDesembolso} onChange={(e) => setFechaDesembolso(e.value)} dateFormat="dd/mm/yy" showIcon maxDate={new Date()} disabled={readOnly} />
+              <small>Fecha en que se entregó el dinero. Desde ella se cuentan los 6 meses para otro préstamo.</small>
+            </div>
+            <div className="field col-6 md:col-4">
+              <label style={etiqueta}>Saldo pendiente (lo que falta pagar) *</label>
+              <InputNumber value={saldoPendiente} onValueChange={(e) => { setSaldoPendiente(e.value); setAviso(null); }} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} max={monto || undefined} disabled={readOnly} />
+              <small>Las cuotas pendientes deben sumar este saldo. No genera desembolso ni asiento: ya está en el asiento de apertura.</small>
+            </div>
+          </>
+        )}
         <div className="field col-6 md:col-3">
-          <label style={etiqueta}>Número de cuotas *</label>
+          <label style={etiqueta}>{esSaldoInicial ? "Cuotas que faltan pagar *" : "Número de cuotas *"}</label>
           <InputNumber value={numeroCuotas} onValueChange={(e) => invalidar(setNumeroCuotas)(e.value)} useGrouping={false} min={1} max={60} disabled={readOnly} />
         </div>
         <div className="field col-6 md:col-3">
@@ -167,7 +202,7 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
       </DataTable>
       {cronograma.length > 0 && (
         <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4, color: cuotasCuadran ? undefined : "#c0392b" }}>
-          Total cuotas: {dinero(sumaCuotas)} · Monto del préstamo: {dinero(monto)}
+          Total cuotas: {dinero(sumaCuotas)} · {esSaldoInicial ? "Saldo pendiente" : "Monto del préstamo"}: {dinero(baseCuotas)}
           {!cuotasCuadran && ` · Diferencia: ${dinero(diferencia)} (ajuste las cuotas hasta que sea 0.00)`}
         </div>
       )}
