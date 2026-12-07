@@ -230,16 +230,14 @@ export async function generarPDFComprobanteElectronico(c) {
   const COL_DESCRIPCION = 3;
   const ALTO_CABECERA = 24;
   // BLOQUES INFORMATIVOS AL PIE, a todo el ancho y bajo el monto en letras, el QR y los totales: "Información de la detracción" (si el comprobante la
-  // tiene) y "Información del crédito" con su tabla de cuotas (facturas al crédito). Su alto se calcula antes porque la tabla de ítems debe dejarles lugar.
+  // tiene) y "Información del crédito" (facturas al crédito). Su alto se calcula antes porque la tabla de ítems debe dejarles lugar.
   const ALTO_LINEA_INFO = 11;
   const ANCHO_ETIQUETA_INFO = 150;
   const tieneDetraccion = Boolean(c.sujetoDetraccion && Number(c.montoDetraccion) > 0);
   const cuotasCredito = c.cuotas || [];
-  const CUOTAS_POR_FILA = 3;
   const altoDetraccion = tieneDetraccion ? ALTO_LINEA_INFO * 4 + 8 : 0;
   const altoCreditoInfo = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * 3 + 8 : 0;
-  const altoCuotas = cuotasCredito.length > 0 ? ALTO_LINEA_INFO * Math.ceil(cuotasCredito.length / CUOTAS_POR_FILA) + 8 : 0;
-  const bloquesInfo = [altoDetraccion, altoCreditoInfo, altoCuotas].filter(Boolean);
+  const bloquesInfo = [altoDetraccion, altoCreditoInfo].filter(Boolean);
   const SEPARACION_BLOQUES = 4;
   const ALTO_BLOQUES = bloquesInfo.length > 0 ? bloquesInfo.reduce((s, h) => s + h, 0) + SEPARACION_BLOQUES * bloquesInfo.length : 0;
   // Reserva al pie para el monto en letras, el QR y los totales (más los bloques informativos): la tabla llega hasta ahí en cada hoja
@@ -469,17 +467,6 @@ export async function generarPDFComprobanteElectronico(c) {
     yL -= ALTO_LINEA_INFO;
     filaInfo(yL, "Total de Cuotas", String(cuotasCredito.length), { dosPuntos: true });
     yBloque -= altoCreditoInfo + SEPARACION_BLOQUES;
-
-    // Tabla de cuotas sin rótulos: Nº de cuota, fecha de vencimiento y monto, tres cuotas por fila
-    caja(MARGEN, yBloque, anchoUtil, altoCuotas, 0.8);
-    const anchoGrupo = anchoUtil / CUOTAS_POR_FILA;
-    cuotasCredito.forEach((q, i) => {
-      const xG = MARGEN + (i % CUOTAS_POR_FILA) * anchoGrupo;
-      const yQ = yBloque - 9 - ALTO_LINEA_INFO * Math.floor(i / CUOTAS_POR_FILA);
-      texto(String(q.numeroCuota), xG + 6, yQ, { size: TAM_INFO });
-      texto(formatearFecha(q.fechaVencimiento), xG + 52, yQ, { size: TAM_INFO });
-      texto(num(q.montoCuota), xG + 100, yQ, { size: TAM_INFO, alinear: "der", ancho: 52 });
-    });
   }
 
   // ───────────── MARCA DE PRUEBA Y NUMERACIÓN DE PÁGINAS ─────────────
