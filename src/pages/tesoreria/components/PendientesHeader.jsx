@@ -465,15 +465,35 @@ const PendientesHeader = ({
       ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS],
       value: TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS,
     },
-    {
-      ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS],
-      value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS,
-    },
-    {
-      ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS],
-      value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS,
-    },
   ];
+
+  // Deudas Personal es un solo cajón con tres vistas: remuneraciones y beneficios, desembolsos de préstamos al personal y cuotas por cobrar.
+  // Los desembolsos y las cuotas no tienen cajón propio: se eligen en la segunda fila que aparece al activar Deudas Personal.
+  const subOpcionesDeudaPersonal = [
+    { value: TIPO_DEUDA_TESORERIA.DEUDAS_PERSONAL, titulo: "Remuneraciones y beneficios", icon: "pi pi-users", severity: "help", datos: resumen?.deudasPersonales, unidad: "deudas", sentido: "SALE dinero: pago del neto" },
+    { value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS, titulo: "Desembolsos de préstamos", icon: "pi pi-user-minus", severity: "warning", datos: resumen?.prestamosPersonalDesembolsos, unidad: "préstamos", sentido: "SALE dinero: préstamos aprobados" },
+    { value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS, titulo: "Cuotas de préstamos", icon: "pi pi-user-plus", severity: "info", datos: resumen?.prestamosPersonalCuotas, unidad: "cuotas", sentido: "COBRO: cruce contra sueldo o banco" },
+  ];
+  const grupoDeudaPersonalActivo = subOpcionesDeudaPersonal.some((s) => s.value === filtros.tipoDeuda);
+
+  const subOpcionLabel = (opcion) => {
+    const datos = opcion.datos || [];
+    const totalDocs = datos.reduce((suma, item) => suma + item.cantidad, 0);
+    return (
+      <div className="text-center" style={{ padding: "0.15rem 0" }}>
+        <div className="font-bold mb-1" style={{ fontSize: "0.8rem" }}>{opcion.titulo}</div>
+        {resumen && !loading && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.15rem", alignItems: "center" }}>
+            {datos.map((item, idx) => (
+              <Tag key={idx} value={`${item.moneda?.simbolo} ${formatearNumero(item.total)}`} style={{ ...getMonedaTagStyle(item.moneda?.codigoSunat), fontSize: "0.7rem", fontWeight: "600", padding: "0.2rem 0.5rem", borderRadius: "4px" }} />
+            ))}
+            <div style={{ color: "#6c757d", fontSize: "0.65rem" }}>({totalDocs} {opcion.unidad})</div>
+          </div>
+        )}
+        <div style={{ color: "#6c757d", fontSize: "0.62rem", marginTop: 2 }}>{opcion.sentido}</div>
+      </div>
+    );
+  };
 
   // 🆕 Opciones de Operaciones (Gasto Urgente ahora está dentro de Gastos Directos)
   const operacionesOptions = [
@@ -567,7 +587,8 @@ const PendientesHeader = ({
           })}
           {/* Botones de Deudas (Personal, Tributarias) */}
           {deudasOptions.map((option) => {
-            const seleccionado = filtros.tipoDeuda === option.value;
+            // Deudas Personal queda marcado con cualquiera de sus tres vistas (remuneraciones, desembolsos o cuotas de préstamos)
+            const seleccionado = option.value === TIPO_DEUDA_TESORERIA.DEUDAS_PERSONAL ? grupoDeudaPersonalActivo : filtros.tipoDeuda === option.value;
             return (
             <Button
               key={option.value}
@@ -596,6 +617,35 @@ const PendientesHeader = ({
           {/* Los botones "Financ. Ingresos / Financ. Pagos" (próximamente) quedaron reemplazados por
               los botones de Préstamos (Desembolsos y Cuotas) de deudasOptions */}
         </div>
+
+        {/* Segunda fila: vistas de Deudas Personal (remuneraciones, desembolsos y cuotas de préstamos al personal) */}
+        {grupoDeudaPersonalActivo && (
+          <div style={{ backgroundColor: "#f3e5f5", borderRadius: "6px", padding: "0.4rem 0.75rem", marginTop: "0.4rem" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: "bold", color: "#7b1fa2", marginBottom: "0.3rem" }}>
+              <i className="pi pi-users" style={{ marginRight: 6 }} />
+              DEUDAS PERSONAL: elija qué desea atender
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {subOpcionesDeudaPersonal.map((opcion) => {
+                const seleccionado = filtros.tipoDeuda === opcion.value;
+                return (
+                  <Button
+                    key={opcion.value}
+                    icon={opcion.icon}
+                    severity={opcion.severity}
+                    outlined={!seleccionado}
+                    raised={seleccionado}
+                    onClick={() => onFiltroChange("tipoDeuda", opcion.value)}
+                    disabled={loading}
+                    style={{ flex: "1 1 0", minWidth: "200px", minHeight: "85px", padding: "0.4rem", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", fontSize: "0.75rem" }}
+                  >
+                    {subOpcionLabel(opcion)}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ========================================

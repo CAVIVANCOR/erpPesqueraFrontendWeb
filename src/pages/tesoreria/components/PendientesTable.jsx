@@ -697,8 +697,9 @@ const PendientesTable = ({
   const gruposPrestamo = [];
   if (esCuotasPersonal) {
     const porPrestamo = new Map();
-    for (const fila of pendientes) {
-      const id = fila.prestamoPersonal?.id;
+    // Al cambiar de sección, por un instante `pendientes` aún trae las filas de la sección anterior: solo se agrupan las cuotas de préstamos al personal
+    for (const fila of pendientes.filter((f) => f.esCuotaPrestamoPersonal && f.prestamoPersonal)) {
+      const id = fila.prestamoPersonal.id;
       if (!porPrestamo.has(id)) porPrestamo.set(id, []);
       porPrestamo.get(id).push(fila);
     }

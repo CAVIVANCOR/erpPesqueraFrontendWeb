@@ -159,14 +159,38 @@ export async function generarPDFComprobanteElectronico(c) {
     texto(linea, xEmisor, yEmisor, { size: 11, bold: true });
     yEmisor -= 13;
   }
-  // El correo del emisor siempre en minúsculas (en la ficha puede estar registrado en mayúsculas)
-  const datosEmisor = [c.empresa?.direccion, c.empresa?.telefono && `Tel: ${c.empresa.telefono}`, c.empresa?.email && String(c.empresa.email).trim().toLowerCase()].filter(Boolean);
-  for (const dato of datosEmisor) {
-    for (const linea of ajustarTexto(dato, font, 8, anchoEmisor)) {
-      texto(linea, xEmisor, yEmisor, { size: 8, color: GRIS });
-      yEmisor -= 10;
+  // Datos del emisor con la etiqueta en negrita, en este orden:
+  //   Dirección: <dirección, que continúa en otra línea si no cabe>
+  //   Teléfono: <teléfono>  |  Correo: <correo>
+  // El correo siempre en minúsculas (en la ficha puede estar registrado en mayúsculas). Cada línea se arma con palabras de fuente normal o negrita
+  // y se parte en el ancho disponible.
+  const dibujarLineaEtiquetada = (segmentos, yInicio) => {
+    const palabras = segmentos.flatMap(({ texto: t, negrita }) => limpiar(t).split(" ").filter(Boolean).map((p) => ({ p, negrita })));
+    const anchoDe = (palabra) => (palabra.negrita ? fontBold : font).widthOfTextAtSize(palabra.p, 8);
+    const espacio = font.widthOfTextAtSize(" ", 8);
+    let yy = yInicio;
+    let xx = xEmisor;
+    for (const palabra of palabras) {
+      const w = anchoDe(palabra);
+      if (xx > xEmisor && xx + w > xEmisor + anchoEmisor) {
+        xx = xEmisor;
+        yy -= 10;
+      }
+      page.drawText(palabra.p, { x: xx, y: yy, size: 8, font: palabra.negrita ? fontBold : font, color: GRIS });
+      xx += w + espacio;
     }
+    return yy - 10;
+  };
+  if (c.empresa?.direccion) {
+    yEmisor = dibujarLineaEtiquetada([{ texto: "Dirección:", negrita: true }, { texto: c.empresa.direccion }], yEmisor);
   }
+  const contacto = [];
+  if (c.empresa?.telefono) contacto.push({ texto: "Teléfono:", negrita: true }, { texto: String(c.empresa.telefono) });
+  if (c.empresa?.email) {
+    if (contacto.length > 0) contacto.push({ texto: "|" });
+    contacto.push({ texto: "Correo:", negrita: true }, { texto: String(c.empresa.email).trim().toLowerCase() });
+  }
+  if (contacto.length > 0) yEmisor = dibujarLineaEtiquetada(contacto, yEmisor);
 
   caja(xCuadro, y, anchoCuadro, altoCuadro, 1.5);
   texto(`R.U.C. ${c.empresa?.ruc || "-"}`, xCuadro, y - 24, { size: 12, bold: true, alinear: "centro", ancho: anchoCuadro });
@@ -203,8 +227,6 @@ export async function generarPDFComprobanteElectronico(c) {
     // Notas de crédito y débito: documento que modifican y motivo (catálogo 09 / 10 de SUNAT)
     ["07", "08"].includes(codigoTipo) && c.comprobanteModifica ? ["DOC. QUE MODIFICA", c.comprobanteModifica.numeroCompleto] : null,
     ["07", "08"].includes(codigoTipo) && c.motivoNotaCreditoDebito ? ["MOTIVO", `${c.motivoNotaCreditoDebito.codigoSunat} - ${c.motivoNotaCreditoDebito.descripcion}`] : null,
-    c.ordenCompra ? ["ORDEN DE COMPRA", c.ordenCompra] : null,
-    c.guiaRemision ? ["GUÍA DE REMISIÓN", c.guiaRemision] : null,
   ].filter(Boolean);
   const filasDer = [
     // Una sola línea: el tipo de documento del cliente como etiqueta (RUC, DNI...) y su número como valor
@@ -215,6 +237,24 @@ export async function generarPDFComprobanteElectronico(c) {
   const yIzq = dibujarFilas(filasIzq, MARGEN, 112, anchoColIzq, y);
   const yDer = dibujarFilas(filasDer, xColDer, 92, MARGEN + anchoUtil - xColDer, y);
   y = Math.min(yIzq, yDer) - 8;
+
+  // Referencias del comprobante en una sola fila, con la etiqueta en negrita: la guía de remisión a la izquierda (guía SUNAT del movimiento de
+  // salida de almacén de la venta) y la orden de compra a la derecha (el "N° Dcmto Ref." de la venta). Solo se imprime la que tenga valor.
+  const referencias = [
+    c.guiaRemision ? { etiqueta: "GUÍA DE REMISIÓN", valor: c.guiaRemision, x: MARGEN, ancho: anchoColIzq } : null,
+    c.ordenCompra ? { etiqueta: "ORDEN DE COMPRA", valor: c.ordenCompra, x: xColDer, ancho: MARGEN + anchoUtil - xColDer } : null,
+  ].filter(Boolean);
+  if (referencias.length > 0) {
+    let yReferencias = y;
+    for (const ref of referencias) {
+      const anchoEtiqueta = fontBold.widthOfTextAtSize(`${ref.etiqueta}:`, 8) + 6;
+      const lineas = ajustarTexto(ref.valor, font, 8, ref.ancho - anchoEtiqueta);
+      texto(`${ref.etiqueta}:`, ref.x, y - 8, { size: 8, bold: true });
+      lineas.forEach((l, i) => texto(l, ref.x + anchoEtiqueta, y - 8 - i * 10, { size: 8 }));
+      yReferencias = Math.min(yReferencias, y - Math.max(1, lineas.length) * 10 - 4);
+    }
+    y = yReferencias - 4;
+  }
 
   // ───────────── TABLA DE ÍTEMS ─────────────
   const columnas = [
@@ -346,15 +386,15 @@ export async function generarPDFComprobanteElectronico(c) {
 
   // Monto en letras en un recuadro
   // El monto en letras guardado en el comprobante es la leyenda de SUNAT ("TRESCIENTOS TREINTA Y UNO Y 58/100 DOLARES AMERICANOS"). En el PDF se
-  // imprime con el importe y en minúsculas: "US$ 331.58 (Trescientos treinta y uno con 58/100 dólares americanos)". El XML conserva la leyenda original.
+  // imprime solo el importe en letras, en minúsculas y precedido de "SON:": "SON: Trescientos treinta y uno con 58/100 dólares americanos"
+  // (sin repetir el importe en cifras, que ya está en el cuadro de totales). El XML conserva la leyenda original.
   const textoMontoEnLetras = () => {
     const original = String(c.montoEnLetras || "").trim();
-    const importe = `${String(simbolo).replace(/\.$/, "")} ${num(c.totalComprobante)}`;
     const partes = original.match(/^(.*?)\s+(?:Y|CON)\s+(\d{1,2})\/100\s+(.*)$/i);
-    if (!partes) return `${importe} (${original.toLowerCase().replace(/^./, (l) => l.toUpperCase())})`;
+    if (!partes) return `SON: ${original.toLowerCase().replace(/^./, (l) => l.toUpperCase())}`;
     const palabras = partes[1].toLowerCase().replace(/^./, (l) => l.toUpperCase());
     const moneda = partes[3].toLowerCase().replace(/\bdolares\b/g, "dólares");
-    return `${importe} (${palabras} con ${partes[2]}/100 ${moneda})`;
+    return `SON: ${palabras} con ${partes[2]}/100 ${moneda}`;
   };
   const lineasSon = ajustarTexto(textoMontoEnLetras(), fontBold, 8, anchoIzquierda - 8);
   const altoSon = lineasSon.length * 10 + 8;
@@ -417,9 +457,8 @@ export async function generarPDFComprobanteElectronico(c) {
         x += anchos[i];
       });
     };
+    // La tabla va sin título: sus encabezados (Banco, Moneda, N° de cuenta, CCI) ya la identifican
     let yC = yQr - 2;
-    page.drawText("CUENTAS PARA DEPÓSITO", { x: xC, y: yC - 7, size: 7, font: fontBold, color: AZUL });
-    yC -= 10;
     dibujarFila(encabezados, yC, { encabezado: true });
     yC -= alto;
     filasCuentas.forEach((fila, i) => {

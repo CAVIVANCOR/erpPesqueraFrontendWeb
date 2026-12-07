@@ -25,6 +25,8 @@ export const actualizarPrestamoPersonal = async (id, datos) => (await axios.put(
 /** Aprobación del gerente: se firma con la clave del Gerente General de la empresa (la valida el servidor). */
 export const aprobarPrestamoPersonal = (id, claveGerente) => post(`/${id}/aprobar`, { claveGerente });
 export const anularPrestamoPersonal = (id) => post(`/${id}/anular`);
+/** Elimina el préstamo con todas sus cuotas (solo si no tiene desembolso en Tesorería ni cobros). */
+export const eliminarPrestamoPersonal = async (id) => (await axios.delete(`${API_URL}/${id}`, { headers: getAuthHeaders() })).data;
 
 /** Tesorería: desembolsa un préstamo aprobado (egreso de caja con asiento). */
 export const desembolsarPrestamoPersonal = (datos) => post("/desembolsar", datos);

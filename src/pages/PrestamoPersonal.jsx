@@ -19,6 +19,7 @@ import {
   actualizarPrestamoPersonal,
   aprobarPrestamoPersonal,
   anularPrestamoPersonal,
+  eliminarPrestamoPersonal,
 } from "../api/recursosHumanos/prestamoPersonal";
 import PrestamoPersonalForm from "../components/prestamoPersonal/PrestamoPersonalForm";
 import EmpresaSelector from "../components/common/EmpresaSelector";
@@ -155,6 +156,31 @@ const PrestamoPersonal = ({ ruta }) => {
       peligro: true,
     });
 
+  // Elimina el préstamo con todas sus cuotas; el servidor lo rechaza (con el motivo) si tiene desembolso en Tesorería o cobros
+  const eliminar = (p) => {
+    if (!permisos.puedeEliminar) return denegar("eliminar préstamos");
+    confirmDialog({
+      header: "Eliminar préstamo",
+      message: `¿Eliminar el préstamo ${p.numeroPrestamo} de ${p.personal?.apellidos} ${p.personal?.nombres} con todas sus ${p.cuotas?.length || ""} cuotas? Esta acción no se puede deshacer.`,
+      icon: "pi pi-exclamation-triangle",
+      acceptLabel: "Sí, eliminar",
+      rejectLabel: "Cancelar",
+      acceptClassName: "p-button-danger",
+      accept: async () => {
+        try {
+          setLoading(true);
+          await eliminarPrestamoPersonal(p.id);
+          toast.current?.show({ severity: "success", summary: "Éxito", detail: `Préstamo ${p.numeroPrestamo} eliminado con todas sus cuotas`, life: 5000 });
+          cargarDatos();
+        } catch (error) {
+          mostrarError(error, "No se pudo eliminar el préstamo");
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  };
+
   const estadoTemplate = (p) => <Tag value={nombreEstado(p.estado)} severity={p.estado?.severityColor || "secondary"} />;
   const accionesTemplate = (p) => {
     const estado = nombreEstado(p.estado);
@@ -162,6 +188,7 @@ const PrestamoPersonal = ({ ruta }) => {
       <div className="flex gap-2">
         <Button icon={estado === "BORRADOR" && permisos.puedeEditar ? "pi pi-pencil" : "pi pi-eye"} rounded outlined className="p-button-warning" onClick={() => abrir(p)} tooltip={estado === "BORRADOR" ? "Editar solicitud" : "Ver cronograma"} tooltipOptions={{ position: "top" }} />
         {estado === "BORRADOR" && <Button icon="pi pi-verified" rounded outlined severity="success" onClick={() => aprobar(p)} disabled={!permisos.puedeEditar} tooltip="Aprobar (gerente)" tooltipOptions={{ position: "top" }} />}
+        <Button icon="pi pi-trash" rounded outlined severity="danger" onClick={() => eliminar(p)} disabled={!permisos.puedeEliminar} tooltip="Eliminar préstamo y sus cuotas" tooltipOptions={{ position: "top" }} />
         {["BORRADOR", "APROBADO"].includes(estado) && <Button icon="pi pi-ban" rounded outlined severity="danger" onClick={() => anular(p)} disabled={!permisos.puedeEditar} tooltip="Anular" tooltipOptions={{ position: "top" }} />}
       </div>
     );
