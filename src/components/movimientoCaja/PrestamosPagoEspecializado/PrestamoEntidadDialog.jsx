@@ -39,7 +39,7 @@ const OPERACIONES = [
 const redondear2 = (valor) => Math.round(Number(valor || 0) * 100) / 100;
 const fila = { alignItems: "end", display: "flex", gap: 10, marginBottom: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" };
 
-export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toast, mediosPago = [], tiposMovimiento = [], empresas = [] }) {
+export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toast, mediosPago = [], tiposMovimiento = [], empresas = [], empresaIdInicial = null }) {
   const usuario = useAuthStore((state) => state.usuario);
 
   const [operacion, setOperacion] = useState("DESEMBOLSO");
@@ -113,6 +113,11 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     setShowConfirmacion(false);
     reiniciar();
   }, [visible, operacion]);
+
+  // La empresa elegida en Tesorería Pendientes llega preseleccionada (el usuario aún puede cambiarla)
+  useEffect(() => {
+    if (visible && empresaIdInicial) setEmpresaId(Number(empresaIdInicial));
+  }, [visible, empresaIdInicial]);
 
   // Préstamos vigentes de la empresa (devolución)
   useEffect(() => {
@@ -435,6 +440,8 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
                 </div>
                 <div style={{ flex: 2 }}>
                   <TipoMovimientoSelector
+                    // El selector lee esIngreso solo al montarse: al cambiar el rol (Prestamista/Deudor) se remonta para prefiltrar egresos o ingresos
+                    key={esIngreso ? "ingreso" : "egreso"}
                     tiposMovimiento={tiposDisponibles}
                     value={tipoMovimientoId}
                     onChange={setTipoMovimientoId}

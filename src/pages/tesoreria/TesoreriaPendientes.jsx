@@ -1249,6 +1249,7 @@ const TesoreriaPendientes = () => {
         mediosPago={mediosPago}
         tiposMovimiento={tiposMovimiento}
         empresas={empresas}
+        empresaIdInicial={filtros.empresaId}
         onSuccess={() => {
           recargarSaldos();
         }}
