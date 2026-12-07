@@ -366,7 +366,10 @@ export async function generarPDFComprobanteElectronico(c) {
   if (lineasAnticipo.length > 0) {
     leyendas.push(`ANTICIPOS DESCONTADOS: ${lineasAnticipo.map((d) => `${d.codigoProducto} (${simbolo} ${num(d.total)})`).join(", ")}`);
   }
-  // La detracción y el crédito con sus cuotas ya no van como leyendas de texto: se imprimen en sus bloques a todo el ancho al final de la hoja
+  // Junto al QR solo va la leyenda del SPOT; el porcentaje, el monto, la cuenta y los datos del crédito se imprimen únicamente en los recuadros del final
+  if (c.sujetoDetraccion && Number(c.montoDetraccion) > 0) {
+    leyendas.push("Operación sujeta al Sistema de Pago de Obligaciones Tributarias (SPOT)");
+  }
   for (const leyenda of leyendas) {
     for (const linea of ajustarTexto(leyenda, font, 7.5, anchoIzquierda)) {
       texto(linea, MARGEN, yLey - 7, { size: 7.5 });
