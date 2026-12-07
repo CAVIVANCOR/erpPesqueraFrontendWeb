@@ -363,6 +363,15 @@ const PendientesHeader = ({
       [TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS]: "cuotas",
     }[tipo.value];
 
+    // Los préstamos al personal no tienen totales en el resumen: el botón muestra solo su nombre
+    if (tipo.value === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS || tipo.value === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS) {
+      return (
+        <div className="text-center">
+          <div className="font-bold" style={{ fontSize: "0.75rem" }}>{tipo.label}</div>
+        </div>
+      );
+    }
+
     if (!datos || datos.length === 0) {
       return (
         <div className="text-center" style={{ padding: "0.15rem 0" }}>
@@ -455,6 +464,14 @@ const PendientesHeader = ({
     {
       ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS],
       value: TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS,
+    },
+    {
+      ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS],
+      value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS,
+    },
+    {
+      ...LABELS_TIPO_DEUDA[TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS],
+      value: TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS,
     },
   ];
 

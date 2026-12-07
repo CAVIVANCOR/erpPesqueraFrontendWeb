@@ -103,6 +103,9 @@ const COLUMNAS_POR_CASO = {
     "saldoInicial",
     "estado",
   ],
+  // Préstamos al personal (sin interés): desembolsos pendientes (egreso) y cuotas por cobrar (ingreso). La contraparte es el trabajador
+  PRESTAMOS_PERSONAL_DESEMBOLSOS: ["tipo", "origen", "documento", "personal", "fechaEmision", "fechaVencimiento", "saldo", "estado", "acciones"],
+  PRESTAMOS_PERSONAL_CUOTAS: ["tipo", "origen", "documento", "personal", "fechaVencimiento", "saldo", "estado", "acciones"],
   // Préstamos - Desembolsos (tabla PrestamoBancario): ingreso. "F. Emisión" = fecha del contrato y
   // "F. Vencimiento" = fecha prevista de desembolso.
   // Sin "acciones": el ingreso se registra con "Registrar desembolso"
@@ -127,6 +130,8 @@ const resolverCaso = (tipo, tipoDeuda) => {
   if (tipoDeuda === TIPO_DEUDA_TESORERIA.DEUDAS_PERSONAL) return "DEUDAS_PERSONAL";
   if (tipoDeuda === TIPO_DEUDA_TESORERIA.DEUDAS_TRIBUTARIAS) return "DEUDAS_TRIBUTARIAS";
   if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS) return "PRESTAMOS_CUOTAS";
+  if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS) return "PRESTAMOS_PERSONAL_DESEMBOLSOS";
+  if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS) return "PRESTAMOS_PERSONAL_CUOTAS";
   if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_DESEMBOLSOS) return "PRESTAMOS_DESEMBOLSOS";
   if (tipo === TIPO_FILTRO_TESORERIA.COBRAR) return "COBRAR";
   if (tipo === TIPO_FILTRO_TESORERIA.PAGAR) return "PAGAR";
@@ -155,6 +160,8 @@ const PendientesTable = ({
   onSeleccionChange,
   toast,
   onAsientoPrevioEliminado,
+  onDesembolsarPrestamoPersonal,
+  onCobrarCuotaPrestamoPersonal,
 }) => {
   // Préstamo aprobado con asiento del flujo anterior cuyo detalle se revisa para decidir si se elimina
   const [filaAsientoPrevio, setFilaAsientoPrevio] = React.useState(null);
@@ -378,6 +385,14 @@ const PendientesTable = ({
 
   const accionesTemplate = (rowData) => {
     if (!permisos.puedeCrear) return null;
+
+    // Préstamos al personal: desembolso (egreso) y cobro de cuotas (ingreso o cruce contra el sueldo)
+    if (rowData.esDesembolsoPrestamoPersonal) {
+      return <Button label="Desembolsar" icon="pi pi-send" className="p-button-sm p-button-warning" onClick={() => onDesembolsarPrestamoPersonal?.(rowData)} tooltip="Desembolsar el préstamo aprobado" tooltipOptions={{ position: "left" }} />;
+    }
+    if (rowData.esCuotaPrestamoPersonal) {
+      return <Button label="Cobrar" icon="pi pi-wallet" className="p-button-sm p-button-info" onClick={() => onCobrarCuotaPrestamoPersonal?.(rowData)} tooltip="Cobrar una o varias cuotas del préstamo" tooltipOptions={{ position: "left" }} />;
+    }
 
     // Si es una asignación, mostrar botón "Entregar Fondos"
     if (rowData.esAsignacion === true && rowData.origen === ORIGEN_DOCUMENTO_TESORERIA.ASIGNACION_RENDIR) {

@@ -42,6 +42,10 @@ const FiltrosController = ({
     if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS) {
       return <FiltrosPrestamo {...props} conFiltrosPrestamo />;
     }
+    // Préstamos al personal: solo rango de fechas de vencimiento (sin banco ni tipo de préstamo)
+    if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS || tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS) {
+      return <FiltrosPrestamo {...props} />;
+    }
     if (tipoDeuda === TIPO_DEUDA_TESORERIA.PRESTAMOS_DESEMBOLSOS) {
       return <FiltrosPrestamo {...props} conFiltrosPrestamo etiquetaFecha="Rango de Fechas de Desembolso" />;
     }

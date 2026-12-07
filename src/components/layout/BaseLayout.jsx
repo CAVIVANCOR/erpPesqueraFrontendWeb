@@ -105,6 +105,7 @@ import ContratoPersonal from "../../pages/ContratoPersonal";
 import Vacaciones from "../../pages/Vacaciones";
 import ConceptoPlanilla from "../../pages/ConceptoPlanilla";
 import Planilla from "../../pages/Planilla";
+import PrestamoPersonal from "../../pages/PrestamoPersonal";
 import CategoriaTipoDeudaTributaria from "../../pages/CategoriaTipoDeudaTributaria";
 import TipoEstadoProducto from "../../pages/TipoEstadoProducto";
 import DestinoProducto from "../../pages/DestinoProducto";
@@ -359,6 +360,10 @@ export default function BaseLayout({ children, onLogout }) {
     planilla: {
       label: "Planillas",
       componente: <Planilla ruta="planilla" />,
+    },
+    prestamoPersonal: {
+      label: "Préstamos al Personal",
+      componente: <PrestamoPersonal ruta="prestamoPersonal" />,
     },
     categoriaTipoDeudaTributaria: {
       label: "Categorias Tipos Deudas Tributarias",

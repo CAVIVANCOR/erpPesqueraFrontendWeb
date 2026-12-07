@@ -15,6 +15,7 @@ import PagoCuentaPorCobrarForm from "../../components/pagoCuentaPorCobrar/PagoCu
 import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuentaPorCobrar/PagarCuentaPorCobrarEspecializadoDialog";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
 import EntregarFondosForm from "../../components/movimientoCaja/AsignacionEntregaARendirEspecializada/EntregarFondosForm";
+import PrestamoPersonalOperacionDialog from "../../components/prestamoPersonal/PrestamoPersonalOperacionDialog";
 import PagoDeudasPersonalEspecializadoForm from "../../components/movimientoCaja/DeudasPersonalPagoEspecializado/PagoDeudasPersonalEspecializadoForm";
 import usePagarDeudasPersonalMultiple from "../../components/movimientoCaja/DeudasPersonalPagoEspecializado/usePagarDeudasPersonalMultiple";
 import PagoDeudasTributariasEspecializadoForm from "../../components/movimientoCaja/DeudasTributariasPagoEspecializado/PagoDeudasTributariasEspecializadoForm";
@@ -90,6 +91,8 @@ const TesoreriaPendientes = () => {
   const [asignacionSeleccionada, setAsignacionSeleccionada] = useState(null);
   // Pago múltiple (especializado) de Deudas con Personal y de Deudas Tributarias
   const [seleccionDeudas, setSeleccionDeudas] = useState([]);
+  // Préstamos al personal: operación en curso { modo: "DESEMBOLSO" | "COBRO", prestamoPersonalId } (null = cerrado)
+  const [operacionPrestamoPersonal, setOperacionPrestamoPersonal] = useState(null);
   // Copia de las deudas al abrir el diálogo (null = cerrado): el formulario no debe verse afectado por recargas
   const [deudasPagoMultiple, setDeudasPagoMultiple] = useState(null);
   // Qué formulario de pago múltiple se abrió: "PERSONAL" | "TRIBUTARIA"
@@ -934,6 +937,8 @@ const TesoreriaPendientes = () => {
           tipoDeuda={filtros.tipoDeuda}
           seleccion={deudasSeleccionadas}
           onSeleccionChange={setSeleccionDeudas}
+          onDesembolsarPrestamoPersonal={(fila) => setOperacionPrestamoPersonal({ modo: "DESEMBOLSO", prestamoPersonalId: fila.prestamoPersonal.id })}
+          onCobrarCuotaPrestamoPersonal={(fila) => setOperacionPrestamoPersonal({ modo: "COBRO", prestamoPersonalId: fila.prestamoPersonal.id })}
           toast={toast}
           onAsientoPrevioEliminado={recargarPendientes}
         />
@@ -1045,6 +1050,24 @@ const TesoreriaPendientes = () => {
             toast={toast}
           />
         </Dialog>
+      )}
+
+      {/* Préstamos al personal: desembolso y cobro de cuotas */}
+      {operacionPrestamoPersonal && (
+        <PrestamoPersonalOperacionDialog
+          visible
+          modo={operacionPrestamoPersonal.modo}
+          prestamoPersonalId={operacionPrestamoPersonal.prestamoPersonalId}
+          mediosPago={mediosPago}
+          tiposMovimiento={tiposMovimiento}
+          toast={toast}
+          onHide={() => setOperacionPrestamoPersonal(null)}
+          onGuardado={() => {
+            setOperacionPrestamoPersonal(null);
+            recargarPendientes();
+            recargarSaldos();
+          }}
+        />
       )}
 
       {/* Diálogo de cobro múltiple (especializado) de facturas de un cliente */}

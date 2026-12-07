@@ -1,0 +1,35 @@
+// src/api/recursosHumanos/prestamoPersonal.js
+// Préstamos al personal (sin interés): solicitud, aprobación, desembolso y cobro de cuotas.
+// Las fechas se envían con toISOString() (medianoche local), nunca como texto YYYY-MM-DD.
+
+import axios from "axios";
+import { useAuthStore } from "../../shared/stores/useAuthStore";
+
+const API_URL = `${import.meta.env.VITE_API_URL}/recursos-humanos/prestamos-personal`;
+
+function getAuthHeaders() {
+  const token = useAuthStore.getState().token;
+  return { Authorization: `Bearer ${token}` };
+}
+
+const get = async (ruta = "", params) => (await axios.get(`${API_URL}${ruta}`, { headers: getAuthHeaders(), params })).data;
+const post = async (ruta = "", datos = {}) => (await axios.post(`${API_URL}${ruta}`, datos, { headers: getAuthHeaders() })).data;
+
+/** Lista de préstamos. Params: empresaId, personalId, estado (BORRADOR, APROBADO, DESEMBOLSADO, CANCELADO, ANULADO). */
+export const getPrestamosPersonal = (params) => get("", params);
+export const getPrestamoPersonalPorId = (id) => get(`/${id}`);
+/** Cronograma de cuotas sin guardar (valida plazo y frecuencia). Body: empresaId, personalId, monedaId, montoPrestamo, numeroCuotas, periodicidadDias, fechaPrimeraCuota. */
+export const simularCronogramaPrestamo = (datos) => post("/simular", datos);
+export const crearPrestamoPersonal = (datos) => post("", datos);
+export const actualizarPrestamoPersonal = async (id, datos) => (await axios.put(`${API_URL}/${id}`, datos, { headers: getAuthHeaders() })).data;
+export const aprobarPrestamoPersonal = (id) => post(`/${id}/aprobar`);
+export const anularPrestamoPersonal = (id) => post(`/${id}/anular`);
+
+/** Tesorería: desembolsa un préstamo aprobado (egreso de caja con asiento). */
+export const desembolsarPrestamoPersonal = (datos) => post("/desembolsar", datos);
+/** Tesorería: cobra una o varias cuotas (CRUCE_SUELDO o PAGO_BANCO). */
+export const cobrarCuotasPrestamoPersonal = (datos) => post("/cobrar", datos);
+/** Revierte un cobro por cruce contra el sueldo (los pagos al banco se revierten por operación en Tesorería). */
+export const revertirCobroCruceSueldo = (cobroId) => post(`/cobros/${cobroId}/revertir`);
+/** Deudas de sueldos/salarios pendientes del trabajador (candidatas al cruce). Params: personalId, empresaId, monedaId. */
+export const getDeudasParaCruce = (params) => get("/deudas-cruce", params);
