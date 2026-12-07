@@ -938,7 +938,7 @@ const TesoreriaPendientes = () => {
           seleccion={deudasSeleccionadas}
           onSeleccionChange={setSeleccionDeudas}
           onDesembolsarPrestamoPersonal={(fila) => setOperacionPrestamoPersonal({ modo: "DESEMBOLSO", prestamoPersonalId: fila.prestamoPersonal.id })}
-          onCobrarCuotaPrestamoPersonal={(fila) => setOperacionPrestamoPersonal({ modo: "COBRO", prestamoPersonalId: fila.prestamoPersonal.id })}
+          onCobrarCuotaPrestamoPersonal={(fila, cuotaIds) => setOperacionPrestamoPersonal({ modo: "COBRO", prestamoPersonalId: fila.prestamoPersonal.id, cuotaIds })}
           toast={toast}
           onAsientoPrevioEliminado={recargarPendientes}
         />
@@ -1058,6 +1058,7 @@ const TesoreriaPendientes = () => {
           visible
           modo={operacionPrestamoPersonal.modo}
           prestamoPersonalId={operacionPrestamoPersonal.prestamoPersonalId}
+          cuotaIdsIniciales={operacionPrestamoPersonal.cuotaIds}
           mediosPago={mediosPago}
           tiposMovimiento={tiposMovimiento}
           toast={toast}

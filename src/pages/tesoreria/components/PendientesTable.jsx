@@ -168,6 +168,9 @@ const PendientesTable = ({
   // Deudas con Personal: neto por trabajador y planilla (true) o deuda por deuda (false), y filas desplegadas del neto
   const [agruparPorTrabajador, setAgruparPorTrabajador] = React.useState(true);
   const [filasExpandidas, setFilasExpandidas] = React.useState(null);
+  // Cuotas de préstamos al personal: filas expandidas y cuotas marcadas por préstamo (id del grupo -> filas de cuota)
+  const [prestamosExpandidos, setPrestamosExpandidos] = React.useState(null);
+  const [cuotasMarcadas, setCuotasMarcadas] = React.useState({});
   // Templates
   const tipoTemplate = (rowData) => {
     return (
@@ -689,10 +692,86 @@ const PendientesTable = ({
     </DataTable>
   );
 
+  // ── Cuotas de préstamos al personal: una sola línea por préstamo; al expandir se ven sus cuotas y se marcan una, varias o todas ──
+  const esCuotasPersonal = claveCaso === "PRESTAMOS_PERSONAL_CUOTAS";
+  const gruposPrestamo = [];
+  if (esCuotasPersonal) {
+    const porPrestamo = new Map();
+    for (const fila of pendientes) {
+      const id = fila.prestamoPersonal?.id;
+      if (!porPrestamo.has(id)) porPrestamo.set(id, []);
+      porPrestamo.get(id).push(fila);
+    }
+    for (const [id, cuotas] of porPrestamo) {
+      cuotas.sort((a, b) => new Date(a.fechaVencimiento) - new Date(b.fechaVencimiento));
+      gruposPrestamo.push({
+        ...cuotas[0],
+        id: `prestamo-personal-${id}`,
+        documentoNumero: cuotas[0].prestamoPersonal.numeroPrestamo,
+        cuotasPendientes: cuotas,
+        // Saldo total y próximo vencimiento del préstamo
+        saldoPendiente: cuotas.reduce((suma, c) => suma + Number(c.saldoPendiente), 0),
+        fechaVencimiento: cuotas[0].fechaVencimiento,
+      });
+    }
+  }
+  const cuotasDeGrupo = (g) => cuotasMarcadas[g.id] || [];
+  const cobrarCuotas = (g, filas) => onCobrarCuotaPrestamoPersonal?.(g, filas.map((c) => c.cuotaPrestamoPersonal.id));
+
   return (
     <>
     {interruptorVista}
-    {vistaAgrupada ? (
+    {esCuotasPersonal ? (
+      <DataTable
+        value={gruposPrestamo}
+        loading={loading}
+        dataKey="id"
+        expandedRows={prestamosExpandidos}
+        onRowToggle={(e) => setPrestamosExpandidos(e.data)}
+        rowExpansionTemplate={(g) => (
+          <div style={{ padding: "0.5rem 1rem" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+              <strong>Cuotas pendientes de {g.documentoNumero}</strong>
+              <Button label="Seleccionar todas" icon="pi pi-check-square" size="small" outlined type="button" onClick={() => setCuotasMarcadas((m) => ({ ...m, [g.id]: g.cuotasPendientes }))} />
+              <Button label={`Cobrar seleccionadas (${cuotasDeGrupo(g).length})`} icon="pi pi-wallet" size="small" severity="info" type="button" disabled={cuotasDeGrupo(g).length === 0 || !permisos.puedeCrear} onClick={() => cobrarCuotas(g, cuotasDeGrupo(g))} />
+            </div>
+            <DataTable
+              value={g.cuotasPendientes}
+              dataKey="id"
+              selection={cuotasDeGrupo(g)}
+              onSelectionChange={(e) => setCuotasMarcadas((m) => ({ ...m, [g.id]: e.value }))}
+              size="small"
+              showGridlines
+            >
+              <Column selectionMode="multiple" style={{ width: "3rem" }} />
+              <Column header="Cuota" body={(c) => c.documentoNumero.split(" - ").pop()} />
+              <Column header="F. Vencimiento" body={fechaVencimientoTemplate} style={{ width: "140px", textAlign: "center" }} />
+              <Column header="Saldo pendiente" body={montoTemplate} style={{ width: "180px" }} />
+              <Column header="Estado" body={estadoTemplate} style={{ width: "120px" }} />
+            </DataTable>
+          </div>
+        )}
+        paginator
+        rows={20}
+        rowsPerPageOptions={[10, 20, 50, 100]}
+        emptyMessage="No hay cuotas de préstamos al personal pendientes"
+        stripedRows
+        showGridlines
+        size="small"
+        style={{ fontSize: getResponsiveFontSize() }}
+      >
+        <Column expander style={{ width: "3rem" }} />
+        <Column header="Préstamo" body={(g) => <span><strong>{g.documentoNumero}</strong> · {g.cuotasPendientes.length} cuota(s) pendiente(s)</span>} style={{ width: "280px" }} />
+        <Column header="Personal" body={personalTemplate} style={{ width: "260px" }} />
+        <Column header="Próx. vencimiento" body={fechaVencimientoTemplate} style={{ width: "140px", textAlign: "center" }} />
+        <Column header="Saldo del préstamo" body={montoTemplate} style={{ width: "180px" }} />
+        <Column
+          header="Acciones"
+          style={{ width: "180px" }}
+          body={(g) => (permisos.puedeCrear ? <Button label="Cobrar todo" icon="pi pi-wallet" className="p-button-sm p-button-info" type="button" onClick={() => cobrarCuotas(g, g.cuotasPendientes)} tooltip="Cobrar todas las cuotas del préstamo (o expanda para elegir algunas)" tooltipOptions={{ position: "left" }} /> : null)}
+        />
+      </DataTable>
+    ) : vistaAgrupada ? (
       <>
         <h4 style={{ margin: "0.5rem 0" }}>Neto a pagar por trabajador y planilla</h4>
         <DataTable

@@ -27,7 +27,7 @@ const TIPOS_COBRO = [
 ];
 const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 5 };
 
-export default function PrestamoPersonalOperacionDialog({ visible, modo, prestamoPersonalId, mediosPago = [], tiposMovimiento = [], toast, onHide, onGuardado }) {
+export default function PrestamoPersonalOperacionDialog({ visible, modo, prestamoPersonalId, cuotaIdsIniciales = null, mediosPago = [], tiposMovimiento = [], toast, onHide, onGuardado }) {
   const esDesembolso = modo === "DESEMBOLSO";
   const [prestamo, setPrestamo] = useState(null);
   const [tipoCobro, setTipoCobro] = useState("CRUCE_SUELDO");
@@ -55,7 +55,9 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
       .then((p) => {
         setPrestamo(p);
         const pendientes = (p.cuotas || []).filter((c) => Number(c.saldoPendiente) > 0);
-        setCuotasSeleccionadas(pendientes.slice(0, 1));
+        // Las cuotas marcadas en la tabla de Tesorería llegan preseleccionadas; sin marcas, la primera pendiente
+        const marcadas = cuotaIdsIniciales ? pendientes.filter((c) => cuotaIdsIniciales.some((id) => String(id) === String(c.id))) : [];
+        setCuotasSeleccionadas(marcadas.length > 0 ? marcadas : pendientes.slice(0, 1));
       })
       .catch((error) => setAviso(mensajeDeError(error, "No se pudo cargar el préstamo")));
   }, [visible, prestamoPersonalId]);
