@@ -868,6 +868,12 @@ export default function Dashboard() {
           tab: "operaciones",
         },
         {
+          label: "Préstamos al Personal",
+          key: "prestamoPersonal",
+          icon: "pi-wallet",
+          tab: "operaciones",
+        },
+        {
           label: "Contratos de Personal",
           key: "contratoPersonal",
           icon: "pi-file-edit",
