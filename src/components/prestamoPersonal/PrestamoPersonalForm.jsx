@@ -53,7 +53,7 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
 
   // Con cronograma calculado se envían también los montos de cuota (editables); al simular se pide el cronograma original
   const datos = ({ conCuotas = true } = {}) => ({
-    ...(conCuotas && cronograma.length > 0 ? { cuotas: cronograma.map((c) => ({ numeroCuota: c.numeroCuota, montoCuota: c.montoCuota })) } : {}),
+    ...(conCuotas && cronograma.length > 0 ? { cuotas: cronograma.map((c) => ({ numeroCuota: c.numeroCuota, montoCuota: c.montoCuota, fechaVencimiento: new Date(c.fechaVencimiento).toISOString() })) } : {}),
     empresaId,
     personalId,
     monedaId,
@@ -80,6 +80,8 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
 
   // El usuario puede cambiar el monto de cualquier cuota (p. ej. una última cuota mayor); la suma debe seguir siendo el monto del préstamo
   const editarMontoCuota = (numeroCuota, valor) => setCronograma((actual) => actual.map((c) => (c.numeroCuota === numeroCuota ? { ...c, montoCuota: valor || 0 } : c)));
+  // Las fechas también se pueden ajustar (las quincenas reales no siempre caen en el 15 o el último día del mes); el servidor exige que sean crecientes
+  const editarFechaCuota = (numeroCuota, fecha) => setCronograma((actual) => actual.map((c) => (c.numeroCuota === numeroCuota ? { ...c, fechaVencimiento: fecha } : c)));
   const sumaCuotas = Math.round(cronograma.reduce((s, c) => s + Number(c.montoCuota), 0) * 100) / 100;
   const diferencia = Math.round((sumaCuotas - Number(monto || 0)) * 100) / 100;
   const cuotasCuadran = cronograma.length > 0 && Math.abs(diferencia) < 0.01 && cronograma.every((c) => Number(c.montoCuota) > 0);
@@ -138,7 +140,17 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
       <h4 style={{ margin: "8px 0" }}>Cronograma de pagos</h4>
       <DataTable value={cronograma} size="small" showGridlines stripedRows emptyMessage="Calcule el cronograma para revisarlo antes de guardar">
         <Column field="numeroCuota" header="Cuota" style={{ width: 80, textAlign: "center" }} />
-        <Column header="Vencimiento" body={(c) => formatearFecha(c.fechaVencimiento)} style={{ width: 140 }} />
+        <Column
+          header="Vencimiento"
+          style={{ width: 170 }}
+          body={(c) =>
+            readOnly ? (
+              formatearFecha(c.fechaVencimiento)
+            ) : (
+              <Calendar value={new Date(c.fechaVencimiento)} onChange={(e) => e.value && editarFechaCuota(c.numeroCuota, e.value)} dateFormat="dd/mm/yy" showIcon />
+            )
+          }
+        />
         <Column
           header="Monto"
           style={{ textAlign: "right", width: 180 }}
