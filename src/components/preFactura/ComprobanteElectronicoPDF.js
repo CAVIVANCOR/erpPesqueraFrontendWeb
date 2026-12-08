@@ -30,19 +30,19 @@ const TITULO_TIPO = {
 
 // Las fuentes estándar de PDF solo dibujan Latin-1: cualquier otro carácter (emojis, comillas tipográficas...) haría fallar
 // la generación, así que se reemplaza por un espacio. También se quitan los saltos de línea.
-const limpiar = (texto) =>
+export const limpiar = (texto) =>
   String(texto ?? "")
     .replace(/[\r\n\t]+/g, " ")
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, " ");
 
-const formatearFecha = (fecha) => {
+export const formatearFecha = (fecha) => {
   if (!fecha) return "-";
   const d = new Date(fecha);
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 };
 
 // pdf-lib no parte el texto solo: se divide en líneas que quepan en el ancho dado (una palabra muy larga se corta)
-const ajustarTexto = (texto, font, size, ancho) => {
+export const ajustarTexto = (texto, font, size, ancho) => {
   const lineas = [];
   let actual = "";
   for (const palabra of limpiar(texto).split(" ").filter(Boolean)) {
@@ -68,7 +68,7 @@ const ajustarTexto = (texto, font, size, ancho) => {
   return lineas.length ? lineas : [""];
 };
 
-const incrustarLogo = async (pdfDoc, empresa) => {
+export const incrustarLogo = async (pdfDoc, empresa) => {
   if (!empresa?.logo || !empresa?.id) return null;
   try {
     const respuesta = await fetch(`${import.meta.env.VITE_API_URL}/empresas-logo/${empresa.id}/logo`);
