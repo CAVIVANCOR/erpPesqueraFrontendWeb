@@ -76,6 +76,7 @@ const validationSchema = yup.object().shape({
     .required("La razón social es requerida")
     .max(255, "Máximo 255 caracteres"),
   nombreComercial: yup.string().max(255, "Máximo 255 caracteres"),
+  registroMtc: yup.string().nullable().max(30, "Máximo 30 caracteres"),
   agrupacionEntidadId: yup.number(),
   esCliente: yup.boolean(),
   esProveedor: yup.boolean(),
@@ -153,6 +154,7 @@ const EntidadComercialForm = ({
       numeroDocumento: "",
       razonSocial: "",
       nombreComercial: "", // Cambiar de null a ""
+      registroMtc: "",
       codigoErpFinanciero: "", // Cambiar de null a ""
       observaciones: "", // Cambiar de null a ""
       esCliente: false,
@@ -252,6 +254,7 @@ const EntidadComercialForm = ({
         formaPagoId: entidadComercial.formaPagoId,
         razonSocial: entidadComercial.razonSocial,
         nombreComercial: entidadComercial.nombreComercial,
+        registroMtc: entidadComercial.registroMtc || "",
         agrupacionEntidadId: entidadComercial.agrupacionEntidadId,
         esCliente: entidadComercial.esCliente,
         esProveedor: entidadComercial.esProveedor,
@@ -336,6 +339,7 @@ const EntidadComercialForm = ({
       setValue("numeroDocumento", entidadComercial.numeroDocumento || "");
       setValue("razonSocial", entidadComercial.razonSocial || "");
       setValue("nombreComercial", entidadComercial.nombreComercial || "");
+      setValue("registroMtc", entidadComercial.registroMtc || "");
       setValue(
         "codigoErpFinanciero",
         entidadComercial.codigoErpFinanciero || "",
@@ -503,6 +507,7 @@ const EntidadComercialForm = ({
         numeroDocumento: data.numeroDocumento?.trim().toUpperCase(),
         razonSocial: data.razonSocial?.trim().toUpperCase(),
         nombreComercial: data.nombreComercial?.trim().toUpperCase() || null,
+        registroMtc: data.registroMtc?.trim().toUpperCase() || null,
         codigoErpFinanciero:
           data.codigoErpFinanciero?.trim().toUpperCase() || null,
         observaciones: data.observaciones?.trim().toUpperCase() || null,

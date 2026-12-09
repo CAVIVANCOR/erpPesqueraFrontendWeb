@@ -27,6 +27,8 @@ export default function VehiculoEntidadForm({
   const [capacidadTon, setCapacidadTon] = React.useState(defaultValues.capacidadTon || null);
   const [numeroSerie, setNumeroSerie] = React.useState(defaultValues.numeroSerie || '');
   const [numeroMotor, setNumeroMotor] = React.useState(defaultValues.numeroMotor || '');
+  // TUCE o certificado de habilitación vehicular (se informa en la guía de remisión electrónica)
+  const [tuceCertificado, setTuceCertificado] = React.useState(defaultValues.tuceCertificado || '');
   const [activoId, setActivoId] = React.useState(defaultValues.activoId || null);
   const [observaciones, setObservaciones] = React.useState(defaultValues.observaciones || '');
   const [cesado, setCesado] = React.useState(defaultValues.cesado !== undefined ? defaultValues.cesado : false);
@@ -42,6 +44,7 @@ export default function VehiculoEntidadForm({
     setCapacidadTon(defaultValues.capacidadTon ? Number(defaultValues.capacidadTon) : null);
     setNumeroSerie(defaultValues.numeroSerie || '');
     setNumeroMotor(defaultValues.numeroMotor || '');
+    setTuceCertificado(defaultValues.tuceCertificado || '');
     setActivoId(defaultValues.activoId ? Number(defaultValues.activoId) : null);
     setObservaciones(defaultValues.observaciones || '');
     setCesado(defaultValues.cesado !== undefined ? defaultValues.cesado : false);
@@ -60,6 +63,7 @@ export default function VehiculoEntidadForm({
       capacidadTon,
       numeroSerie,
       numeroMotor,
+      tuceCertificado: tuceCertificado.trim() || null,
       activoId: activoId ? Number(activoId) : null,
       observaciones,
       cesado
@@ -208,6 +212,18 @@ export default function VehiculoEntidadForm({
               id="numeroMotor" 
               value={numeroMotor} 
               onChange={e => setNumeroMotor(e.target.value)} 
+              disabled={loading}
+            />
+          </div>
+        </div>
+        <div className="p-col-12 p-md-6">
+          <div className="p-field">
+            <label htmlFor="tuceCertificado">TUCE o Certificado de Habilitación Vehicular</label>
+            <InputText
+              id="tuceCertificado"
+              value={tuceCertificado}
+              onChange={e => setTuceCertificado(e.target.value.toUpperCase())}
+              maxLength={30}
               disabled={loading}
             />
           </div>

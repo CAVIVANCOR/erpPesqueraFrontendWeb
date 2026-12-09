@@ -139,6 +139,11 @@ export default function Empresas({ ruta }) {
         facturacionElectronicaUsuario: data.facturacionElectronicaUsuario,
         facturacionElectronicaEntorno: data.facturacionElectronicaEntorno,
         facturacionElectronicaBoletaModo: data.facturacionElectronicaBoletaModo,
+        // Guías de remisión electrónicas (API SUNAT)
+        greSolUsuario: data.greSolUsuario,
+        greSolClave: data.greSolClave,
+        greClientId: data.greClientId,
+        greClientSecret: data.greClientSecret,
         // Campos SUNAT SIRE
         sunatUsuarioSol: data.sunatUsuarioSol,
         sunatClaveSol: data.sunatClaveSol,

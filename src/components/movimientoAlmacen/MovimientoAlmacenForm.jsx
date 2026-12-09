@@ -29,6 +29,10 @@ import { getParametrosAprobador } from "../../api/parametroAprobador";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import EntidadComercialSelector from "../common/EntidadComercialSelector";
 import AsientoContableManager from "../common/AsientoContableManager";
+import GuiaRemisionElectronicaPanel from "../guiaRemision/GuiaRemisionElectronicaPanel";
+import ConductorEntidadDialog from "../guiaRemision/ConductorEntidadDialog";
+import { getConductoresEntidad } from "../../api/guiaRemision";
+import { getMovimientoAlmacenPorId as getMovimientoParaGuia } from "../../api/movimientoAlmacen";
 
 export default function MovimientoAlmacenForm({
   isEdit,
@@ -128,6 +132,21 @@ export default function MovimientoAlmacenForm({
   const [vehiculoId, setVehiculoId] = useState(
     defaultValues.vehiculoId || null,
   );
+  // Guía de remisión electrónica: conductor del traslado y estado de la guía ante SUNAT (se refresca tras generarla o consultarla)
+  const [conductorId, setConductorId] = useState(defaultValues.conductorId || null);
+  const [conductores, setConductores] = useState([]);
+  const [mostrarConductorDialog, setMostrarConductorDialog] = useState(false);
+  const [guia, setGuia] = useState(defaultValues);
+  // El conductor pertenece al transportista (modalidad pública) o, sin transportista, a la propia empresa
+  const entidadConductorId = transportistaId || (empresas || []).find((e) => Number(e.id) === Number(defaultValues.empresaId))?.entidadComercialId || null;
+  const cargarConductores = () => {
+    if (!entidadConductorId) return setConductores([]);
+    getConductoresEntidad({ entidadComercialId: entidadConductorId }).then((data) => setConductores(data || [])).catch(() => setConductores([]));
+  };
+  useEffect(cargarConductores, [entidadConductorId]);
+  const refrescarGuia = async () => {
+    if (defaultValues?.id) setGuia(await getMovimientoParaGuia(defaultValues.id));
+  };
   const [agenciaEnvioId, setAgenciaEnvioId] = useState(
     defaultValues.agenciaEnvioId || null,
   );
@@ -776,6 +795,7 @@ export default function MovimientoAlmacenForm({
       fechaGuiaSunat,
       transportistaId: transportistaId ? Number(transportistaId) : null,
       vehiculoId: vehiculoId ? Number(vehiculoId) : null,
+      conductorId: conductorId ? Number(conductorId) : null,
       agenciaEnvioId: agenciaEnvioId ? Number(agenciaEnvioId) : null,
       dirAgenciaEnvioId: dirAgenciaEnvioId ? Number(dirAgenciaEnvioId) : null,
       personalRespAlmacen: personalRespAlmacen
@@ -1580,7 +1600,41 @@ export default function MovimientoAlmacenForm({
                   style={{ fontWeight: "bold", textTransform: "uppercase" }}
                 />
               </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="conductorId">Conductor (guía de remisión)</label>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <Dropdown
+                    id="conductorId"
+                    value={conductorId ? Number(conductorId) : null}
+                    options={conductores.map((c) => ({ label: `${c.apellidos} ${c.nombres} - ${c.numeroDocumento}`, value: Number(c.id) }))}
+                    onChange={(e) => setConductorId(e.value)}
+                    placeholder="Seleccionar conductor"
+                    disabled={loading}
+                    showClear
+                    filter
+                    style={{ flex: 1, fontWeight: "bold", textTransform: "uppercase" }}
+                  />
+                  <Button type="button" icon="pi pi-plus" outlined onClick={() => setMostrarConductorDialog(true)} disabled={loading} tooltip="Nuevo conductor" />
+                </div>
+              </div>
             </div>
+            <ConductorEntidadDialog
+              visible={mostrarConductorDialog}
+              entidadComercialId={entidadConductorId}
+              onHide={() => setMostrarConductorDialog(false)}
+              onCreado={(conductor) => {
+                setMostrarConductorDialog(false);
+                setConductorId(Number(conductor.id));
+                cargarConductores();
+              }}
+            />
+
+            {/* Guía de remisión electrónica: se emite con los datos guardados del movimiento */}
+            {isEdit && defaultValues?.id && (
+              <div style={{ marginTop: 10 }}>
+                <GuiaRemisionElectronicaPanel movimiento={guia} toast={toast} onActualizado={refrescarGuia} deshabilitado={loading} />
+              </div>
+            )}
 
             {/* Información de Agencia de Envío */}
             <div

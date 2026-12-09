@@ -93,6 +93,11 @@ const schema = Yup.object().shape({
   facturacionElectronicaBoletaModo: Yup.string()
     .oneOf(["INDIVIDUAL", "RESUMEN_DIARIO"], "Modo de envío de boletas no válido")
     .required("El modo de envío de boletas es obligatorio"),
+  // Guías de remisión electrónicas: credenciales OAuth2 del propio RUC en la API de SUNAT (obligatorias en producción, opcionales en demo)
+  greSolUsuario: Yup.string().nullable().max(40, "El usuario SOL no puede exceder 40 caracteres"),
+  greSolClave: Yup.string().nullable().max(120, "La clave SOL no puede exceder 120 caracteres"),
+  greClientId: Yup.string().nullable().max(80, "El Client ID no puede exceder 80 caracteres"),
+  greClientSecret: Yup.string().nullable().max(120, "El Client Secret no puede exceder 120 caracteres"),
   // Campos SUNAT SIRE
   sunatUsuarioSol: Yup.string().nullable().max(100, "Máximo 100 caracteres"),
   sunatClaveSol: Yup.string().nullable().max(100, "Máximo 100 caracteres"),
@@ -301,6 +306,10 @@ export default function EmpresaForm({
       facturacionElectronicaUsuario: defaultValues.facturacionElectronicaUsuario ?? null,
       facturacionElectronicaEntorno: defaultValues.facturacionElectronicaEntorno ?? "DEMO",
       facturacionElectronicaBoletaModo: defaultValues.facturacionElectronicaBoletaModo ?? "INDIVIDUAL",
+      greSolUsuario: defaultValues.greSolUsuario ?? null,
+      greSolClave: defaultValues.greSolClave ?? null,
+      greClientId: defaultValues.greClientId ?? null,
+      greClientSecret: defaultValues.greClientSecret ?? null,
       sunatUsuarioSol: defaultValues.sunatUsuarioSol ?? null,
       sunatClaveSol: defaultValues.sunatClaveSol ?? null,
       sunatClientId: defaultValues.sunatClientId ?? null,
@@ -1476,6 +1485,51 @@ export default function EmpresaForm({
                   La anulación de una boleta siempre se informa por resumen diario.
                 </small>
               </div>
+            </div>
+          </div>
+
+          {/* SECCIÓN: GUÍAS DE REMISIÓN ELECTRÓNICAS (API SUNAT). Smart PSE no guarda estas credenciales: el ERP las envía en cada petición */}
+          <div
+            style={{
+              padding: 24,
+              border: "2px solid #ff9800",
+              borderRadius: 12,
+              backgroundColor: "#fff8e1",
+              marginBottom: 24,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
+              <i className="pi pi-truck" style={{ fontSize: "1.5em", color: "#f57c00" }}></i>
+              <h3 style={{ margin: 0, color: "#f57c00" }}>Guías de Remisión Electrónicas (API SUNAT)</h3>
+            </div>
+            <small style={{ display: "block", color: "#e65100", marginBottom: 12 }}>
+              Usuario secundario SOL con el perfil "Envío de Guías de Remisión Electrónicas" y credenciales de la API SUNAT (SOL &gt; API SUNAT &gt; Gestión Credenciales).
+              Obligatorias en Producción; en Demo son opcionales. Un solo juego sirve para la guía remitente y la de transportista.
+            </small>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+              {[
+                { campo: "greSolUsuario", etiqueta: "Usuario SOL secundario", ayuda: "Sin el RUC: el sistema lo antepone al enviar", password: false },
+                { campo: "greSolClave", etiqueta: "Clave SOL del usuario secundario", ayuda: "Se oculta por seguridad", password: true },
+                { campo: "greClientId", etiqueta: "Client ID (API SUNAT)", ayuda: "Se genera una sola vez en SOL > API SUNAT", password: false },
+                { campo: "greClientSecret", etiqueta: "Client Secret (API SUNAT)", ayuda: "Se oculta por seguridad", password: true },
+              ].map(({ campo, etiqueta, ayuda, password }) => (
+                <div key={campo}>
+                  <label htmlFor={campo}>
+                    {etiqueta} {!esSuperUsuario && <span style={{ color: "#e91e63", fontSize: "0.85em" }}>(Solo SuperUsuario)</span>}
+                  </label>
+                  <InputText
+                    id={campo}
+                    {...register(campo)}
+                    type={password ? "password" : "text"}
+                    autoComplete="new-password"
+                    className={errors[campo] ? "p-invalid" : ""}
+                    disabled={readOnly || !esSuperUsuario}
+                    style={{ fontWeight: "bold", backgroundColor: !esSuperUsuario ? "#f5f5f5" : undefined, cursor: !esSuperUsuario ? "not-allowed" : undefined }}
+                  />
+                  {errors[campo] && <small className="p-error">{errors[campo].message}</small>}
+                  <small style={{ display: "block", color: "#666", marginTop: 4 }}>{ayuda}</small>
+                </div>
+              ))}
             </div>
           </div>
 

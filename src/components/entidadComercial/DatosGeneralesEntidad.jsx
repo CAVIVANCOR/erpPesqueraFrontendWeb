@@ -660,6 +660,25 @@ const DatosGeneralesEntidad = ({
             />
             {getFormErrorMessage("nombreComercial")}
           </div>
+          <div style={{ flex: 1 }}>
+            <label htmlFor="registroMtc">N° Registro MTC (transportista)</label>
+            <Controller
+              name="registroMtc"
+              control={control}
+              render={({ field }) => (
+                <InputText
+                  id="registroMtc"
+                  value={field.value ?? ""}
+                  onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                  style={{ fontWeight: "bold", textTransform: "uppercase" }}
+                  className={getFieldClass("registroMtc")}
+                  maxLength={30}
+                  disabled={readOnly || loading}
+                />
+              )}
+            />
+            {getFormErrorMessage("registroMtc")}
+          </div>
 
         </div>
         <div

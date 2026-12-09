@@ -30,6 +30,8 @@ export default function ConceptoMovAlmacenForm({
   const [kardexDestino, setKardexDestino] = React.useState(defaultValues.llevaKardexDestino || false);
   const [custodia, setCustodia] = React.useState(defaultValues.esCustodia || false);
   const [activo, setActivo] = React.useState(defaultValues.activo !== undefined ? defaultValues.activo : true);
+  // Motivo de traslado (catálogo 20 de SUNAT) que lleva la guía de remisión electrónica de los movimientos con este concepto
+  const [codigoMotivoTraslado, setCodigoMotivoTraslado] = React.useState(defaultValues.codigoMotivoTrasladoSunat || null);
 
   React.useEffect(() => {
     setTipoConceptoId(defaultValues.tipoConceptoId || null);
@@ -80,6 +82,7 @@ export default function ConceptoMovAlmacenForm({
       llevaKardexOrigen: kardexOrigen,
       llevaKardexDestino: kardexDestino,
       esCustodia: custodia,
+      codigoMotivoTrasladoSunat: codigoMotivoTraslado || null,
       activo
     });
   };
@@ -209,6 +212,36 @@ export default function ConceptoMovAlmacenForm({
               style={{ fontWeight: 'bold' }}
               maxLength={200}
               required
+            />
+          </div>
+        </div>
+        <div className="p-col-12">
+          <div className="p-field">
+            <label htmlFor="codigoMotivoTrasladoSunat">Motivo de traslado SUNAT (guía de remisión)</label>
+            <Dropdown
+              id="codigoMotivoTrasladoSunat"
+              value={codigoMotivoTraslado}
+              options={[
+                { label: "01 - Venta", value: "01" },
+                { label: "02 - Compra", value: "02" },
+                { label: "03 - Venta con entrega a terceros", value: "03" },
+                { label: "04 - Traslado entre establecimientos de la misma empresa", value: "04" },
+                { label: "05 - Consignación", value: "05" },
+                { label: "06 - Devolución", value: "06" },
+                { label: "07 - Recojo de bienes transformados", value: "07" },
+                { label: "08 - Importación", value: "08" },
+                { label: "09 - Exportación", value: "09" },
+                { label: "13 - Otros", value: "13" },
+                { label: "14 - Venta sujeta a confirmación del comprador", value: "14" },
+                { label: "17 - Traslado de bienes para transformación", value: "17" },
+                { label: "18 - Traslado emisor itinerante CP", value: "18" },
+                { label: "19 - Traslado a zona primaria", value: "19" },
+              ]}
+              onChange={(e) => setCodigoMotivoTraslado(e.value)}
+              placeholder="Sin guía de remisión electrónica"
+              disabled={loading || readOnly}
+              showClear
+              style={{ fontWeight: 'bold' }}
             />
           </div>
         </div>
