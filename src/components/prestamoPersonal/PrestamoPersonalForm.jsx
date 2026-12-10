@@ -104,6 +104,8 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
 
   return (
     <div>
+      {prestamo?.esLocador && <Message severity="info" text="Préstamo a LOCADOR DE SERVICIOS: va a la cuenta 169901 y sus cuotas se cruzan contra su recibo por honorarios o se cobran en banco." style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
+      {!prestamo && <Message severity="info" text="Si el trabajador tiene tipo de contrato LOCACION DE SERVICIOS, el préstamo se registra automáticamente como de locador: cuenta 169901, solo en soles, y sus cuotas se cruzan contra su recibo por honorarios." style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       <div className="p-fluid formgrid grid">
         <div className="field col-12">

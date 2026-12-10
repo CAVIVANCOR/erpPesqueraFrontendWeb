@@ -33,6 +33,10 @@ import { mensajeDeError } from "../utils/mensajeError";
 
 const OPCIONES_ESTADO = ["BORRADOR", "APROBADO", "DESEMBOLSADO", "CANCELADO", "ANULADO"].map((e) => ({ label: e, value: e }));
 const dinero = (valor) => Number(valor || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const OPCIONES_TIPO = [
+  { label: "Personal en planilla", value: "PLANILLA" },
+  { label: "Locadores de servicios", value: "LOCADOR" },
+];
 const nombreEstado = (estado) => estado?.descripcion?.replace("PRESTAMO PERSONAL: ", "") || "";
 
 const PrestamoPersonal = ({ ruta }) => {
@@ -45,6 +49,8 @@ const PrestamoPersonal = ({ ruta }) => {
   const [guardando, setGuardando] = useState(false);
   const [empresaId, setEmpresaId] = useState(null);
   const [estadoFiltro, setEstadoFiltro] = useState(null);
+  // Tipo de beneficiario: personal en planilla o locador de servicios (recibos por honorarios, cuenta 169901)
+  const [tipoFiltro, setTipoFiltro] = useState(null);
   const [globalFilter, setGlobalFilter] = useState("");
   const [visible, setVisible] = useState(false);
   const [seleccionado, setSeleccionado] = useState(null);
@@ -55,7 +61,7 @@ const PrestamoPersonal = ({ ruta }) => {
 
   useEffect(() => {
     cargarDatos();
-  }, [empresaId, estadoFiltro]);
+  }, [empresaId, estadoFiltro, tipoFiltro]);
 
   const mostrarError = (error, accion) => toast.current?.show({ severity: "error", summary: "Error", detail: mensajeDeError(error, accion), life: 8000 });
   const denegar = (accion) => toast.current?.show({ severity: "warn", summary: "Acceso Denegado", detail: `No tiene permisos para ${accion}`, life: 3000 });
@@ -67,7 +73,7 @@ const PrestamoPersonal = ({ ruta }) => {
     }
     try {
       setLoading(true);
-      setPrestamos((await getPrestamosPersonal({ empresaId, ...(estadoFiltro ? { estado: estadoFiltro } : {}) })) || []);
+      setPrestamos((await getPrestamosPersonal({ empresaId, ...(estadoFiltro ? { estado: estadoFiltro } : {}), ...(tipoFiltro ? { esLocador: tipoFiltro === "LOCADOR" } : {}) })) || []);
     } catch (error) {
       mostrarError(error, "No se pudieron cargar los préstamos al personal");
     } finally {
@@ -242,6 +248,10 @@ const PrestamoPersonal = ({ ruta }) => {
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Estado</label>
         <Dropdown value={estadoFiltro} options={OPCIONES_ESTADO} onChange={(e) => setEstadoFiltro(e.value)} placeholder="Todos" showClear style={{ width: "100%" }} />
       </div>
+      <div style={{ flex: 1.5 }}>
+        <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Tipo</label>
+        <Dropdown value={tipoFiltro} options={OPCIONES_TIPO} onChange={(e) => setTipoFiltro(e.value)} placeholder="Todos" showClear style={{ width: "100%" }} />
+      </div>
       <div style={{ flex: 2 }}>
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Buscar</label>
         <span className="p-input-icon-left" style={{ width: "100%" }}>
@@ -291,8 +301,9 @@ const PrestamoPersonal = ({ ruta }) => {
             <span>
               <strong>{p.numeroPrestamo}</strong>
               {p.esSaldoInicial && <Tag value="SALDO INICIAL" severity="warning" style={{ marginLeft: 6 }} />}
+              {p.esLocador && <Tag value="LOCADOR" severity="help" style={{ marginLeft: 6 }} />}
             </span>
-          )} style={{ width: 230 }} />
+          )} style={{ width: 290 }} />
         <Column header="Trabajador" body={(p) => `${p.personal?.apellidos || ""} ${p.personal?.nombres || ""}`.trim()} sortable sortField="personal.apellidos" />
         <Column header="Monto" body={(p) => `${p.moneda?.simbolo || ""} ${dinero(p.montoPrestamo)}`} style={{ textAlign: "right", width: 140 }} />
         <Column header="Cuotas" body={(p) => `${p.numeroCuotas} · ${p.periodicidadDias === 30 ? "mensual" : p.periodicidadDias === 15 ? "quincenal" : "semanal"}`} style={{ width: 140 }} />

@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { Toast } from "primereact/toast";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { Card } from "primereact/card";
+import { SelectButton } from "primereact/selectbutton";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 
@@ -93,6 +94,8 @@ const TesoreriaPendientes = () => {
   const [seleccionDeudas, setSeleccionDeudas] = useState([]);
   // Préstamos al personal: operación en curso { modo: "DESEMBOLSO" | "COBRO", prestamoPersonalId } (null = cerrado)
   const [operacionPrestamoPersonal, setOperacionPrestamoPersonal] = useState(null);
+  // Filtro de los préstamos al personal: TODOS | PLANILLA | LOCADOR
+  const [tipoBeneficiarioPrestamo, setTipoBeneficiarioPrestamo] = useState("TODOS");
   // Copia de las deudas al abrir el diálogo (null = cerrado): el formulario no debe verse afectado por recargas
   const [deudasPagoMultiple, setDeudasPagoMultiple] = useState(null);
   // Qué formulario de pago múltiple se abrió: "PERSONAL" | "TRIBUTARIA"
@@ -305,6 +308,13 @@ const TesoreriaPendientes = () => {
     }, {});
     return Object.entries(totales).map(([s, t]) => `${s} ${formatearNumero(t)}`).join(" | ");
   }, [deudasSeleccionadas]);
+
+  // Préstamos al personal: filtro por tipo de beneficiario (planilla o locador de servicios), sobre las filas ya cargadas
+  const esPrestamoPersonalActivo = [TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_DESEMBOLSOS, TIPO_DEUDA_TESORERIA.PRESTAMOS_PERSONAL_CUOTAS].includes(filtros.tipoDeuda);
+  const pendientesMostrados = useMemo(() => {
+    if (!esPrestamoPersonalActivo || tipoBeneficiarioPrestamo === "TODOS") return pendientes;
+    return pendientes.filter((p) => Boolean(p.esLocador) === (tipoBeneficiarioPrestamo === "LOCADOR"));
+  }, [pendientes, esPrestamoPersonalActivo, tipoBeneficiarioPrestamo]);
 
   // Hook para opciones dinámicas de filtros
   const opcionesFiltros = useFiltrosOpciones(pendientes, filtros.tipo);
@@ -922,8 +932,22 @@ const TesoreriaPendientes = () => {
         )}
       </div>
       <Card>
+        {esPrestamoPersonalActivo && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+            <strong>Tipo de préstamo:</strong>
+            <SelectButton
+              value={tipoBeneficiarioPrestamo}
+              options={[
+                { label: "Todos", value: "TODOS" },
+                { label: "Personal en planilla", value: "PLANILLA" },
+                { label: "Locadores de servicios", value: "LOCADOR" },
+              ]}
+              onChange={(e) => e.value && setTipoBeneficiarioPrestamo(e.value)}
+            />
+          </div>
+        )}
         <PendientesTable
-          pendientes={pendientes}
+          pendientes={pendientesMostrados}
           loading={loadingPendientes}
           onRegistrarPago={handleRegistrarPago}
           onEntregarFondos={handleEntregarFondos}

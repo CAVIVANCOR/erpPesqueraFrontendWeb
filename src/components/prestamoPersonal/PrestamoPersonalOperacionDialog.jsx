@@ -1,7 +1,8 @@
 // src/components/prestamoPersonal/PrestamoPersonalOperacionDialog.jsx
 // Operaciones de Tesorería de un préstamo al personal:
 //   modo DESEMBOLSO: egreso de caja (Debe 1411xx / Haber banco).
-//   modo COBRO: una o varias cuotas, por cruce contra el sueldo del trabajador (sin caja) o por pago al banco (ingreso de caja).
+//   modo COBRO: una o varias cuotas, por cruce contra el sueldo del trabajador (sin caja), por cruce contra el recibo por honorarios del
+//   locador de servicios (sin caja, descuenta de su neto a pagar) o por pago al banco (ingreso de caja).
 // Las fechas viajan con toISOString(); el tipo de cambio es el de venta de SUNAT de la fecha de la operación.
 import React, { useEffect, useMemo, useState } from "react";
 import { Dialog } from "primereact/dialog";
@@ -13,16 +14,22 @@ import { Button } from "primereact/button";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
+import { Tag } from "primereact/tag";
 import CuentaCorrienteSelector from "../common/CuentaCorrienteSelector";
 import TipoMovimientoSelector from "../common/TipoMovimientoSelector";
-import { getPrestamoPersonalPorId, desembolsarPrestamoPersonal, cobrarCuotasPrestamoPersonal, getDeudasParaCruce } from "../../api/recursosHumanos/prestamoPersonal";
+import { getPrestamoPersonalPorId, desembolsarPrestamoPersonal, cobrarCuotasPrestamoPersonal, getDeudasParaCruce, getHonorariosParaCruce } from "../../api/recursosHumanos/prestamoPersonal";
 import { consultarTipoCambioSunat } from "../../api/consultaExterna";
 import { formatearFecha } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
 const dinero = (valor) => Number(valor || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const TIPOS_COBRO = [
+// El personal en planilla cruza contra su sueldo; el locador de servicios, contra su recibo por honorarios
+const TIPOS_COBRO_PLANILLA = [
   { label: "Cruce contra el sueldo (sin caja)", value: "CRUCE_SUELDO" },
+  { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
+];
+const TIPOS_COBRO_LOCADOR = [
+  { label: "Cruce contra su recibo por honorarios (sin caja)", value: "CRUCE_HONORARIOS" },
   { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
 ];
 const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 5 };
@@ -42,10 +49,12 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const [comision, setComision] = useState(0);
   const [tipoCambio, setTipoCambio] = useState(null);
   const [deudasCruce, setDeudasCruce] = useState([]);
+  const [honorariosCruce, setHonorariosCruce] = useState([]);
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
 
   const usaBanco = esDesembolso || tipoCobro === "PAGO_BANCO";
+  const etiquetaBeneficiario = prestamo?.esLocador ? "locador de servicios" : "personal";
   const esDolares = prestamo && prestamo.moneda?.codigoSunat !== "PEN";
 
   useEffect(() => {
@@ -54,6 +63,8 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
     getPrestamoPersonalPorId(prestamoPersonalId)
       .then((p) => {
         setPrestamo(p);
+        // La forma de cobro por defecto depende de a quién se prestó: sueldo (planilla) u honorarios (locador de servicios)
+        setTipoCobro(p.esLocador ? "CRUCE_HONORARIOS" : "CRUCE_SUELDO");
         const pendientes = (p.cuotas || []).filter((c) => Number(c.saldoPendiente) > 0);
         // Las cuotas marcadas en la tabla de Tesorería llegan preseleccionadas; sin marcas, la primera pendiente
         const marcadas = cuotaIdsIniciales ? pendientes.filter((c) => cuotaIdsIniciales.some((id) => String(id) === String(c.id))) : [];
@@ -68,6 +79,14 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
     getDeudasParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId })
       .then((d) => setDeudasCruce(d || []))
       .catch((error) => setAviso(mensajeDeError(error, "No se pudieron consultar las deudas de sueldos del trabajador")));
+  }, [visible, esDesembolso, prestamo, tipoCobro]);
+
+  // Con un cruce contra honorarios se muestran los recibos por honorarios pendientes del locador (su neto a pagar)
+  useEffect(() => {
+    if (!visible || esDesembolso || !prestamo || tipoCobro !== "CRUCE_HONORARIOS") return;
+    getHonorariosParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId })
+      .then((d) => setHonorariosCruce(d || []))
+      .catch((error) => setAviso(mensajeDeError(error, "No se pudieron consultar los recibos por honorarios del locador")));
   }, [visible, esDesembolso, prestamo, tipoCobro]);
 
   // Tipo de cambio de venta (sell_price) de la fecha de la operación
@@ -120,11 +139,11 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const nombre = prestamo ? `${prestamo.personal?.apellidos || ""} ${prestamo.personal?.nombres || ""}`.trim() : "";
 
   return (
-    <Dialog header={esDesembolso ? "Desembolsar préstamo al personal" : "Cobrar cuotas de préstamo al personal"} visible={visible} style={{ width: "900px" }} onHide={onHide} modal maximizable>
+    <Dialog header={esDesembolso ? `Desembolsar préstamo a ${etiquetaBeneficiario}` : `Cobrar cuotas de préstamo a ${etiquetaBeneficiario}`} visible={visible} style={{ width: "900px" }} onHide={onHide} modal maximizable>
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       {prestamo && (
         <div style={{ marginBottom: 12 }}>
-          <strong>{prestamo.numeroPrestamo}</strong> · {nombre} · {prestamo.moneda?.simbolo} {dinero(prestamo.montoPrestamo)} en {prestamo.numeroCuotas} cuota(s)
+          <strong>{prestamo.numeroPrestamo}</strong>{prestamo.esLocador && <Tag value="LOCADOR" severity="warning" style={{ marginLeft: 6 }} />} · {nombre} · {prestamo.moneda?.simbolo} {dinero(prestamo.montoPrestamo)} en {prestamo.numeroCuotas} cuota(s)
         </div>
       )}
       <div className="p-fluid formgrid grid">
@@ -135,7 +154,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
         {!esDesembolso && (
           <div className="field col-12 md:col-8">
             <label style={etiqueta}>Forma de cobro *</label>
-            <Dropdown value={tipoCobro} options={TIPOS_COBRO} onChange={(e) => setTipoCobro(e.value)} />
+            <Dropdown value={tipoCobro} options={prestamo?.esLocador ? TIPOS_COBRO_LOCADOR : TIPOS_COBRO_PLANILLA} onChange={(e) => setTipoCobro(e.value)} />
           </div>
         )}
         {esDolares && (
@@ -162,6 +181,27 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
               <small>Máximo: {prestamo.moneda?.simbolo} {dinero(saldoSeleccion)}. Un monto menor es un cobro parcial.</small>
             </div>
           </div>
+          {tipoCobro === "CRUCE_HONORARIOS" && (
+            <>
+              <Message
+                severity={honorariosCruce.reduce((s, d) => s + Number(d.netoPagable), 0) >= (monto || 0) ? "info" : "warn"}
+                style={{ width: "100%", justifyContent: "flex-start", marginBottom: 8 }}
+                text={
+                  honorariosCruce.length === 0
+                    ? "El locador no tiene recibos por honorarios pendientes de pago (o no está vinculado a una entidad comercial): no se puede cruzar. Use el pago al banco o espere su próximo recibo."
+                    : `La cuota se descuenta del neto a pagar de ${honorariosCruce.length} recibo(s) por honorarios pendiente(s), por ${prestamo.moneda?.simbolo} ${dinero(honorariosCruce.reduce((s, d) => s + Number(d.netoPagable), 0))}: al pagar el recibo, Caja solo paga lo que queda.`
+                }
+              />
+              {honorariosCruce.length > 0 && (
+                <DataTable value={honorariosCruce} size="small" showGridlines>
+                  <Column field="documento" header="Recibo por honorarios" />
+                  <Column header="Vencimiento" body={(h) => formatearFecha(h.fechaVencimiento)} />
+                  <Column header="Saldo" body={(h) => dinero(h.saldoPendiente)} style={{ textAlign: "right" }} />
+                  <Column header="Neto pagable" body={(h) => dinero(h.netoPagable)} style={{ textAlign: "right" }} />
+                </DataTable>
+              )}
+            </>
+          )}
           {tipoCobro === "CRUCE_SUELDO" && (
             <Message
               severity={deudasCruce.reduce((s, d) => s + Number(d.saldoPendiente), 0) >= (monto || 0) ? "info" : "warn"}
