@@ -49,6 +49,7 @@ import { getUnidadesNegocio } from "../api/unidadNegocio";
 import { getEstadosMultiFuncionParaTemporadaPesca } from "../api/estadoMultiFuncion";
 import { getTiposDocumento } from "../api/tipoDocumento";
 import TemporadaPescaForm from "../components/temporadaPesca/TemporadaPescaForm";
+import ReporteDescargasFacturacionDialog from "../components/temporadaPesca/ReporteDescargasFacturacionDialog";
 import { getResponsiveFontSize } from "../utils/utils";
 import { abrirPdfEnNuevaPestana } from "../utils/pdfUtils";
 import PDFActionButtons from "../components/pdf/PDFActionButtons";
@@ -104,6 +105,7 @@ const TemporadaPesca = ({ ruta }) => {
   ];
   // Estados para diálogo de selección de zona
   const [showZonaDialog, setShowZonaDialog] = useState(false);
+  const [showReporteDescargas, setShowReporteDescargas] = useState(false);
   const [zonaIndex, setZonaIndex] = useState(0); // Índice de la zona actual
   // Referencias
   const toast = useRef(null);
@@ -962,6 +964,16 @@ const TemporadaPesca = ({ ruta }) => {
                     tooltipOptions={{ position: "bottom" }}
                   />
                 </div>
+                <div style={{ flex: 0.8 }}>
+                  <Button
+                    label="Descargas"
+                    icon="pi pi-file-excel"
+                    className="p-button-outlined p-button-success"
+                    onClick={() => setShowReporteDescargas(true)}
+                    tooltip="Reporte detallado de descargas pendientes y facturadas, con subtotales en soles y dólares"
+                    tooltipOptions={{ position: "bottom" }}
+                  />
+                </div>
                 <div style={{ flex: 0.5 }}>
                   {/* Filtro de Unidad de Negocio - Compacto */}
                   <UnidadNegocioFilter />
@@ -1071,6 +1083,12 @@ const TemporadaPesca = ({ ruta }) => {
           />
         </DataTable>
       </div>
+      <ReporteDescargasFacturacionDialog
+        visible={showReporteDescargas}
+        onHide={() => setShowReporteDescargas(false)}
+        temporadas={temporadas}
+        toast={toast}
+      />
       {/* Diálogo de selección de zona con botón permutante */}
       <Dialog
         visible={showZonaDialog}

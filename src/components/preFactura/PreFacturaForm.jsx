@@ -746,6 +746,13 @@ export default function PreFacturaForm({
     cargarSeriesDoc();
   }, [empresaId, tipoDocumentoId]);
 
+  // Ventas armadas desde otro módulo (p. ej. descargas de pesca): si la empresa y el tipo de documento tienen una sola serie activa, se preselecciona
+  useEffect(() => {
+    if (isEdit || !defaultValues?.autoSeleccionarSerie || formData.serieDocId || seriesDoc.length !== 1) return;
+    handleSerieDocChange(seriesDoc[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seriesDoc]);
+
   // Cargar estados de pre-factura (tipoProvieneDeId = 14)
   useEffect(() => {
     const cargarEstados = async () => {

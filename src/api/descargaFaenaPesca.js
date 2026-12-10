@@ -134,3 +134,39 @@ export const getDescargasPorTemporada = async (temporadaId) => {
     throw error;
   }
 };
+/**
+ * Descargas pendientes de facturar (sin prefactura)
+ * @param {Object} filtros - temporadaId y/o empresaId (todas las temporadas de la empresa)
+ * @returns {Promise<Array>} Descargas pendientes de facturar, con su cliente, temporada y producto de venta
+ */
+export const getDescargasPendientesFacturar = async (filtros = {}) => {
+  const response = await axios.get(`${API_URL}/pendientes-facturar`, {
+    params: filtros,
+    headers: getAuthHeader()
+  });
+  return response.data;
+};
+
+/**
+ * Reporte de descargas pendientes y facturadas de una temporada (importes en soles y dólares)
+ * @param {number} temporadaId - ID de la temporada de pesca
+ * @returns {Promise<Array>} Filas del reporte
+ */
+export const getReporteFacturacionDescargas = async (temporadaId) => {
+  const response = await axios.get(`${API_URL}/reporte-facturacion/temporada/${temporadaId}`, {
+    headers: getAuthHeader()
+  });
+  return response.data;
+};
+
+/**
+ * Liga las descargas a la prefactura creada desde el formulario de Pre-Factura
+ * @param {number} preFacturaId - ID de la prefactura
+ * @param {Array<number>} descargaIds - Descargas que liquida la orden de servicio
+ */
+export const ligarDescargasPreFactura = async (preFacturaId, descargaIds) => {
+  const response = await axios.post(`${API_URL}/ligar-prefactura`, { preFacturaId, descargaIds }, {
+    headers: getAuthHeader()
+  });
+  return response.data;
+};

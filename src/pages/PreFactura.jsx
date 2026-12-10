@@ -60,6 +60,9 @@ import {
 } from "../utils/utils";
 import { getEmpresas } from "../api/empresa";
 import { mensajeDeError } from "../utils/mensajeError";
+import { crearDetallePreFactura } from "../api/detallePreFactura";
+import { ligarDescargasPreFactura } from "../api/descargaFaenaPesca";
+import DescargasPendientesFacturarDialog from "../components/temporadaPesca/DescargasPendientesFacturarDialog";
 import { getTiposDocumento } from "../api/tipoDocumento";
 import { getEntidadesComerciales } from "../api/entidadComercial";
 import { getFormasPago } from "../api/formaPago";
@@ -185,6 +188,9 @@ const PreFactura = ({ ruta }) => {
   const [navigationStack, setNavigationStack] = useState([]); // Stack para navegación de PreFacturas
   const [filtroTipoLibro, setFiltroTipoLibro] = useState("FISCAL_SSI");
   const [showConsultaStock, setShowConsultaStock] = useState(false);
+  // Pesca Industrial: descargas elegidas para facturar con una orden de servicio (selector y líneas que se cargarán al crear la venta)
+  const [showDescargasPesca, setShowDescargasPesca] = useState(false);
+  const [descargasPorFacturar, setDescargasPorFacturar] = useState(null);
   const [showRegenerarMasivoDialog, setShowRegenerarMasivoDialog] = useState(false);
   const [showPDFViewer, setShowPDFViewer] = useState(false);
   const [showExcelViewer, setShowExcelViewer] = useState(false);
@@ -1222,7 +1228,8 @@ const PreFactura = ({ ruta }) => {
     }
   };
 
-  const abrirDialogoNuevo = async () => {
+  // extra: datos iniciales opcionales (p. ej. cliente y empresa al facturar descargas de pesca). El onClick del botón envía un evento, que se ignora.
+  const abrirDialogoNuevo = async (extra = null) => {
     try {
       // ════════════════════════════════════════════════════════════
       // PRESELECCIÓN AUTOMÁTICA DE RESPONSABLE DE VENTAS
@@ -1279,6 +1286,7 @@ const PreFactura = ({ ruta }) => {
       const preFacturaInicial = {
         respVentasId,
         unidadNegocioId,
+        ...(extra?.clienteId ? extra : {}),
       };
 
       setSelectedPreFactura(preFacturaInicial);
@@ -1358,6 +1366,23 @@ const PreFactura = ({ ruta }) => {
         refrescarFilaEnLista(preFacturaActualizada);
       } else {
         const resultado = await crearPreFactura(datos);
+
+        // Descargas de pesca: se ligan a la venta (valida un solo cliente y que sigan libres) y cada una entra como línea de detalle
+        if (descargasPorFacturar?.lineas?.length) {
+          await ligarDescargasPreFactura(resultado.id, descargasPorFacturar.lineas.map((l) => l.descargaId));
+          for (const l of descargasPorFacturar.lineas) {
+            await crearDetallePreFactura({
+              preFacturaId: resultado.id,
+              productoId: Number(l.productoId),
+              cantidad: l.toneladas,
+              precioUnitario: l.precio,
+              observaciones: l.observaciones,
+            });
+          }
+          // Recalcula subtotal, IGV y total en el servidor con las líneas ya cargadas
+          await actualizarPreFactura(resultado.id, datos);
+          setDescargasPorFacturar(null);
+        }
         toast.current.show({
           severity: "success",
           summary: "Creado",
@@ -1502,6 +1527,7 @@ const PreFactura = ({ ruta }) => {
       setIsEditing(true);
     } else {
       // Si no hay stack, cerrar el diálogo normalmente
+      setDescargasPorFacturar(null);
       setDialogVisible(false);
       setSelectedPreFactura(null);
       setIsEditing(false);
@@ -2433,6 +2459,17 @@ const PreFactura = ({ ruta }) => {
                 </div>
                 <div style={{ flex: 0.25 }}>
                   <Button
+                    icon="pi pi-list"
+                    label="Descargas pesca"
+                    onClick={() => setShowDescargasPesca(true)}
+                    className="p-button-success"
+                    style={{ width: "100%" }}
+                    disabled={!permisos.puedeCrear || loading || !empresaIdSelector}
+                    tooltip="Facturar descargas pendientes de Pesca Industrial con la orden de servicio del cliente"
+                  />
+                </div>
+                <div style={{ flex: 0.25 }}>
+                  <Button
                     icon="pi pi-search"
                     label="Stock"
                     onClick={() => setShowConsultaStock(true)}
@@ -3133,6 +3170,35 @@ const PreFactura = ({ ruta }) => {
 
         </DataTable>
       </div>
+
+      <DescargasPendientesFacturarDialog
+        visible={showDescargasPesca}
+        onHide={() => setShowDescargasPesca(false)}
+        empresaId={empresaIdSelector}
+        onContinuar={({ clienteId, empresaId, unidadNegocioId, resolucion, descargasIds, numeroOrden, lineas }) => {
+          setShowDescargasPesca(false);
+          setDescargasPorFacturar({ lineas });
+          // Preselección desde los catálogos (por código SUNAT o nombre, sin ids fijos): todo sigue editable en el formulario
+          const factura = tiposDocumento.find((t) => String(t.codigoSunat) === "01" && t.esParaVentas !== false && t.activo !== false);
+          const contado = formasPago.find((f) => String(f.nombre || "").trim().toUpperCase() === "CONTADO");
+          // La orden de servicio de Pesca Industrial (Hayduk) se emite en dólares; el tipo de cambio lo carga el formulario por la fecha
+          const dolares = monedas.find((m) => m.codigoSunat === "USD");
+          abrirDialogoNuevo({
+            clienteId: Number(clienteId),
+            empresaId: Number(empresaId),
+            unidadNegocioId: unidadNegocioId ? Number(unidadNegocioId) : null,
+            tipoDocumentoId: factura ? Number(factura.id) : null,
+            tipoDocumentoFinalId: factura ? Number(factura.id) : null,
+            formaPagoId: contado ? Number(contado.id) : null,
+            monedaId: dolares ? Number(dolares.id) : null,
+            fechaDocumento: new Date(),
+            fechaVencimiento: new Date(),
+            nroLiquidacionFacturacion: numeroOrden,
+            observaciones: `Orden de servicio ${numeroOrden} - Temporada: ${resolucion || "N/A"} - Descargas: ${descargasIds.join(", ")}`,
+            autoSeleccionarSerie: true,
+          });
+        }}
+      />
 
       <Dialog
         visible={dialogVisible}

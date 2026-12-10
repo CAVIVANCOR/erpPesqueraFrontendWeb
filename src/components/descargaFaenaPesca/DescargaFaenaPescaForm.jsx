@@ -1099,9 +1099,8 @@ export default function DescargaFaenaPescaForm({
           toast.current?.show({
             severity: "success",
             summary: "Éxito",
-            detail: `Descarga finalizada correctamente. Se generaron los documentos ${resultado.movimientoIngreso?.numeroDocumento || ""
-              } (Ingreso) y ${resultado.movimientoSalida?.numeroDocumento || ""
-              } (Salida).`,
+            detail: `Descarga finalizada correctamente. Se cargó el stock con el documento ${resultado.movimientoIngreso?.numeroDocumento || ""
+              } (Ingreso). Queda pendiente de facturar con la orden de servicio del cliente.`,
             life: 6000,
           });
 
