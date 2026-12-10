@@ -25,6 +25,7 @@ import {
   updatePagoCuentaPorCobrar,
 } from "../../api/cuentasPorCobrarPagar/pago";
 import { getCuentaPorCobrarById } from "../../api/cuentasPorCobrarPagar/cuentaPorCobrar";
+import IrAPreFacturaEditar from "../common/IrAPreFacturaEditar";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import { ESTADO_CUENTA_POR_COBRAR } from "../../utils/estados.constants";
 
@@ -233,6 +234,11 @@ const CuentaPorCobrarForm = forwardRef(({
 
     try {
       const cuentaActualizada = await getCuentaPorCobrarById(defaultValues.id);
+
+      // Documento y fechas vienen de la pre-factura (fuente de verdad) y pudieron cambiar al editarla
+      setNumeroPreFactura(cuentaActualizada.numeroPreFactura || "");
+      if (cuentaActualizada.fechaEmision) setFechaEmision(new Date(cuentaActualizada.fechaEmision));
+      if (cuentaActualizada.fechaVencimiento) setFechaVencimiento(new Date(cuentaActualizada.fechaVencimiento));
 
       // Actualizar todos los campos con los valores del backend
       setMontoTotal(cuentaActualizada.montoTotal || 0);
@@ -626,9 +632,19 @@ const CuentaPorCobrarForm = forwardRef(({
               id="numeroPreFactura"
               value={numeroPreFactura}
               onChange={(e) => setNumeroPreFactura(e.target.value)}
-              disabled={!puedeEditar}
+              // Con pre-factura de origen el documento lo define la pre-factura, no se edita aquí
+              disabled={!puedeEditar || !!defaultValues?.preFacturaId}
             />
           </div>
+          {isEdit && defaultValues?.preFacturaId && (
+            <div style={{ flex: 0.5, display: "flex", alignItems: "flex-end" }}>
+              <IrAPreFacturaEditar
+                preFacturaId={defaultValues.preFacturaId}
+                label="Ir a Pre-Factura"
+                onActualizada={recargarCuentaDesdeBackend}
+              />
+            </div>
+          )}
           <div style={{ flex: 0.5 }}>
             <label htmlFor="origen">Referencia</label>
             <InputText

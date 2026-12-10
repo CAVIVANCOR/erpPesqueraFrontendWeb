@@ -12,6 +12,7 @@ import { Tag } from "primereact/tag";
 import { Calendar } from "primereact/calendar";
 import { Dropdown } from "primereact/dropdown";
 import CuentaPorCobrarForm from "../components/cuentaPorCobrar/CuentaPorCobrarForm";
+import IrAPreFacturaEditar from "../components/common/IrAPreFacturaEditar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import { getMediosPago } from "../api/medioPago";
 import { getBancos } from "../api/banco";
@@ -568,6 +569,16 @@ export default function CuentaPorCobrar({ ruta }) {
           tooltip={permisos.puedeEditar ? "Editar" : "Ver"}
           tooltipOptions={{ position: "top" }}
         />
+        {/* Ir a la pre-factura de origen (las CxC de saldo inicial no tienen) */}
+        {rowData.preFacturaId && (
+          <IrAPreFacturaEditar
+            preFacturaId={rowData.preFacturaId}
+            onlyIcon
+            severity="info"
+            tooltip="Ir a la Pre-Factura de origen"
+            onActualizada={loadData}
+          />
+        )}
         <Button
           icon="pi pi-trash"
           className="p-button-rounded p-button-danger p-button-sm"
