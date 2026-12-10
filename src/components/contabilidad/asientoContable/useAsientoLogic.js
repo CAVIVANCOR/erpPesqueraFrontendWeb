@@ -527,7 +527,17 @@ export default function useAsientoLogic({
       planCuentaId: Number(cuenta.id),
       codigoCuenta: cuenta.codigoCuenta,
       nombreCuenta: cuenta.nombreCuenta,
+      // Si la cuenta del plan tiene centro de costo asignado, la línea lo toma (el usuario aún puede cambiarlo); si no, se conserva el que ya tenía
+      centroCostoId: cuenta.centroCostoId ? Number(cuenta.centroCostoId) : previo.centroCostoId,
     }));
+    if (cuenta.centroCostoId) {
+      toast.current?.show({
+        severity: "info",
+        summary: "Centro de costo",
+        detail: `La cuenta ${cuenta.codigoCuenta} tiene centro de costo asignado: se cargó en la línea.`,
+        life: 4000,
+      });
+    }
   };
 
   const handleEntidadComercialChange = (entidadComercialId) => {
