@@ -28,6 +28,8 @@ const TIPOS_COBRO_PLANILLA = [
   { label: "Cruce contra el sueldo (sin caja)", value: "CRUCE_SUELDO" },
   { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
 ];
+// Personal sin contrato formal (préstamo gerencial): no tiene sueldo ni honorarios contra los que cruzar, solo pago al banco
+const TIPOS_COBRO_GERENCIAL = [{ label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" }];
 const TIPOS_COBRO_LOCADOR = [
   { label: "Cruce contra su recibo por honorarios (sin caja)", value: "CRUCE_HONORARIOS" },
   { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
@@ -54,7 +56,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const [guardando, setGuardando] = useState(false);
 
   const usaBanco = esDesembolso || tipoCobro === "PAGO_BANCO";
-  const etiquetaBeneficiario = prestamo?.esLocador ? "locador de servicios" : "personal";
+  const etiquetaBeneficiario = prestamo?.esLocador ? "locador de servicios" : prestamo?.esGerencial ? "personal sin contrato formal" : "personal";
   const esDolares = prestamo && prestamo.moneda?.codigoSunat !== "PEN";
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
       .then((p) => {
         setPrestamo(p);
         // La forma de cobro por defecto depende de a quién se prestó: sueldo (planilla) u honorarios (locador de servicios)
-        setTipoCobro(p.esLocador ? "CRUCE_HONORARIOS" : "CRUCE_SUELDO");
+        setTipoCobro(p.esLocador ? "CRUCE_HONORARIOS" : p.esGerencial ? "PAGO_BANCO" : "CRUCE_SUELDO");
         const pendientes = (p.cuotas || []).filter((c) => Number(c.saldoPendiente) > 0);
         // Las cuotas marcadas en la tabla de Tesorería llegan preseleccionadas; sin marcas, la primera pendiente
         const marcadas = cuotaIdsIniciales ? pendientes.filter((c) => cuotaIdsIniciales.some((id) => String(id) === String(c.id))) : [];
@@ -84,7 +86,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   // Con un cruce contra honorarios se muestran los recibos por honorarios pendientes del locador (su neto a pagar)
   useEffect(() => {
     if (!visible || esDesembolso || !prestamo || tipoCobro !== "CRUCE_HONORARIOS") return;
-    getHonorariosParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId })
+    getHonorariosParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId, esGerencial: Boolean(prestamo.esGerencial) })
       .then((d) => setHonorariosCruce(d || []))
       .catch((error) => setAviso(mensajeDeError(error, "No se pudieron consultar los recibos por honorarios del locador")));
   }, [visible, esDesembolso, prestamo, tipoCobro]);
@@ -143,7 +145,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       {prestamo && (
         <div style={{ marginBottom: 12 }}>
-          <strong>{prestamo.numeroPrestamo}</strong>{prestamo.esLocador && <Tag value="LOCADOR" severity="warning" style={{ marginLeft: 6 }} />} · {nombre} · {prestamo.moneda?.simbolo} {dinero(prestamo.montoPrestamo)} en {prestamo.numeroCuotas} cuota(s)
+          <strong>{prestamo.numeroPrestamo}</strong>{prestamo.esLocador && <Tag value="LOCADOR" severity="warning" style={{ marginLeft: 6 }} />}{prestamo.esGerencial && <Tag value="GERENCIAL" severity="danger" style={{ marginLeft: 6 }} />} · {nombre} · {prestamo.moneda?.simbolo} {dinero(prestamo.montoPrestamo)} en {prestamo.numeroCuotas} cuota(s)
         </div>
       )}
       <div className="p-fluid formgrid grid">
@@ -154,7 +156,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
         {!esDesembolso && (
           <div className="field col-12 md:col-8">
             <label style={etiqueta}>Forma de cobro *</label>
-            <Dropdown value={tipoCobro} options={prestamo?.esLocador ? TIPOS_COBRO_LOCADOR : TIPOS_COBRO_PLANILLA} onChange={(e) => setTipoCobro(e.value)} />
+            <Dropdown value={tipoCobro} options={prestamo?.esLocador ? TIPOS_COBRO_LOCADOR : prestamo?.esGerencial ? TIPOS_COBRO_GERENCIAL : TIPOS_COBRO_PLANILLA} onChange={(e) => setTipoCobro(e.value)} />
           </div>
         )}
         {esDolares && (

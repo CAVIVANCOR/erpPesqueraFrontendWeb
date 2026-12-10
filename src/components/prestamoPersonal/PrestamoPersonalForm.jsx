@@ -104,8 +104,8 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
 
   return (
     <div>
-      {prestamo?.esLocador && <Message severity="info" text="Préstamo a LOCADOR DE SERVICIOS: va a la cuenta 169901 y sus cuotas se cruzan contra su recibo por honorarios o se cobran en banco." style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
-      {!prestamo && <Message severity="info" text="Si el trabajador tiene tipo de contrato LOCACION DE SERVICIOS, el préstamo se registra automáticamente como de locador: cuenta 169901, solo en soles, y sus cuotas se cruzan contra su recibo por honorarios." style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
+      {prestamo?.esLocador && <Message severity="info" text={`Préstamo a LOCADOR DE SERVICIOS (${prestamo.esGerencial ? "libro GERENCIAL" : "libro fiscal desde su desembolso"}): cuenta 169901; sus cuotas se cruzan contra su recibo por honorarios del mismo libro o se cobran en banco.`} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
+      {!prestamo && <Message severity="info" text="Locador de servicios (tipo de contrato o contrato de locación vigente): cuenta 169901, solo en soles; un saldo inicial va al libro GERENCIAL y un desembolso nuevo va FISCAL desde la fecha de corte (antes, gerencial). Personal SIN CONTRATO formal: 169901 gerencial. Las cuotas del locador se cruzan contra su recibo por honorarios del mismo libro o se cobran en banco." style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       <div className="p-fluid formgrid grid">
         <div className="field col-12">

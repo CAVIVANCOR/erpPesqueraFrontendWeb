@@ -302,8 +302,9 @@ const PrestamoPersonal = ({ ruta }) => {
               <strong>{p.numeroPrestamo}</strong>
               {p.esSaldoInicial && <Tag value="SALDO INICIAL" severity="warning" style={{ marginLeft: 6 }} />}
               {p.esLocador && <Tag value="LOCADOR" severity="help" style={{ marginLeft: 6 }} />}
+              {p.esGerencial && <Tag value="GERENCIAL" severity="danger" style={{ marginLeft: 6 }} />}
             </span>
-          )} style={{ width: 290 }} />
+          )} style={{ width: 360 }} />
         <Column header="Trabajador" body={(p) => `${p.personal?.apellidos || ""} ${p.personal?.nombres || ""}`.trim()} sortable sortField="personal.apellidos" />
         <Column header="Monto" body={(p) => `${p.moneda?.simbolo || ""} ${dinero(p.montoPrestamo)}`} style={{ textAlign: "right", width: 140 }} />
         <Column header="Cuotas" body={(p) => `${p.numeroCuotas} · ${p.periodicidadDias === 30 ? "mensual" : p.periodicidadDias === 15 ? "quincenal" : "semanal"}`} style={{ width: 140 }} />
