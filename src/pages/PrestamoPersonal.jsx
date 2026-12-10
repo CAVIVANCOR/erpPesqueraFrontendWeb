@@ -24,6 +24,9 @@ import {
 import PrestamoPersonalForm from "../components/prestamoPersonal/PrestamoPersonalForm";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import AprobacionGerenteDialog from "../components/common/AprobacionGerenteDialog";
+import TemporaryPDFViewer from "../components/reports/TemporaryPDFViewer";
+import { generarPDFSolicitudPrestamoPersonal } from "../components/prestamoPersonal/SolicitudPrestamoPersonalPDF";
+import { getEmpresaPorId } from "../api/empresa";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize, formatearFecha } from "../utils/utils";
 import { mensajeDeError } from "../utils/mensajeError";
@@ -47,6 +50,8 @@ const PrestamoPersonal = ({ ruta }) => {
   const [seleccionado, setSeleccionado] = useState(null);
   const [expandedRows, setExpandedRows] = useState({});
   const [prestamoPorAprobar, setPrestamoPorAprobar] = useState(null);
+  // Datos de la solicitud que se está imprimiendo ({ prestamo, empresa }); null = visor cerrado
+  const [impresion, setImpresion] = useState(null);
 
   useEffect(() => {
     cargarDatos();
@@ -90,7 +95,22 @@ const PrestamoPersonal = ({ ruta }) => {
 
   const cerrar = () => {
     setVisible(false);
+    // La solicitud firmada se adjunta dentro del diálogo: al cerrarlo se recarga la lista para que muestre si ya está firmada
+    if (seleccionado) cargarDatos();
     setSeleccionado(null);
+  };
+
+  // Impresión de la solicitud con el formato de la hoja y el logo de la empresa (visor genérico de PDF temporal)
+  const imprimirSolicitud = async (p) => {
+    try {
+      setLoading(true);
+      const [prestamo, empresa] = await Promise.all([getPrestamoPersonalPorId(p.id), getEmpresaPorId(p.empresaId)]);
+      setImpresion({ prestamo, empresa });
+    } catch (error) {
+      mostrarError(error, "No se pudo preparar la solicitud para imprimir");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const guardar = async (datos) => {
@@ -186,6 +206,7 @@ const PrestamoPersonal = ({ ruta }) => {
     const estado = nombreEstado(p.estado);
     return (
       <div className="flex gap-2">
+        <Button icon="pi pi-print" rounded outlined severity="info" onClick={() => imprimirSolicitud(p)} tooltip="Imprimir solicitud" tooltipOptions={{ position: "top" }} />
         <Button icon={estado === "BORRADOR" && permisos.puedeEditar ? "pi pi-pencil" : "pi pi-eye"} rounded outlined className="p-button-warning" onClick={() => abrir(p)} tooltip={estado === "BORRADOR" ? "Editar solicitud" : "Ver cronograma"} tooltipOptions={{ position: "top" }} />
         {estado === "BORRADOR" && <Button icon="pi pi-verified" rounded outlined severity="success" onClick={() => aprobar(p)} disabled={!permisos.puedeEditar} tooltip="Aprobar (gerente)" tooltipOptions={{ position: "top" }} />}
         <Button icon="pi pi-trash" rounded outlined severity="danger" onClick={() => eliminar(p)} disabled={!permisos.puedeEliminar} tooltip="Eliminar préstamo y sus cuotas" tooltipOptions={{ position: "top" }} />
@@ -245,7 +266,7 @@ const PrestamoPersonal = ({ ruta }) => {
         visible={Boolean(prestamoPorAprobar)}
         empresaId={prestamoPorAprobar?.empresaId}
         titulo="Aprobar préstamo al personal"
-        mensaje={prestamoPorAprobar ? `Préstamo ${prestamoPorAprobar.numeroPrestamo} de ${prestamoPorAprobar.moneda?.simbolo} ${dinero(prestamoPorAprobar.montoPrestamo)} a ${prestamoPorAprobar.personal?.apellidos} ${prestamoPorAprobar.personal?.nombres}. ${prestamoPorAprobar.esSaldoInicial ? "Es un préstamo de saldo inicial: ya se desembolsó antes, queda vigente con su saldo pendiente y sus cuotas por cobrar, sin desembolso ni asiento." : "Quedará listo para que Tesorería lo desembolse."}` : ""}
+        mensaje={prestamoPorAprobar ? `Préstamo ${prestamoPorAprobar.numeroPrestamo} de ${prestamoPorAprobar.moneda?.simbolo} ${dinero(prestamoPorAprobar.montoPrestamo)} a ${prestamoPorAprobar.personal?.apellidos} ${prestamoPorAprobar.personal?.nombres}. ${prestamoPorAprobar.esSaldoInicial ? "Es un préstamo de saldo inicial: ya se desembolsó antes, queda vigente con su saldo pendiente y sus cuotas por cobrar, sin desembolso ni asiento." : "Quedará listo para que Tesorería lo desembolse."}${prestamoPorAprobar.urlSolicitudFirmadaPdf ? "" : " ATENCIÓN: aún no tiene adjunta la solicitud firmada por el trabajador."}` : ""}
         onConfirmar={confirmarAprobacion}
         onHide={() => setPrestamoPorAprobar(null)}
       />
@@ -278,8 +299,18 @@ const PrestamoPersonal = ({ ruta }) => {
         <Column header="Desembolso" body={(p) => (p.fechaDesembolso ? formatearFecha(p.fechaDesembolso) : "-")} style={{ width: 120 }} />
         <Column header="Saldo pendiente" body={(p) => `${p.moneda?.simbolo || ""} ${dinero(p.saldoPendiente)}`} style={{ textAlign: "right", width: 150 }} />
         <Column header="Estado" body={estadoTemplate} style={{ width: 140 }} />
-        <Column header="Acciones" body={accionesTemplate} exportable={false} style={{ width: 170 }} />
+        <Column header="Solicitud firmada" body={(p) => <Tag value={p.urlSolicitudFirmadaPdf ? "ADJUNTA" : "PENDIENTE"} severity={p.urlSolicitudFirmadaPdf ? "success" : "warning"} />} style={{ width: 130, textAlign: "center" }} />
+        <Column header="Acciones" body={accionesTemplate} exportable={false} style={{ width: 210 }} />
       </DataTable>
+
+      <TemporaryPDFViewer
+        visible={Boolean(impresion)}
+        onHide={() => setImpresion(null)}
+        generatePDF={generarPDFSolicitudPrestamoPersonal}
+        data={impresion}
+        fileName={`solicitud_prestamo_${impresion?.prestamo?.numeroPrestamo || "personal"}.pdf`}
+        title="Solicitud de Préstamo al Personal"
+      />
 
       <Dialog
         header={seleccionado ? (nombreEstado(seleccionado.estado) === "BORRADOR" && permisos.puedeEditar ? "Editar Solicitud de Préstamo" : "Préstamo al Personal") : "Nueva Solicitud de Préstamo al Personal"}
@@ -297,6 +328,7 @@ const PrestamoPersonal = ({ ruta }) => {
           onCancel={cerrar}
           loading={guardando}
           readOnly={Boolean(seleccionado) && (nombreEstado(seleccionado.estado) !== "BORRADOR" || !permisos.puedeEditar)}
+          puedeAdjuntarFirmada={Boolean(seleccionado) && permisos.puedeEditar && !["ANULADO", "CANCELADO"].includes(nombreEstado(seleccionado.estado))}
         />
       </Dialog>
     </div>

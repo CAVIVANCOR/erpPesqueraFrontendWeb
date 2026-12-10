@@ -1026,6 +1026,20 @@ export const PDF_MODULES_CONFIG = {
     allowedTypes: ["application/pdf"],
     maxFiles: 1,
   },
+
+  // Solicitud de préstamo al personal firmada por el trabajador (con huella): se adjunta el escaneo
+  "prestamo-personal-solicitud": {
+    uploadPath: "uploads/pdf-system/prestamo-personal-solicitud",
+    oldPaths: [],
+    apiEndpoint: "/pdf/prestamo-personal-solicitud",
+    maxFileSize: 10 * 1024 * 1024,
+    allowedTypes: ["application/pdf", "image/jpeg", "image/png"],
+    maxFiles: 5,
+    database: {
+      table: "PrestamoPersonal",
+      field: "urlSolicitudFirmadaPdf",
+    },
+  },
 };
 
 export function getModuleConfig(moduleName) {

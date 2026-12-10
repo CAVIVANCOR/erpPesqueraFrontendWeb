@@ -2,6 +2,7 @@
 // Solicitud de préstamo al personal (sin interés): datos simples y cronograma de cuotas que se previsualiza antes de guardar.
 // Las políticas (plazo máximo e intervalo entre préstamos) las valida el servidor y sus mensajes se muestran tal cual.
 import React, { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { Dropdown } from "primereact/dropdown";
 import { InputNumber } from "primereact/inputnumber";
 import { InputTextarea } from "primereact/inputtextarea";
@@ -11,6 +12,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
 import BooleanToggleButton from "../common/BooleanToggleButton";
+import PDFDocumentManager from "../pdf/PDFDocumentManager";
 import { getPersonalActivoPorEmpresa } from "../../api/personal";
 import { getAllMonedas } from "../../api/moneda";
 import { simularCronogramaPrestamo } from "../../api/recursosHumanos/prestamoPersonal";
@@ -25,7 +27,9 @@ const PERIODICIDADES = [
 
 const dinero = (valor) => Number(valor || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCancel, loading = false, readOnly = false }) {
+export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCancel, loading = false, readOnly = false, puedeAdjuntarFirmada = false }) {
+  // El PDF de la solicitud firmada usa el administrador genérico de documentos PDF, que trabaja con react-hook-form solo para ese campo
+  const { control, setValue, watch, getValues, formState: { errors } } = useForm({ defaultValues: { urlSolicitudFirmadaPdf: prestamo?.urlSolicitudFirmadaPdf || "" } });
   const [personal, setPersonal] = useState([]);
   const [monedas, setMonedas] = useState([]);
   const [personalId, setPersonalId] = useState(prestamo ? Number(prestamo.personalId) : null);
@@ -207,6 +211,28 @@ export default function PrestamoPersonalForm({ prestamo, empresaId, onSave, onCa
         </div>
       )}
       {!readOnly && cronograma.length > 0 && <small style={{ display: "block", textAlign: "right", color: "#666" }}>Puede editar el monto de cada cuota; la suma debe ser igual al monto del préstamo.</small>}
+
+      {prestamo && (
+        <div style={{ marginTop: 16 }}>
+          <PDFDocumentManager
+            moduleName="prestamo-personal-solicitud"
+            fieldName="urlSolicitudFirmadaPdf"
+            entityId={prestamo.id}
+            title="Solicitud firmada por el trabajador"
+            dialogTitle="Adjuntar solicitud firmada"
+            uploadButtonLabel="Adjuntar solicitud firmada"
+            emptyMessage="Aún no se adjuntó la solicitud firmada"
+            emptyDescription="Imprima la solicitud, hágala firmar al trabajador con su huella y adjunte aquí el escaneo en PDF."
+            control={control}
+            errors={errors}
+            setValue={setValue}
+            watch={watch}
+            getValues={getValues}
+            defaultValues={{ urlSolicitudFirmadaPdf: prestamo.urlSolicitudFirmadaPdf }}
+            readOnly={!puedeAdjuntarFirmada}
+          />
+        </div>
+      )}
 
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
         <Button type="button" label="Cancelar" icon="pi pi-times" className="p-button-text" onClick={onCancel} />
