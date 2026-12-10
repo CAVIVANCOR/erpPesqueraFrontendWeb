@@ -13,6 +13,7 @@ import { Tag } from "primereact/tag";
 import { Calendar } from "primereact/calendar";
 import { Dropdown } from "primereact/dropdown";
 import CuentaPorPagarForm from "../components/cuentaPorPagar/CuentaPorPagarForm";
+import IrAOrdenCompraEditar from "../components/common/IrAOrdenCompraEditar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import { getMediosPago } from "../api/medioPago";
 import { getBancos } from "../api/banco";
@@ -602,6 +603,16 @@ export default function CuentaPorPagar({ ruta }) {
           tooltip={permisos.puedeEditar ? "Editar" : "Ver"}
           tooltipOptions={{ position: "top" }}
         />
+        {/* Ir a la orden de compra de origen (las CxP de saldo inicial no tienen) */}
+        {rowData.ordenCompraId && (
+          <IrAOrdenCompraEditar
+            ordenCompraId={rowData.ordenCompraId}
+            onlyIcon
+            severity="info"
+            tooltip="Ir a la Orden de Compra de origen"
+            onActualizada={loadData}
+          />
+        )}
         <Button
           icon="pi pi-trash"
           className="p-button-rounded p-button-danger p-button-sm"

@@ -55,3 +55,16 @@ export async function getCuentaPorPagarByOrdenCompraId(ordenCompraId) {
   const res = await axios.get(`${API_URL}/ordencompra/${ordenCompraId}`, { headers: getAuthHeaders() });
   return res.data;
 }
+/**
+ * Estado de cuenta de un proveedor: todas sus CxP (pendientes, vencidas, pagadas, anuladas) con el detalle de cada pago
+ * @param {number} proveedorId - ID del proveedor
+ * @param {number|null} empresaId - Opcional: solo las deudas de esa empresa
+ * @returns {Promise<{ proveedor: Object, cuentas: Array }>}
+ */
+export async function getEstadoCuentaProveedor(proveedorId, empresaId = null) {
+  const res = await axios.get(`${API_URL}/estado-cuenta/proveedor/${proveedorId}`, {
+    params: empresaId ? { empresaId } : {},
+    headers: getAuthHeaders(),
+  });
+  return res.data;
+}

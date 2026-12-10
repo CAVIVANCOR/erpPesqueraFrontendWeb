@@ -25,6 +25,7 @@ import {
   updatePagoCuentaPorPagar,
 } from "../../api/cuentasPorCobrarPagar/pago";
 import { getCuentaPorPagarById } from "../../api/cuentasPorCobrarPagar/cuentaPorPagar";
+import IrAOrdenCompraEditar from "../common/IrAOrdenCompraEditar";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import { ESTADO_CUENTA_POR_PAGAR } from "../../utils/estados.constants";
 
@@ -245,6 +246,11 @@ const CuentaPorPagarForm = forwardRef(({
 
     try {
       const cuentaActualizada = await getCuentaPorPagarById(defaultValues.id);
+
+      // Documento y fechas vienen de la orden de compra (fuente de verdad) y pudieron cambiar al editarla
+      setNumeroOrdenCompra(cuentaActualizada.numeroOrdenCompra || "");
+      if (cuentaActualizada.fechaEmision) setFechaEmision(new Date(cuentaActualizada.fechaEmision));
+      if (cuentaActualizada.fechaVencimiento) setFechaVencimiento(new Date(cuentaActualizada.fechaVencimiento));
 
       // Actualizar todos los campos con los valores del backend
       setMontoTotal(cuentaActualizada.montoTotal ? Number(cuentaActualizada.montoTotal) : 0);
@@ -597,9 +603,19 @@ const CuentaPorPagarForm = forwardRef(({
                   id="numeroOrdenCompra"
                   value={numeroOrdenCompra}
                   onChange={(e) => setNumeroOrdenCompra(e.target.value)}
-                  disabled={!puedeEditar}
+                  // Con orden de compra de origen el documento lo define la orden, no se edita aquí
+                  disabled={!puedeEditar || !!ordenCompraId}
                 />
               </div>
+              {isEdit && ordenCompraId && (
+                <div style={{ flex: 0.5, display: "flex", alignItems: "flex-end" }}>
+                  <IrAOrdenCompraEditar
+                    ordenCompraId={ordenCompraId}
+                    label="Ir a Orden de Compra"
+                    onActualizada={recargarCuentaDesdeBackend}
+                  />
+                </div>
+              )}
               <div style={{ flex: 0.5 }}>
                 <label htmlFor="origen">Origen Orden Compra</label>
                 <InputText

@@ -1,10 +1,10 @@
 // src/components/common/IrACxPEditar.jsx
-import React, { useState, useContext, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { getCuentaPorPagarByOrdenCompraId } from "../../api/cuentasPorCobrarPagar/cuentaPorPagar";
 import CuentaPorPagarForm from "../cuentaPorPagar/CuentaPorPagarForm";
-import { ModuloContext } from "../../context/ModuloContext";
+import EstadoCuentaProveedorDialog from "./EstadoCuentaProveedorDialog";
 import { ESTADO_ORDEN_COMPRA } from "../../utils/estados.constants";
 
 /**
@@ -62,11 +62,11 @@ export default function IrACxPEditar({
   compact = false,
   ...rest
 }) {
-  const { abrirModulo } = useContext(ModuloContext);
   const [cxpData, setCxpData] = useState(null);
   const [loading, setLoading] = useState(!!ordenCompraId);
   const [showDialog, setShowDialog] = useState(false);
   const [showSelectionDialog, setShowSelectionDialog] = useState(false);
+  const [showEstadoCuenta, setShowEstadoCuenta] = useState(false);
   const [error, setError] = useState(null);
 
   // Validar props obligatorios
@@ -145,16 +145,10 @@ export default function IrACxPEditar({
     setShowDialog(true);
   };
 
+  // Estado de cuenta del proveedor: abre el diálogo de consulta (todas sus deudas, pagadas y pendientes), sin depender de otro módulo
   const handleOpcionB = () => {
     setShowSelectionDialog(false);
-    if (abrirModulo && ordenCompra?.proveedorId) {
-      abrirModulo('cuentaPorPagar', 'Cuentas por Pagar', {
-        proveedorId: ordenCompra.proveedorId,
-        proveedorNombre: ordenCompra.proveedor?.nombre || 'Proveedor',
-        soloPendientes: true,
-        highlightId: cxpData?.id
-      });
-    }
+    setShowEstadoCuenta(true);
   };
 
   const handleSubmit = async (formData) => {
@@ -280,6 +274,14 @@ export default function IrACxPEditar({
     <>
       {compact ? renderCompactMode() : renderExpandedMode()}
 
+      <EstadoCuentaProveedorDialog
+        visible={showEstadoCuenta}
+        onHide={() => setShowEstadoCuenta(false)}
+        proveedorId={cxpData?.proveedorId || ordenCompra?.proveedorId}
+        empresaId={cxpData?.empresaId || ordenCompra?.empresaId}
+        resaltarCuentaId={cxpData?.id}
+      />
+
       <Dialog
         header="¿Qué deseas consultar?"
         visible={showSelectionDialog}
@@ -310,7 +312,7 @@ export default function IrACxPEditar({
             style={{ padding: "15px", justifyContent: "flex-start", textAlign: "left" }}
           />
           <div style={{ fontSize: "0.85rem", color: "#666", marginLeft: "10px", marginTop: "-10px" }}>
-            Proveedor: {ordenCompra?.proveedor?.nombre || 'N/A'} | Solo CxP pendientes
+            Proveedor: {cxpData?.proveedor?.razonSocial || ordenCompra?.proveedor?.razonSocial || 'N/A'} | Pendientes y pagados, con totales en soles y dólares
           </div>
         </div>
       </Dialog>
