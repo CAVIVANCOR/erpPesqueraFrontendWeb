@@ -296,8 +296,10 @@ const PlanCuentaContableSelector = ({
    * Maneja la selección de una cuenta
    */
   const handleSeleccion = (cuenta) => {
+    // Segundo argumento: la cuenta completa. Quien use el selector no necesita tener cargado el plan de cuentas para reconocer lo elegido
+    // (los demás usos ignoran este argumento y siguen recibiendo solo el id).
     if (onChange) {
-      onChange(Number(cuenta.id));
+      onChange(Number(cuenta.id), cuenta);
     }
 
     setDialogVisible(false);

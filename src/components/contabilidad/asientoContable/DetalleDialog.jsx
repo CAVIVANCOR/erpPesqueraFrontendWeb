@@ -1,5 +1,5 @@
 // src/components/contabilidad/asientoContable/DetalleDialog.jsx
-import React from "react";
+import React, { useState } from "react";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 import { Dropdown } from "primereact/dropdown";
@@ -9,6 +9,9 @@ import { InputNumber } from "primereact/inputnumber";
 import { Calendar } from "primereact/calendar";
 import CrearEntidadComercialButton from "../../shared/CrearEntidadComercialButton";
 import PlanCuentaContableSelector from "../../common/PlanCuentaContableSelector";
+import EntidadComercialSelector from "../../common/EntidadComercialSelector";
+import CentroCostoSelector from "../../common/CentroCostoSelector";
+import ActivoSelector from "../../common/ActivoSelector";
 import AuditoriaDialog from "../../common/AuditoriaDialog";
 import { useAuthStore } from "../../../shared/stores/useAuthStore";
 
@@ -48,20 +51,8 @@ export default function DetalleDialog({
     value: Number(m.id),
   }));
 
-  const centrosCostoOptions = centrosCosto.map((cc) => ({
-    label: `${cc.Codigo} - ${cc.Nombre}`,
-    value: Number(cc.id),
-  }));
-
-  const entidadesComercialesOptions = entidadesComerciales.map((ec) => ({
-    label: ec.label || ec.razonSocial || ec.nombreComercial,
-    value: Number(ec.value || ec.id),
-  }));
-
-  const activosOptions = activos.map((a) => ({
-    label: `${a.nombre}${a.descripcion ? ` - ${a.descripcion}` : ""}`,
-    value: Number(a.id),
-  }));
+  // Se incrementa al crear una entidad nueva para que el selector genérico (que carga su propia lista) la incluya
+  const [refreshEntidades, setRefreshEntidades] = useState(0);
 
   const preFacturasOptions = preFacturas.map((pf) => ({
     label: `${pf.numeroDocumento} - ${new Date(pf.fechaDocumento).toLocaleDateString()}${pf.estado ? ` - ${pf.estado.descripcion}` : ""}`,
@@ -149,16 +140,14 @@ export default function DetalleDialog({
           </div>
 
           <div style={{ flex: 2 }}>
-            <label htmlFor="entidadComercialId">Entidad Comercial</label>
-            <Dropdown
-              id="entidadComercialId"
-              value={detalleFormData.entidadComercialId}
-              options={entidadesComercialesOptions}
-              onChange={(e) => handleEntidadComercialChange(e.value)}
+            <EntidadComercialSelector
+              value={detalleFormData.entidadComercialId ? Number(detalleFormData.entidadComercialId) : null}
+              onChange={(id) => handleEntidadComercialChange(id || null)}
+              label="Entidad Comercial"
               placeholder="Seleccionar entidad"
-              showClear
-              filter
-              filterBy="label"
+              permitirLimpiar
+              disabled={isReadOnly}
+              refreshTrigger={refreshEntidades}
             />
           </div>
 
@@ -166,7 +155,10 @@ export default function DetalleDialog({
             <CrearEntidadComercialButton
               empresaId={formData.empresaId}
               tipoEntidad="ambos"
-              onEntidadCreada={handleEntidadComercialCreada}
+              onEntidadCreada={(entidad) => {
+                setRefreshEntidades(Date.now());
+                return handleEntidadComercialCreada(entidad);
+              }}
               label="Crear"
               icon="pi pi-building"
               severity="info"
@@ -408,19 +400,17 @@ export default function DetalleDialog({
           }}
         >
           <div style={{ flex: 1 }}>
-            <label htmlFor="centroCostoId">Centro de Costo</label>
-            <Dropdown
-              id="centroCostoId"
-              value={detalleFormData.centroCostoId}
-              options={centrosCostoOptions}
-              onChange={(e) =>
-                setDetalleFormData({
-                  ...detalleFormData,
-                  centroCostoId: e.value,
-                })
+            <CentroCostoSelector
+              value={detalleFormData.centroCostoId ? Number(detalleFormData.centroCostoId) : null}
+              onChange={(id) =>
+                setDetalleFormData((previo) => ({
+                  ...previo,
+                  centroCostoId: id || null,
+                }))
               }
+              label="Centro de Costo"
               placeholder="Seleccionar centro de costo"
-              showClear
+              disabled={isReadOnly}
             />
           </div>
         </div>
@@ -435,21 +425,17 @@ export default function DetalleDialog({
           }}
         >
           <div style={{ flex: 1 }}>
-            <label htmlFor="activoId">Activo Fijo</label>
-            <Dropdown
-              id="activoId"
-              value={detalleFormData.activoId}
-              options={activosOptions}
-              onChange={(e) =>
-                setDetalleFormData({
-                  ...detalleFormData,
-                  activoId: e.value,
-                })
+            <ActivoSelector
+              value={detalleFormData.activoId ? Number(detalleFormData.activoId) : null}
+              onChange={(id) =>
+                setDetalleFormData((previo) => ({
+                  ...previo,
+                  activoId: id || null,
+                }))
               }
+              empresaIdPreseleccionada={formData.empresaId ? Number(formData.empresaId) : null}
               placeholder="Seleccionar activo fijo"
-              showClear
-              filter
-              filterBy="label"
+              disabled={isReadOnly}
             />
           </div>
         </div>

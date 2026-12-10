@@ -1,7 +1,9 @@
 // src/components/contabilidad/PlanCuentasContableForm.jsx
 import React, { useState, useEffect } from "react";
 import { Button } from "primereact/button";
+import { Message } from "primereact/message";
 import { InputText } from "primereact/inputtext";
+import { mensajeDeError } from "../../utils/mensajeError";
 import { Dropdown } from "primereact/dropdown";
 import { InputTextarea } from "primereact/inputtextarea";
 import {
@@ -104,8 +106,21 @@ export default function PlanCuentasContableForm({
     return true;
   });
 
+  // Aviso en vivo: el código no puede repetirse. Se compara con el plan ya cargado para avisar antes de guardar y decir cuál es la cuenta existente.
+  const codigoIngresado = formData.codigoCuenta.trim().toUpperCase();
+  const cuentaExistente = codigoIngresado
+    ? cuentas.find((c) => String(c.codigoCuenta).trim().toUpperCase() === codigoIngresado && !(isEdit && Number(c.id) === Number(defaultValues?.id)))
+    : null;
+  const [errorGuardado, setErrorGuardado] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorGuardado(null);
+    if (cuentaExistente) {
+      setErrorGuardado(`El código ${codigoIngresado} ya existe: ${cuentaExistente.nombreCuenta}${cuentaExistente.activo === false ? " (cuenta INACTIVA: reactívela en lugar de crear otra)" : ""}. Use otro código o edite esa cuenta.`);
+      return;
+    }
 
     const dataToSend = {
       codigoCuenta: formData.codigoCuenta.trim().toUpperCase(),
@@ -129,10 +144,19 @@ export default function PlanCuentasContableForm({
       centroCostoId: formData.centroCostoId ? Number(formData.centroCostoId) : null,
     };
 
-    if (isEdit && defaultValues) {
-      await updatePlanCuentasContable(defaultValues.id, dataToSend);
-    } else {
-      await createPlanCuentasContable(dataToSend);
+    // Si el servidor rechaza la cuenta (código repetido, nivel o naturaleza inválidos...) se muestra su mensaje en el formulario y el diálogo sigue abierto
+    try {
+      setGuardando(true);
+      if (isEdit && defaultValues) {
+        await updatePlanCuentasContable(defaultValues.id, dataToSend);
+      } else {
+        await createPlanCuentasContable(dataToSend);
+      }
+    } catch (error) {
+      setErrorGuardado(mensajeDeError(error, isEdit ? "No se pudo actualizar la cuenta contable" : "No se pudo crear la cuenta contable"));
+      return;
+    } finally {
+      setGuardando(false);
     }
 
     await onSubmit(dataToSend);
@@ -149,6 +173,7 @@ export default function PlanCuentasContableForm({
 
   return (
     <form onSubmit={handleSubmit} className="p-fluid">
+      {errorGuardado && <Message severity="error" text={errorGuardado} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       <div
         style={{
           display: "flex",
@@ -164,14 +189,22 @@ export default function PlanCuentasContableForm({
           <InputText
             id="codigoCuenta"
             value={formData.codigoCuenta}
-            onChange={(e) =>
-              handleChange("codigoCuenta", e.target.value.toUpperCase())
-            }
+            onChange={(e) => {
+              setErrorGuardado(null);
+              handleChange("codigoCuenta", e.target.value.toUpperCase());
+            }}
             placeholder="Ej: 10, 101, 1011"
             disabled={readOnly}
             required
             maxLength={20}
+            className={cuentaExistente ? "p-invalid" : ""}
           />
+          {cuentaExistente && (
+            <small style={{ color: "#c0392b", fontWeight: "bold", display: "block", marginTop: 4 }}>
+              Este código ya existe: {cuentaExistente.nombreCuenta}
+              {cuentaExistente.activo === false ? " (INACTIVA: reactívela en lugar de crear otra)" : ""}.
+            </small>
+          )}
         </div>
         <div style={{ flex: 1 }}>
           <label htmlFor="nivel" style={{ fontWeight: "bold" }}>
@@ -500,8 +533,8 @@ export default function PlanCuentasContableForm({
           label={isEdit ? "Actualizar" : "Guardar"}
           icon="pi pi-check"
           type="submit"
-          loading={loading}
-          disabled={readOnly || loading}
+          loading={loading || guardando}
+          disabled={readOnly || loading || guardando || Boolean(cuentaExistente)}
           className="p-button-success"
           severity="success"
           raised

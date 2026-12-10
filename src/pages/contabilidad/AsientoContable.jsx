@@ -28,6 +28,8 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { getResponsiveFontSize } from "../../utils/utils";
 import { generarKardexValorizado } from "../../api/contabilidad/kardexValorizado";
 import EmpresaSelector from "../../components/common/EmpresaSelector";
+import EntidadComercialSelector from "../../components/common/EntidadComercialSelector";
+import ActivoSelector from "../../components/common/ActivoSelector";
 import { getEmpresas } from "../../api/empresa";
 import { getTiposLibroContableSunat } from "../../api/contabilidad/tipoLibroContableSunat";
 import BooleanToggleButton from "../../components/common/BooleanToggleButton";
@@ -1605,39 +1607,20 @@ export default function AsientoContable({ ruta }) {
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label htmlFor="filtroEntidadComercial">Cliente/Proveedor</label>
-                <Dropdown
-                  id="filtroEntidadComercial"
-                  value={filtroEntidadComercialId}
-                  options={entidadesDisponibles.map((e) => ({
-                    label: e.razonSocial,
-                    value: Number(e.id),
-                  }))}
-                  onChange={(e) => setFiltroEntidadComercialId(e.value)}
+                <EntidadComercialSelector
+                  value={filtroEntidadComercialId ? Number(filtroEntidadComercialId) : null}
+                  onChange={(id) => setFiltroEntidadComercialId(id || null)}
+                  label="Cliente/Proveedor"
                   placeholder="Todos"
-                  showClear
-                  style={{ width: "100%" }}
-                  onClear={() => setFiltroEntidadComercialId(null)}
-                  filter
-                  filterBy="label"
+                  permitirLimpiar
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label htmlFor="filtroActivo">Activo Fijo</label>
-                <Dropdown
-                  id="filtroActivo"
-                  value={filtroActivoId}
-                  options={activosDisponibles.map((a) => ({
-                    label: a.nombre,
-                    value: Number(a.id),
-                  }))}
-                  onChange={(e) => setFiltroActivoId(e.value)}
+                <ActivoSelector
+                  value={filtroActivoId ? Number(filtroActivoId) : null}
+                  onChange={(id) => setFiltroActivoId(id || null)}
+                  empresaIdPreseleccionada={empresaFilter ? Number(empresaFilter) : null}
                   placeholder="Todos"
-                  showClear
-                  style={{ width: "100%" }}
-                  onClear={() => setFiltroActivoId(null)}
-                  filter
-                  filterBy="label"
                 />
               </div>
               <div style={{ flex: 0.25 }}>

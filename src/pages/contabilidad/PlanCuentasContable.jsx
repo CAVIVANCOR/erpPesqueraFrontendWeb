@@ -19,6 +19,7 @@ import {
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import { usePermissions } from "../../hooks/usePermissions";
 import { getResponsiveFontSize } from "../../utils/utils";
+import { mensajeDeError } from "../../utils/mensajeError";
 import CentroCostoFilterSelector from "../../components/common/CentroCostoFilterSelector";
 
 export default function PlanCuentasContable({ ruta }) {
@@ -66,8 +67,8 @@ export default function PlanCuentasContable({ ruta }) {
       toast.current?.show({
         severity: "error",
         summary: "Error",
-        detail: "No se pudo cargar los datos.",
-        life: 3000,
+        detail: mensajeDeError(err, "No se pudo cargar el plan de cuentas"),
+        life: 8000,
       });
     }
     setLoading(false);
@@ -233,8 +234,8 @@ export default function PlanCuentasContable({ ruta }) {
       toast.current?.show({
         severity: "error",
         summary: "Error",
-        detail: "Error al cargar la cuenta contable",
-        life: 3000,
+        detail: mensajeDeError(error, "No se pudo abrir la cuenta contable"),
+        life: 8000,
       });
     }
   };
@@ -270,8 +271,8 @@ export default function PlanCuentasContable({ ruta }) {
       toast.current?.show({
         severity: "error",
         summary: "Error",
-        detail: err.response?.data?.message || "No se pudo eliminar la cuenta contable.",
-        life: 3000,
+        detail: mensajeDeError(err, "No se pudo eliminar la cuenta contable"),
+        life: 8000,
       });
     } finally {
       setLoading(false);
@@ -327,8 +328,8 @@ export default function PlanCuentasContable({ ruta }) {
       toast.current?.show({
         severity: "error",
         summary: "Error",
-        detail: "No se pudo guardar la cuenta contable.",
-        life: 3000,
+        detail: mensajeDeError(err, "No se pudo guardar la cuenta contable"),
+        life: 8000,
       });
     } finally {
       setLoading(false);

@@ -502,18 +502,32 @@ export default function useAsientoLogic({
     setShowDetalleDialog(true);
   };
 
-  const handleCuentaChange = (planCuentaId) => {
-    const cuenta = planCuentas.find(
-      (c) => Number(c.id) === Number(planCuentaId),
-    );
-    if (cuenta) {
-      setDetalleFormData({
-        ...detalleFormData,
-        planCuentaId: Number(cuenta.id),
-        codigoCuenta: cuenta.codigoCuenta,
-        nombreCuenta: cuenta.nombreCuenta,
-      });
+  // El selector entrega el id y la cuenta completa. Antes solo se buscaba en la lista cargada al abrir el asiento: una cuenta creada después
+  // (o una lista que no terminó de cargar) no se encontraba y la selección se perdía sin avisar.
+  const handleCuentaChange = (planCuentaId, cuentaElegida = null) => {
+    // Limpiar la selección (el selector envía 0)
+    if (!planCuentaId) {
+      setDetalleFormData((previo) => ({ ...previo, planCuentaId: null, codigoCuenta: "", nombreCuenta: "" }));
+      return;
     }
+    const cuenta = planCuentas.find((c) => Number(c.id) === Number(planCuentaId)) || cuentaElegida;
+    if (!cuenta) {
+      toast.current?.show({
+        severity: "warn",
+        summary: "Cuenta no encontrada",
+        detail: "No se pudo identificar la cuenta contable elegida. Cierre el detalle, actualice la pantalla y vuelva a intentar.",
+        life: 8000,
+      });
+      return;
+    }
+    // Se agrega al plan cargado para que el resto de la pantalla (guardado, validaciones) también la reconozca
+    if (!planCuentas.some((c) => Number(c.id) === Number(cuenta.id))) setPlanCuentas((previo) => [...previo, cuenta]);
+    setDetalleFormData((previo) => ({
+      ...previo,
+      planCuentaId: Number(cuenta.id),
+      codigoCuenta: cuenta.codigoCuenta,
+      nombreCuenta: cuenta.nombreCuenta,
+    }));
   };
 
   const handleEntidadComercialChange = (entidadComercialId) => {

@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Card } from 'primereact/card';
-import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
 import { InputNumber } from 'primereact/inputnumber';
 import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 import { Message } from 'primereact/message';
 import { ProgressSpinner } from 'primereact/progressspinner';
-import { getPlanCuentasContable } from '../../api/contabilidad/planCuentasContable';
+import PlanCuentaContableSelector from './PlanCuentaContableSelector';
 import { formatearNumero } from '../../utils/utils';
 
 /**
@@ -27,8 +26,6 @@ const AsientoContableEditor = ({
   loading = false
 }) => {
   const [asiento, setAsiento] = useState(null);
-  const [cuentasContables, setCuentasContables] = useState([]);
-  const [loadingCuentas, setLoadingCuentas] = useState(true);
   const [totalDebe, setTotalDebe] = useState(0);
   const [totalHaber, setTotalHaber] = useState(0);
   const [estaCuadrado, setEstaCuadrado] = useState(false);
@@ -43,27 +40,6 @@ const AsientoContableEditor = ({
     }
   }, [borradorAsiento]);
 
-  useEffect(() => {
-    cargarCuentasContables();
-  }, []);
-
-  const cargarCuentasContables = async () => {
-    try {
-      setLoadingCuentas(true);
-      const cuentas = await getPlanCuentasContable();
-      setCuentasContables(cuentas.map(c => ({
-        label: `${c.codigoCuenta} - ${c.nombreCuenta}`,
-        value: c.id,
-        codigoCuenta: c.codigoCuenta,
-        nombreCuenta: c.nombreCuenta
-      })));
-    } catch (error) {
-      console.error('Error al cargar cuentas contables:', error);
-    } finally {
-      setLoadingCuentas(false);
-    }
-  };
-
   const calcularTotales = (detalles) => {
     const debe = detalles.reduce((sum, d) => sum + Number(d.debe || 0), 0);
     const haber = detalles.reduce((sum, d) => sum + Number(d.haber || 0), 0);
@@ -72,16 +48,16 @@ const AsientoContableEditor = ({
     setEstaCuadrado(Math.abs(debe - haber) < 0.01);
   };
 
-  const actualizarCuenta = (index, planCuentaId) => {
-    const cuenta = cuentasContables.find(c => c.value === planCuentaId);
-    if (!cuenta) return;
+  // El selector genérico del Plan Contable entrega el id y la cuenta completa (0 al limpiar la selección)
+  const actualizarCuenta = (index, planCuentaId, cuenta) => {
+    if (planCuentaId && !cuenta) return;
 
     const nuevosDetalles = [...asiento.detalles];
     nuevosDetalles[index] = {
       ...nuevosDetalles[index],
-      planCuentaId: cuenta.value,
-      codigoCuenta: cuenta.codigoCuenta,
-      nombreCuenta: cuenta.nombreCuenta
+      planCuentaId: planCuentaId ? Number(cuenta.id) : null,
+      codigoCuenta: planCuentaId ? cuenta.codigoCuenta : '',
+      nombreCuenta: planCuentaId ? cuenta.nombreCuenta : ''
     };
 
     setAsiento({ ...asiento, detalles: nuevosDetalles });
@@ -107,7 +83,7 @@ const AsientoContableEditor = ({
     onGuardar(asiento);
   };
 
-  if (!asiento || loadingCuentas) {
+  if (!asiento) {
     return (
       <div className="flex justify-content-center align-items-center" style={{ minHeight: '400px' }}>
         <ProgressSpinner />
@@ -186,16 +162,11 @@ const AsientoContableEditor = ({
                     }}
                   >
                     {/* Cuenta Contable */}
-                    <Dropdown
+                    <PlanCuentaContableSelector
                       value={detalle.planCuentaId}
-                      options={cuentasContables}
-                      onChange={(e) => actualizarCuenta(detalleIndex, e.value)}
-                      filter
-                      filterBy="label"
+                      onChange={(id, cuenta) => actualizarCuenta(detalleIndex, id, cuenta)}
+                      label="Cuenta Contable"
                       placeholder="Seleccionar cuenta"
-                      className="w-full mb-2"
-                      showClear
-                      style={{ fontWeight: '600', fontSize: '0.95rem' }}
                     />
                     
                     {/* Glosa */}
@@ -271,16 +242,11 @@ const AsientoContableEditor = ({
                     }}
                   >
                     {/* Cuenta Contable */}
-                    <Dropdown
+                    <PlanCuentaContableSelector
                       value={detalle.planCuentaId}
-                      options={cuentasContables}
-                      onChange={(e) => actualizarCuenta(detalleIndex, e.value)}
-                      filter
-                      filterBy="label"
+                      onChange={(id, cuenta) => actualizarCuenta(detalleIndex, id, cuenta)}
+                      label="Cuenta Contable"
                       placeholder="Seleccionar cuenta"
-                      className="w-full mb-2"
-                      showClear
-                      style={{ fontWeight: '600', fontSize: '0.95rem' }}
                     />
                     
                     {/* Glosa */}

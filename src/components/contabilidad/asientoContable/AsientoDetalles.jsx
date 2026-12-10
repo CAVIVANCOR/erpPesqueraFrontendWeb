@@ -4,10 +4,10 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { InputText } from "primereact/inputtext";
-import { Dropdown } from "primereact/dropdown";
 import { Divider } from "primereact/divider";
 import { Calendar } from "primereact/calendar";
 import { getResponsiveFontSize } from "../../../utils/utils";
+import EntidadComercialSelector from "../../common/EntidadComercialSelector";
 import {
   formatearMontoPEN,
   formatearMontoDecimal,
@@ -350,24 +350,12 @@ export default function AsientoDetalles({
             </div>
 
             <div style={{ flex: 2 }}>
-              <label
-                htmlFor="filtroEntidadComercial"
-                style={{ fontSize: getResponsiveFontSize() }}
-              >
-                Entidad Comercial
-              </label>
-              <Dropdown
-                id="filtroEntidadComercial"
-                value={filtroEntidadComercial}
-                options={entidadesComercialesFiltradas.map((ec) => ({
-                  label: ec.razonSocial,
-                  value: Number(ec.id),
-                }))}
-                onChange={(e) => setFiltroEntidadComercial(e.value)}
+              <EntidadComercialSelector
+                value={filtroEntidadComercial ? Number(filtroEntidadComercial) : null}
+                onChange={(id) => setFiltroEntidadComercial(id || null)}
+                label="Entidad Comercial"
                 placeholder="Todas"
-                showClear
-                filter
-                style={{ width: "100%" }}
+                permitirLimpiar
               />
             </div>
             <div style={{ flex: 2 }}>
