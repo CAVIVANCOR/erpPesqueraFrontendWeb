@@ -1027,6 +1027,20 @@ export const PDF_MODULES_CONFIG = {
     maxFiles: 1,
   },
 
+  // Liquidación de pesca consumo de una embarcación (PDF generado y guardado con la liquidación)
+  "liquidacion-pesca-consumo": {
+    uploadPath: "uploads/pdf-system/liquidacion-pesca-consumo",
+    oldPaths: [],
+    apiEndpoint: "/pdf/liquidacion-pesca-consumo",
+    maxFileSize: 10 * 1024 * 1024,
+    allowedTypes: ["application/pdf"],
+    maxFiles: 1,
+    database: {
+      table: "LiquidacionPescaConsumo",
+      field: "urlLiquidacionPdf",
+    },
+  },
+
   // Solicitud de préstamo al personal firmada por el trabajador (con huella): se adjunta el escaneo
   "prestamo-personal-solicitud": {
     uploadPath: "uploads/pdf-system/prestamo-personal-solicitud",

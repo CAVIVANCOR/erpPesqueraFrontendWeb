@@ -14,6 +14,7 @@ import SaldosCuentasPanel from "./components/SaldosCuentasPanel";
 import FiltrosDialog from "./components/filtros/FiltrosDialog";
 import PagoCuentaPorCobrarForm from "../../components/pagoCuentaPorCobrar/PagoCuentaPorCobrarForm";
 import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuentaPorCobrar/PagarCuentaPorCobrarEspecializadoDialog";
+import AutodetraccionesPendientesAlerta from "../../components/pagoCuentaPorCobrar/AutodetraccionesPendientesAlerta";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
 import EntregarFondosForm from "../../components/movimientoCaja/AsignacionEntregaARendirEspecializada/EntregarFondosForm";
 import PrestamoPersonalOperacionDialog from "../../components/prestamoPersonal/PrestamoPersonalOperacionDialog";
@@ -884,6 +885,8 @@ const TesoreriaPendientes = () => {
         loading={loadingSaldos}
         empresaId={filtros.empresaId}
       />
+      {/* Aviso: autodetracciones por registrar (cobros del total con la detracción aún sin depositar) */}
+      <AutodetraccionesPendientesAlerta empresaId={filtros.empresaId} toast={toast} />
       {/* Header con filtros */}
       <PendientesHeader
         filtros={filtros}

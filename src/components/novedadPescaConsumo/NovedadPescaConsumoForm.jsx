@@ -39,6 +39,7 @@ import { getNovedadPescaConsumoPorId } from "../../api/novedadPescaConsumo";
 // Importar componentes de cards
 import DatosGeneralesNovedadForm from "./DatosGeneralesNovedadForm";
 import EntregasARendirNovedadCard from "./EntregasARendirNovedadCard";
+import LiquidacionesEmbarcacionCard from "./liquidacion/LiquidacionesEmbarcacionCard";
 // Importar APIs adicionales
 import { getPersonal } from "../../api/personal";
 import { getCentrosCosto } from "../../api/centroCosto";
@@ -599,6 +600,20 @@ const NovedadPescaConsumoForm = ({
           size="small"
           disabled={!editingItem?.id}
         />
+        <Button
+          icon="pi pi-calculator"
+          tooltip="Liquidaciones por Embarcación"
+          tooltipOptions={{ position: "top" }}
+          className={
+            activeCard === "liquidaciones"
+              ? "p-button-warning"
+              : "p-button-outlined"
+          }
+          onClick={() => handleNavigateToCard("liquidaciones")}
+          type="button"
+          size="small"
+          disabled={!editingItem?.id}
+        />
       </div>
 
       {/* Botones de acción - lado derecho */}
@@ -808,6 +823,15 @@ const NovedadPescaConsumoForm = ({
             tiposDocumento={tiposDocumento}
             onDataChange={onNovedadDataChange}
             permisos={permisos}
+            readOnly={readOnly}
+          />
+        )}
+
+        {activeCard === "liquidaciones" && (
+          <LiquidacionesEmbarcacionCard
+            novedadPescaConsumoId={editingItem?.id}
+            novedadPescaConsumo={editingItem}
+            toast={toast}
             readOnly={readOnly}
           />
         )}

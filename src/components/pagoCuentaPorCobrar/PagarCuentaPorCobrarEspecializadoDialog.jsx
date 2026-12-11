@@ -82,6 +82,9 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
   const [numeroOperacionBN, setNumeroOperacionBN] = useState('');
   const [esAutodetraccion, setEsAutodetraccion] = useState(false);
   const [cuentaBancariaOrigenAutodetraccion, setCuentaBancariaOrigenAutodetraccion] = useState(null);
+  // La autodetracción NO se registra el día del cobro: en la práctica el depósito al Banco de la Nación se hace días después
+  // (con su fecha y número de operación reales). Por defecto queda PENDIENTE y alerta en Ventas y Tesorería hasta registrarla.
+  const [registrarAutodetraccionAhora, setRegistrarAutodetraccionAhora] = useState(false);
 
   // ════════════════════════════════════════════════════════════
   // ESTADOS PRINCIPALES
@@ -283,7 +286,7 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
       toast?.current?.show({
         severity: 'info',
         summary: 'Autodetracción Detectada',
-        detail: `El cliente pagó el total (${montoNeto.toFixed(2)}) sin separar la detracción. Se realizará autodetracción automática.`,
+        detail: `El cliente pagó el total (${montoNeto.toFixed(2)}) sin separar la detracción. La autodetracción quedará PENDIENTE para registrarla el día real del depósito (Tesorería la alertará); active "Registrar autodetracción ahora" solo si ya la depositó.`,
         life: 5000
       });
     } else {
@@ -829,7 +832,9 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
         numeroOperacionBN: numeroOperacionBN || null,
         numeroConstanciaDetraccion: numeroConstanciaDetraccion || null,
         esAutodetraccion: esAutodetraccion || false,
-        cuentaBancariaOrigenAutodetraccion: cuentaBancariaOrigenAutodetraccion || null
+        // Pendiente por defecto: el servidor cobra la factura sin tocar la detracción
+        diferirAutodetraccion: Boolean(esAutodetraccion && !registrarAutodetraccionAhora),
+        cuentaBancariaOrigenAutodetraccion: registrarAutodetraccionAhora ? cuentaBancariaOrigenAutodetraccion || null : null
       };
 
       // Agregar detracción SOLO si se está pagando detracción (monto > 0)
@@ -1482,10 +1487,22 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
         <div className="p-fluid">
           {esAutodetraccion && (
             <div style={{ backgroundColor: '#fff3cd', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' }}>
-              <strong>⚙️ AUTODETRACCIÓN AUTOMÁTICA</strong>
-              <p style={{ margin: '0.5rem 0 0 0', fontSize: '0.9rem' }}>
-                Los campos se han completado automáticamente. El sistema generará los movimientos de caja necesarios.
+              <strong>⚙️ AUTODETRACCIÓN</strong>
+              <p style={{ margin: '0.5rem 0 0.75rem 0', fontSize: '0.9rem' }}>
+                {registrarAutodetraccionAhora
+                  ? 'El sistema generará ahora los movimientos de caja de la autodetracción con la fecha de este cobro.'
+                  : 'La detracción quedará PENDIENTE: se registrará después, con la fecha y el número de operación reales del depósito. Verá la alerta en Ventas y en Tesorería Pendientes.'}
               </p>
+              <BooleanToggleButton
+                value={registrarAutodetraccionAhora}
+                onChange={setRegistrarAutodetraccionAhora}
+                labelTrue="Registrar autodetracción ahora"
+                labelFalse="Dejar autodetracción pendiente"
+                severityTrue="warning"
+                severityFalse="success"
+                icon={registrarAutodetraccionAhora ? 'pi-bolt' : 'pi-clock'}
+                size="small"
+              />
             </div>
           )}
 
@@ -1574,7 +1591,7 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
             </div>
           </div>
 
-          {esAutodetraccion && (
+          {esAutodetraccion && registrarAutodetraccionAhora && (
             <div style={{ marginTop: '1rem' }}>
               <label htmlFor="cuentaOrigenAutodetraccion" className="font-bold">
                 💳 Cuenta Origen (desde donde se pagará la detracción)

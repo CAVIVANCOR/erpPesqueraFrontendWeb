@@ -126,3 +126,20 @@ export async function sincronizarVoucherCobroMultiple(pagoId) {
   });
   return res.data;
 }
+
+/**
+ * Registrar la autodetracción diferida: el depósito de la detracción al Banco de la Nación que la empresa hace después de
+ * cobrar el total al cliente. La fecha viaja con toISOString() (medianoche local).
+ */
+export async function registrarAutodetraccionDiferida(data) {
+  const res = await axios.post(`${API_URL}/autodetraccion-diferida`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/**
+ * Autodetracciones por registrar de la empresa (cobro ya hecho, detracción pendiente) con su plazo en días hábiles
+ */
+export async function listarAutodetraccionesPendientes(empresaId) {
+  const res = await axios.get(`${API_URL}/autodetracciones-pendientes/${empresaId}`, { headers: getAuthHeaders() });
+  return res.data;
+}

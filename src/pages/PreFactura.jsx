@@ -158,6 +158,11 @@ const PreFactura = ({ ruta }) => {
         d.producto?.tipoAfectacionIGVId &&
         Number(d.producto.tipoAfectacionIGVId) !== Number(pf.tipoAfectacionIGVId),
     );
+  // Documentos con la detracción sin cancelar. El servidor calcula el control: AUTODETRACCION_PENDIENTE (el cliente ya pagó el
+  // total y falta depositar la detracción; tiene plazo de 5 días hábiles) o DETRACCION_PENDIENTE (se espera el depósito del cliente).
+  const [filtroDetraccionPendiente, setFiltroDetraccionPendiente] = useState(false);
+  const tieneDetraccionPendiente = (pf) => Boolean(pf.detraccionControl);
+  const tieneAutodetraccionVencida = (pf) => Boolean(pf.detraccionControl?.vencida);
   const [productosUnicos, setProductosUnicos] = useState([]);
   const [tiposDocInternoAplicados, setTiposDocInternoAplicados] = useState([]);
   const [tiposDocFinalAplicados, setTiposDocFinalAplicados] = useState([]);
@@ -755,6 +760,10 @@ const PreFactura = ({ ruta }) => {
       filtrados = filtrados.filter(tieneProblemaIgv);
     }
 
+    if (filtroDetraccionPendiente) {
+      filtrados = filtrados.filter(tieneDetraccionPendiente);
+    }
+
     // Filtro por ID (#), número de liquidación o número de documento final
     if (nroLiquidacionBusqueda && nroLiquidacionBusqueda.trim() !== "") {
       const busqueda = nroLiquidacionBusqueda.trim();
@@ -832,6 +841,7 @@ const PreFactura = ({ ruta }) => {
     productosAplicados,
     filtroParticionadas,
     filtroProblemaIgv,
+    filtroDetraccionPendiente,
     nroLiquidacionBusqueda,
     filtroTipoLibro,
     periodoSeleccionado,
@@ -2956,6 +2966,20 @@ const PreFactura = ({ ruta }) => {
                     tooltipOptions={{ position: "top" }}
                   />
                 </div>
+                {/* Filtro de documentos con la detracción sin cancelar (autodetracción por registrar o depósito del cliente pendiente) */}
+                <div style={{ flex: 1 }}>
+                  <Button
+                    label={filtroDetraccionPendiente ? "Detracción pendiente" : "Detracción sin cancelar"}
+                    icon="pi pi-clock"
+                    severity={filtroDetraccionPendiente || items.some(tieneAutodetraccionVencida) ? "danger" : "warning"}
+                    outlined={!filtroDetraccionPendiente}
+                    onClick={() => setFiltroDetraccionPendiente(!filtroDetraccionPendiente)}
+                    badge={filtroDetraccionPendiente ? undefined : items.filter(tieneDetraccionPendiente).length.toString()}
+                    disabled={loading}
+                    tooltip="Documentos cuya detracción no está cancelada. En rojo: hay autodetracciones con el plazo vencido (5 días hábiles desde el cobro)"
+                    tooltipOptions={{ position: "top" }}
+                  />
+                </div>
               </div>
             </div>
           }
@@ -3111,6 +3135,8 @@ const PreFactura = ({ ruta }) => {
             header="Detrac."
             body={(rowData) => {
               if (!rowData.aplicaDetraccion) return "-";
+              const control = rowData.detraccionControl;
+              const esAuto = control?.tipo === "AUTODETRACCION_PENDIENTE";
               return (
                 <div style={{ textAlign: "center" }}>
                   <Tag
@@ -3119,10 +3145,31 @@ const PreFactura = ({ ruta }) => {
                     icon="pi pi-percentage"
                     style={{ fontSize: "0.75rem" }}
                   />
+                  {control && (
+                    <div style={{ marginTop: 4 }}>
+                      <Tag
+                        value={
+                          esAuto
+                            ? control.vencida
+                              ? "AUTODETR. VENCIDA"
+                              : `AUTODETR. ${control.diasHabilesRestantes} d`
+                            : "DETR. PENDIENTE"
+                        }
+                        severity={control.vencida ? "danger" : "warning"}
+                        icon="pi pi-exclamation-triangle"
+                        style={{ fontSize: "0.7rem" }}
+                        title={
+                          esAuto
+                            ? `El cliente ya pagó el total: falta depositar la detracción (S/ ${Number(control.saldoPendiente).toFixed(2)}) al Banco de la Nación. Registre la autodetracción en Tesorería.`
+                            : `Detracción sin cancelar: saldo S/ ${Number(control.saldoPendiente).toFixed(2)}`
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               );
             }}
-            style={{ width: 90, textAlign: "center", verticalAlign: "top" }}
+            style={{ width: 130, textAlign: "center", verticalAlign: "top" }}
             bodyStyle={{ textAlign: "center" }}
           />
           <Column

@@ -38,7 +38,8 @@ const TemporaryExcelViewer = ({
         setError(null);
 
         // 1. Cargar logo y datos de empresa usando endpoint genérico
-        const empresaId = data?.temporada?.empresa?.id;
+        // Reportes de temporada traen data.temporada.empresa; los demás (p. ej. pesca consumo) traen data.empresa
+        const empresaId = data?.temporada?.empresa?.id ?? data?.empresa?.id;
         let logoBase64Data = null;
 
         if (empresaId) {
