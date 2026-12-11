@@ -26,6 +26,10 @@ import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize, formatearFecha } from "../utils/utils";
 import { mensajeDeError } from "../utils/mensajeError";
 
+const OPCIONES_ESTADO = [
+  { label: "Activos", value: "ACTIVO" },
+  { label: "Inactivos (borrador)", value: "INACTIVO" },
+];
 const OPCIONES_NATURALEZA = [
   { label: "Ingresos", value: "ingreso" },
   { label: "Descuentos", value: "descuento" },
@@ -58,6 +62,7 @@ const ConceptoPlanilla = ({ ruta }) => {
   const [visible, setVisible] = useState(false);
   const [conceptoSeleccionado, setConceptoSeleccionado] = useState(null);
   const [naturalezaFiltro, setNaturalezaFiltro] = useState(null);
+  const [estadoFiltro, setEstadoFiltro] = useState(null);
   const [globalFilter, setGlobalFilter] = useState("");
   const [expandedRows, setExpandedRows] = useState({});
 
@@ -96,7 +101,11 @@ const ConceptoPlanilla = ({ ruta }) => {
     }
   };
 
+  // Mismo Tag que usan las demás listas del sistema para el estado
+  const activoBodyTemplate = (concepto) => <Tag value={concepto.activo ? "ACTIVO" : "INACTIVO"} severity={concepto.activo ? "success" : "danger"} />;
+
   const conceptosFiltrados = conceptos.filter((concepto) => {
+    if (estadoFiltro && (estadoFiltro === "ACTIVO") !== Boolean(concepto.activo)) return false;
     const texto = globalFilter.trim().toLowerCase();
     if (!texto) return true;
     return [concepto.codigo, concepto.descripcion, concepto.codigoPlame].filter(Boolean).join(" ").toLowerCase().includes(texto);
@@ -260,6 +269,10 @@ const ConceptoPlanilla = ({ ruta }) => {
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Naturaleza</label>
         <Dropdown value={naturalezaFiltro} options={OPCIONES_NATURALEZA} onChange={(e) => setNaturalezaFiltro(e.value)} placeholder="Todas" showClear style={{ width: "100%" }} />
       </div>
+      <div style={{ flex: 1.5 }}>
+        <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Estado</label>
+        <Dropdown value={estadoFiltro} options={OPCIONES_ESTADO} onChange={(e) => setEstadoFiltro(e.value)} placeholder="Todos" showClear style={{ width: "100%" }} />
+      </div>
       <div style={{ flex: 2 }}>
         <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Buscar</label>
         <span className="p-input-icon-left" style={{ width: "100%" }}>
@@ -316,6 +329,7 @@ const ConceptoPlanilla = ({ ruta }) => {
         <Column header="Cálculo" body={calculoBodyTemplate} />
         <Column header="Afectaciones" body={afectacionesBodyTemplate} />
         <Column field="codigoPlame" header="PLAME" style={{ width: 80 }} />
+        <Column field="activo" header="Estado" body={activoBodyTemplate} sortable style={{ width: 120 }} />
         <Column header="Vigencia" body={vigenciaBodyTemplate} style={{ width: 200 }} />
         <Column header="Acciones" body={accionesBodyTemplate} exportable={false} style={{ width: 150 }} />
       </DataTable>

@@ -72,6 +72,7 @@ const VALORES_INICIALES = {
   tipoDeudaId: null,
   pasivoEsDelTrabajador: true,
   visibleEnBoleta: true,
+  activo: true,
   orden: 0,
   vigenteDesde: null,
   vigenteHasta: null,
@@ -125,6 +126,7 @@ export default function ConceptoPlanillaForm({ concepto, personalAuditoria = [],
       tipoDeudaId: concepto.tipoDeudaId ? Number(concepto.tipoDeudaId) : null,
       pasivoEsDelTrabajador: concepto.pasivoEsDelTrabajador !== false,
       visibleEnBoleta: concepto.visibleEnBoleta !== false,
+      activo: concepto.activo !== false,
       orden: concepto.orden ?? 0,
       vigenteDesde: aFecha(concepto.vigenteDesde),
       vigenteHasta: aFecha(concepto.vigenteHasta),
@@ -161,6 +163,7 @@ export default function ConceptoPlanillaForm({ concepto, personalAuditoria = [],
       tipoDeudaId: data.tipoDeudaId ? Number(data.tipoDeudaId) : null,
       pasivoEsDelTrabajador: Boolean(data.pasivoEsDelTrabajador),
       visibleEnBoleta: Boolean(data.visibleEnBoleta),
+      activo: Boolean(data.activo),
       orden: Number(data.orden) || 0,
       // Fechas persistidas: ISO de la medianoche local (nunca texto YYYY-MM-DD)
       vigenteDesde: data.vigenteDesde.toISOString(),
@@ -461,6 +464,25 @@ export default function ConceptoPlanillaForm({ concepto, personalAuditoria = [],
                 severityTrue="success"
                 severityFalse="secondary"
                 icon={field.value ? "pi-eye" : "pi-eye-slash"}
+                disabled={readOnly || loading}
+              />
+            )}
+          />
+        </div>
+        <div style={{ flex: 1 }}>
+          <label>Estado del concepto</label>
+          <Controller
+            name="activo"
+            control={control}
+            render={({ field }) => (
+              <BooleanToggleButton
+                value={field.value}
+                onChange={field.onChange}
+                labelTrue="ACTIVO (se calcula en la planilla)"
+                labelFalse="INACTIVO (borrador, no se calcula)"
+                severityTrue="success"
+                severityFalse="warning"
+                icon={field.value ? "pi-check-circle" : "pi-pause"}
                 disabled={readOnly || loading}
               />
             )}
