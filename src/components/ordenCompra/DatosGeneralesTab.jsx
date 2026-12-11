@@ -5,6 +5,7 @@ import { Dropdown } from "primereact/dropdown";
 import { Calendar } from "primereact/calendar";
 import { InputNumber } from "primereact/inputnumber";
 import { Button } from "primereact/button";
+import { mensajeDeError } from "../../utils/mensajeError";
 import { Panel } from "primereact/panel";
 import DetallesTab from "./DetallesTab";
 import { getResponsiveFontSize } from "../../utils/utils";
@@ -511,8 +512,12 @@ export default function DatosGeneralesTab({
                         onNumeroDcmtoAfectoNCNDChange(datos.numeroDocumentoFinal || datos.numeroDocumento);
                         // Cargar items automáticamente
                         if (onCargarItemsDocAfecto && datos.detalles && datos.detalles.length > 0) {
-                          onCargarItemsDocAfecto(datos.detalles);
+                          onCargarItemsDocAfecto(datos.detalles, datos.numeroDocumentoFinal || datos.numeroDocumento);
+                        } else {
+                          toast?.current?.show({ severity: "warn", summary: "Documento sin ítems", detail: `El documento ${datos.numeroDocumentoFinal || datos.numeroDocumento} no tiene ítems para copiar. Agregue el detalle de la NC/ND manualmente en la pestaña Detalles.`, life: 8000 });
                         }
+                      }).catch((error) => {
+                        toast?.current?.show({ severity: "error", summary: "Error", detail: error?.response?.data?.mensaje || error?.response?.data?.message || "No se pudo cargar el documento afecto elegido.", life: 8000 });
                       });
                     });
                   } else {
@@ -526,6 +531,25 @@ export default function DatosGeneralesTab({
                 placeholder="Buscar en sistema..."
                 toast={toast}
               />
+              {dcmtoAfectoNCNDId && onCargarItemsDocAfecto && (
+                <Button
+                  type="button"
+                  label="Cargar detalle del documento afecto"
+                  icon="pi pi-download"
+                  size="small"
+                  outlined
+                  style={{ marginTop: 6 }}
+                  disabled={!puedeEditar || readOnly}
+                  tooltip="Copia a esta NC/ND los ítems del documento afecto elegido"
+                  onClick={() =>
+                    import("../../api/ordenCompra").then(({ getOrdenCompraPorId }) =>
+                      getOrdenCompraPorId(dcmtoAfectoNCNDId)
+                        .then((datos) => onCargarItemsDocAfecto(datos.detalles || [], datos.numeroDocumentoFinal || datos.numeroDocumento))
+                        .catch((error) => toast?.current?.show({ severity: "error", summary: "No se pudo cargar el documento afecto", detail: mensajeDeError(error, "No se pudo leer el documento afecto elegido"), life: 10000 })),
+                    )
+                  }
+                />
+              )}
             </div>
             <div style={{ flex: 1 }}>
               <label

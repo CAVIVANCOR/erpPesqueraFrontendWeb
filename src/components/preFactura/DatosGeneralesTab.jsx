@@ -7,6 +7,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { InputTextarea } from "primereact/inputtextarea";
 import { Checkbox } from "primereact/checkbox";
 import { Button } from "primereact/button";
+import { mensajeDeError } from "../../utils/mensajeError";
 import { Panel } from "primereact/panel";
 import { Badge } from "primereact/badge";
 import DetallesTab from "./DetallesTab";
@@ -32,6 +33,7 @@ export default function DatosGeneralesTab({
   formData,
   onChange,
   onCargarItemsDocAfecto,
+  refrescoDetallesExterno = 0,
   onSerieChange,
   onCambiarTipoSerie,
   onIrAPreFacturaOrigen, // Agregar después de onSerieChange
@@ -823,12 +825,13 @@ export default function DatosGeneralesTab({
                         onChange("dcmtoAfectoNCNDId", preFacturaId);
                         onChange("fechaDcmtoAfectoNCND", new Date(datos.fechaFacturacion));
                         onChange("numeroDcmtoAfectoNCND", datos.numeroDocumentoFinal);
-                        // Cargar items automáticamente
-                        if (onCargarItemsDocAfecto && datos.detalles && datos.detalles.length > 0) {
+                        // Copiar el detalle del documento afecto a la NC/ND, con avisos al usuario en cada caso
+                        if (onCargarItemsDocAfecto) {
                           // Al terminar de crear las líneas se vuelve a montar la tabla del detalle para que se vean de inmediato
-                          // (antes solo aparecían después de guardar la nota)
-                          Promise.resolve(onCargarItemsDocAfecto(datos.detalles)).then(() => setVersionDetalles((v) => v + 1));
+                          Promise.resolve(onCargarItemsDocAfecto(datos.detalles || [], datos.numeroDocumentoFinal || datos.numeroDocumento)).then(() => setVersionDetalles((v) => v + 1));
                         }
+                      }).catch((error) => {
+                        toast?.current?.show({ severity: "error", summary: "No se pudo cargar el documento afecto", detail: mensajeDeError(error, "No se pudo leer el documento afecto elegido"), life: 10000 });
                       });
                     });
                   } else {
@@ -842,6 +845,25 @@ export default function DatosGeneralesTab({
                 placeholder="Buscar en sistema..."
                 toast={toast}
               />
+              {formData.dcmtoAfectoNCNDId && onCargarItemsDocAfecto && (
+                <Button
+                  type="button"
+                  label="Cargar detalle del documento afecto"
+                  icon="pi pi-download"
+                  size="small"
+                  outlined
+                  style={{ marginTop: 6 }}
+                  disabled={!puedeEditarConPermiso}
+                  tooltip="Copia a esta NC/ND los ítems del documento afecto elegido"
+                  onClick={() =>
+                    import("../../api/preFactura").then(({ getPreFacturaPorId }) =>
+                      getPreFacturaPorId(formData.dcmtoAfectoNCNDId)
+                        .then((datos) => Promise.resolve(onCargarItemsDocAfecto(datos.detalles || [], datos.numeroDocumentoFinal || datos.numeroDocumento)).then(() => setVersionDetalles((v) => v + 1)))
+                        .catch((error) => toast?.current?.show({ severity: "error", summary: "No se pudo cargar el documento afecto", detail: mensajeDeError(error, "No se pudo leer el documento afecto elegido"), life: 10000 })),
+                    )
+                  }
+                />
+              )}
             </div>
             <div style={{ flex: 1 }}>
               <label
@@ -1421,7 +1443,7 @@ export default function DatosGeneralesTab({
         style={{ marginTop: "1rem" }}
       >
         <DetallesTab
-          key={versionDetalles}
+          key={`${versionDetalles}-${refrescoDetallesExterno}`}
           preFacturaId={preFacturaId}
           productos={productos}
           empresaId={empresaId}

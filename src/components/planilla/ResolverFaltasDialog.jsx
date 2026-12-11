@@ -25,6 +25,7 @@ const ETIQUETA = {
   COMPENSADA_HORAS: ["Compensada con horas", "warning"],
   COMPENSADA_VACACIONES: ["Con vacaciones", "info"],
   VIAJE_COMISION: ["Viaje de comisión", "success"],
+  DESCANSO_SUSTITUTORIO: ["Descanso sustitutorio", "help"],
 };
 const corto = (dia) => dia.split("-").reverse().join("/");
 
@@ -119,6 +120,7 @@ export default function ResolverFaltasDialog({ visible, onHide, empresaId, traba
             <Button type="button" label="Compensada con horas" icon="pi pi-clock" severity="warning" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("COMPENSADA_HORAS")} />
             <Button type="button" label="Vacaciones" icon="pi pi-sun" severity="info" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("COMPENSADA_VACACIONES")} />
             <Button type="button" label="Viaje de comisión" icon="pi pi-send" severity="success" disabled={dias.length === 0} loading={guardando} onClick={() => resolver("VIAJE_COMISION")} />
+            <Button type="button" label="Descanso sustitutorio" icon="pi pi-calendar-minus" severity="help" disabled={dias.length === 0} loading={guardando} tooltip="Día libre pagado que compensa un feriado trabajado en este periodo: ese feriado ya no se paga doble" onClick={() => resolver("DESCANSO_SUSTITUTORIO")} />
           </div>
           <small style={{ color: "#666", display: "block", marginTop: 6 }}>Toque los días y luego la resolución. Las horas por compensar aplican a "Compensada con horas" (un día completo suele ser 8).</small>
         </div>

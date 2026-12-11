@@ -139,65 +139,100 @@ export async function generarPDFComprobanteElectronico(c) {
   const caja = (x, yTope, ancho, alto, grosor = 0.8) =>
     page.drawRectangle({ x, y: yTope - alto, width: ancho, height: alto, borderColor: NEGRO, borderWidth: grosor });
 
-  // ───────────── ENCABEZADO: emisor a la izquierda, cuadro del comprobante a la derecha ─────────────
+  // ───────────── ENCABEZADO: logo | datos del emisor | cuadro del comprobante, los tres del MISMO ALTO ─────────────
+  // La franja mide lo que ocupe la información (el emisor, según el largo de su dirección y contacto, y como mínimo el cuadro del RUC); el logo
+  // se ajusta a ese alto sin deformarse y el cuadro del comprobante se estira a él, de modo que la cabecera se vea simétrica.
   const anchoCuadro = 190;
   const xCuadro = ANCHO - MARGEN - anchoCuadro;
-  const altoCuadro = 82;
+  const ALTO_MINIMO_CABECERA = 82;
+  const SEPARACION_CABECERA = 10;
+  const ANCHO_MINIMO_EMISOR = 200;
+
+  // Parte una línea con etiquetas en negrita (Dirección:, Teléfono:, Correo:) en el ancho disponible. El correo va siempre en minúsculas
+  // (en la ficha puede estar registrado en mayúsculas).
+  const lineasEtiquetadas = (segmentos, anchoDisponible) => {
+    const palabras = segmentos.flatMap(({ texto: t, negrita }) => limpiar(t).split(" ").filter(Boolean).map((p) => ({ p, negrita })));
+    const espacio = font.widthOfTextAtSize(" ", 8);
+    const lineas = [[]];
+    let xx = 0;
+    for (const palabra of palabras) {
+      const w = (palabra.negrita ? fontBold : font).widthOfTextAtSize(palabra.p, 8);
+      if (xx > 0 && xx + w > anchoDisponible) {
+        lineas.push([]);
+        xx = 0;
+      }
+      lineas[lineas.length - 1].push({ ...palabra, x: xx });
+      xx += w + espacio;
+    }
+    return lineas;
+  };
+  const segmentosDireccion = c.empresa?.direccion ? [{ texto: "Dirección:", negrita: true }, { texto: c.empresa.direccion }] : null;
+  const segmentosContacto = [];
+  if (c.empresa?.telefono) segmentosContacto.push({ texto: "Teléfono:", negrita: true }, { texto: String(c.empresa.telefono) });
+  if (c.empresa?.email) {
+    if (segmentosContacto.length > 0) segmentosContacto.push({ texto: "|" });
+    segmentosContacto.push({ texto: "Correo:", negrita: true }, { texto: String(c.empresa.email).trim().toLowerCase() });
+  }
+  // Líneas y alto del bloque del emisor para un ancho dado (se mide antes de dibujar para conocer el alto de la franja)
+  const medirEmisor = (anchoDisponible) => {
+    const nombre = ajustarTexto(c.empresa?.razonSocial || "EMPRESA", fontBold, 11, anchoDisponible);
+    const direccion = segmentosDireccion ? lineasEtiquetadas(segmentosDireccion, anchoDisponible) : [];
+    const contacto = segmentosContacto.length > 0 ? lineasEtiquetadas(segmentosContacto, anchoDisponible) : [];
+    return { nombre, direccion, contacto, alto: 10 + nombre.length * 13 + (direccion.length + contacto.length) * 10 };
+  };
 
   const logo = await incrustarLogo(pdfDoc, c.empresa);
+  const dimsLogo = logo ? logo.size() : null;
+  const proporcionLogo = dimsLogo ? dimsLogo.width / dimsLogo.height : 0;
+  // El logo puede ocupar como máximo lo que deja libre el mínimo que necesita el emisor para que sus datos no queden apretados
+  const maxAnchoLogo = Math.max(0, xCuadro - MARGEN - SEPARACION_CABECERA * 2 - ANCHO_MINIMO_EMISOR);
+  let altoCabecera = ALTO_MINIMO_CABECERA;
+  let anchoLogo = 0;
+  let emisor = null;
+  // El ancho del logo depende del alto de la franja y el alto de la franja del ancho que queda al emisor: se converge en pocas pasadas
+  for (let pasada = 0; pasada < 4; pasada += 1) {
+    anchoLogo = logo ? Math.min(altoCabecera * proporcionLogo, maxAnchoLogo) : 0;
+    emisor = medirEmisor(xCuadro - (MARGEN + (logo ? anchoLogo + SEPARACION_CABECERA : 0)) - SEPARACION_CABECERA);
+    const altoNecesario = Math.max(ALTO_MINIMO_CABECERA, emisor.alto);
+    if (Math.abs(altoNecesario - altoCabecera) < 0.5) break;
+    altoCabecera = altoNecesario;
+  }
+  altoCabecera = Math.max(ALTO_MINIMO_CABECERA, emisor.alto);
+
   let xEmisor = MARGEN;
   if (logo) {
-    const dims = logo.size();
-    const anchoLogo = 90;
-    const altoLogo = Math.min(anchoLogo / (dims.width / dims.height), 70);
-    page.drawImage(logo, { x: MARGEN, y: y - altoLogo, width: anchoLogo, height: altoLogo });
-    xEmisor = MARGEN + anchoLogo + 10;
+    // Llena el alto de la franja sin deformarse; si por su forma (muy apaisado) llega al ancho máximo, se reduce proporcionalmente y se centra
+    let anchoLogoReal = Math.min(anchoLogo, altoCabecera * proporcionLogo);
+    let altoLogoReal = anchoLogoReal / proporcionLogo;
+    if (altoLogoReal > altoCabecera) {
+      altoLogoReal = altoCabecera;
+      anchoLogoReal = altoLogoReal * proporcionLogo;
+    }
+    page.drawImage(logo, { x: MARGEN + (anchoLogo - anchoLogoReal) / 2, y: y - altoCabecera + (altoCabecera - altoLogoReal) / 2, width: anchoLogoReal, height: altoLogoReal });
+    xEmisor = MARGEN + anchoLogo + SEPARACION_CABECERA;
   }
-  const anchoEmisor = xCuadro - xEmisor - 10;
-  let yEmisor = y - 10;
-  for (const linea of ajustarTexto(c.empresa?.razonSocial || "EMPRESA", fontBold, 11, anchoEmisor)) {
+
+  // Datos del emisor centrados verticalmente en la franja: razón social, Dirección: y Teléfono: | Correo:
+  let yEmisor = y - (altoCabecera - emisor.alto) / 2 - 10;
+  for (const linea of emisor.nombre) {
     texto(linea, xEmisor, yEmisor, { size: 11, bold: true });
     yEmisor -= 13;
   }
-  // Datos del emisor con la etiqueta en negrita, en este orden:
-  //   Dirección: <dirección, que continúa en otra línea si no cabe>
-  //   Teléfono: <teléfono>  |  Correo: <correo>
-  // El correo siempre en minúsculas (en la ficha puede estar registrado en mayúsculas). Cada línea se arma con palabras de fuente normal o negrita
-  // y se parte en el ancho disponible.
-  const dibujarLineaEtiquetada = (segmentos, yInicio) => {
-    const palabras = segmentos.flatMap(({ texto: t, negrita }) => limpiar(t).split(" ").filter(Boolean).map((p) => ({ p, negrita })));
-    const anchoDe = (palabra) => (palabra.negrita ? fontBold : font).widthOfTextAtSize(palabra.p, 8);
-    const espacio = font.widthOfTextAtSize(" ", 8);
-    let yy = yInicio;
-    let xx = xEmisor;
-    for (const palabra of palabras) {
-      const w = anchoDe(palabra);
-      if (xx > xEmisor && xx + w > xEmisor + anchoEmisor) {
-        xx = xEmisor;
-        yy -= 10;
-      }
-      page.drawText(palabra.p, { x: xx, y: yy, size: 8, font: palabra.negrita ? fontBold : font, color: GRIS });
-      xx += w + espacio;
+  for (const linea of [...emisor.direccion, ...emisor.contacto]) {
+    for (const palabra of linea) {
+      page.drawText(palabra.p, { x: xEmisor + palabra.x, y: yEmisor, size: 8, font: palabra.negrita ? fontBold : font, color: GRIS });
     }
-    return yy - 10;
-  };
-  if (c.empresa?.direccion) {
-    yEmisor = dibujarLineaEtiquetada([{ texto: "Dirección:", negrita: true }, { texto: c.empresa.direccion }], yEmisor);
+    yEmisor -= 10;
   }
-  const contacto = [];
-  if (c.empresa?.telefono) contacto.push({ texto: "Teléfono:", negrita: true }, { texto: String(c.empresa.telefono) });
-  if (c.empresa?.email) {
-    if (contacto.length > 0) contacto.push({ texto: "|" });
-    contacto.push({ texto: "Correo:", negrita: true }, { texto: String(c.empresa.email).trim().toLowerCase() });
-  }
-  if (contacto.length > 0) yEmisor = dibujarLineaEtiquetada(contacto, yEmisor);
 
-  caja(xCuadro, y, anchoCuadro, altoCuadro, 1.5);
-  texto(`R.U.C. ${c.empresa?.ruc || "-"}`, xCuadro, y - 24, { size: 12, bold: true, alinear: "centro", ancho: anchoCuadro });
-  texto(TITULO_TIPO[codigoTipo] || "COMPROBANTE ELECTRÓNICO", xCuadro, y - 46, { size: 10.5, bold: true, alinear: "centro", ancho: anchoCuadro });
-  texto(c.numeroCompleto || `${c.numeroSerie}-${String(c.numeroCorrelativo).padStart(8, "0")}`, xCuadro, y - 68, { size: 13, bold: true, alinear: "centro", ancho: anchoCuadro });
+  // Cuadro del comprobante: del alto de la franja, con sus tres líneas centradas verticalmente
+  caja(xCuadro, y, anchoCuadro, altoCabecera, 1.5);
+  const desplazamientoCuadro = (altoCabecera - ALTO_MINIMO_CABECERA) / 2;
+  texto(`R.U.C. ${c.empresa?.ruc || "-"}`, xCuadro, y - 24 - desplazamientoCuadro, { size: 12, bold: true, alinear: "centro", ancho: anchoCuadro });
+  texto(TITULO_TIPO[codigoTipo] || "COMPROBANTE ELECTRÓNICO", xCuadro, y - 46 - desplazamientoCuadro, { size: 10.5, bold: true, alinear: "centro", ancho: anchoCuadro });
+  texto(c.numeroCompleto || `${c.numeroSerie}-${String(c.numeroCorrelativo).padStart(8, "0")}`, xCuadro, y - 68 - desplazamientoCuadro, { size: 13, bold: true, alinear: "centro", ancho: anchoCuadro });
 
-  y = Math.min(y - altoCuadro, yEmisor) - 14;
+  y -= altoCabecera + 14;
 
   // ───────────── DATOS DEL CLIENTE Y DEL COMPROBANTE (dos columnas) ─────────────
   const dibujarFilas = (filasBloque, x, anchoEtiqueta, anchoTotal, yInicio) => {
@@ -280,8 +315,61 @@ export async function generarPDFComprobanteElectronico(c) {
   const bloquesInfo = [altoDetraccion, altoCreditoInfo].filter(Boolean);
   const SEPARACION_BLOQUES = 4;
   const ALTO_BLOQUES = bloquesInfo.length > 0 ? bloquesInfo.reduce((s, h) => s + h, 0) + SEPARACION_BLOQUES * bloquesInfo.length : 0;
-  // Reserva al pie para el monto en letras, el QR y los totales (más los bloques informativos): la tabla llega hasta ahí en cada hoja
-  const ALTO_PIE = 215 + ALTO_BLOQUES;
+  // ───────────── PRIMER BLOQUE DEL PIE (monto en letras, QR, cuentas y totales) ─────────────
+  // Se mide antes de dibujar la tabla para pegarlo a los bloques informativos finales (detracción y crédito): la tabla de ítems se extiende hasta
+  // él y no queda un hueco en blanco entre ambos.
+  // Las líneas de ANTICIPO (anticipo = true) no son ítems: se muestran en los totales como descuento y en las leyendas
+  const lineasAnticipo = (c.detalles || []).filter((d) => d.anticipo);
+  const totalAnticipos = lineasAnticipo.reduce((suma, d) => suma + Number(d.total || 0), 0);
+
+  const anchoTotales = 170;
+  const xTotales = MARGEN + anchoUtil - anchoTotales;
+  const anchoIzquierda = xTotales - MARGEN - 10;
+
+  const filasTotales = [
+    ["OP. GRATUITAS", c.totalGratuito],
+    ["OP. EXONERADA", c.totalExonerado],
+    ["OP. INAFECTA", c.totalInafecto],
+    ["OP. GRAVADA", c.totalGravado],
+    ["I.S.C.", c.totalIsc],
+    ["I.G.V.", c.totalIgv],
+    totalAnticipos > 0 && ["(-) ANTICIPOS", -totalAnticipos],
+    [totalAnticipos > 0 ? "IMPORTE A PAGAR" : "IMPORTE TOTAL", c.totalComprobante, true],
+  ].filter(Boolean);
+  // Monto en letras en un recuadro
+  // El monto en letras guardado en el comprobante es la leyenda de SUNAT ("TRESCIENTOS TREINTA Y UNO Y 58/100 DOLARES AMERICANOS"). En el PDF se
+  // imprime solo el importe en letras, en minúsculas y precedido de "SON:": "SON: Trescientos treinta y uno con 58/100 dólares americanos"
+  // (sin repetir el importe en cifras, que ya está en el cuadro de totales). El XML conserva la leyenda original.
+  const textoMontoEnLetras = () => {
+    const original = String(c.montoEnLetras || "").trim();
+    const partes = original.match(/^(.*?)\s+(?:Y|CON)\s+(\d{1,2})\/100\s+(.*)$/i);
+    if (!partes) return `SON: ${original.toLowerCase().replace(/^./, (l) => l.toUpperCase())}`;
+    const palabras = partes[1].toLowerCase().replace(/^./, (l) => l.toUpperCase());
+    const moneda = partes[3].toLowerCase().replace(/\bdolares\b/g, "dólares");
+    return `SON: ${palabras} con ${partes[2]}/100 ${moneda}`;
+  };
+  const lineasSon = ajustarTexto(textoMontoEnLetras(), fontBold, 8, anchoIzquierda - 8);
+  const altoSon = lineasSon.length * 10 + 8;
+  const leyendas = [];
+  if (lineasAnticipo.length > 0) {
+    leyendas.push(`ANTICIPOS DESCONTADOS: ${lineasAnticipo.map((d) => `${d.codigoProducto} (${simbolo} ${num(d.total)})`).join(", ")}`);
+  }
+  // Junto al QR solo va la leyenda del SPOT; el porcentaje, el monto, la cuenta y los datos del crédito se imprimen únicamente en los recuadros del final
+  if (c.sujetoDetraccion && Number(c.montoDetraccion) > 0) {
+    leyendas.push("Operación sujeta al Sistema de Pago de Obligaciones Tributarias (SPOT)");
+  }
+  const LADO_QR = 80;
+  const ALTO_FILA_CUENTA = 11;
+  const filasCuentasPie = ["01", "03"].includes(codigoTipo) ? (c.cuentasDeposito || []).length : 0;
+  // El QR y la tabla de cuentas van lado a lado: manda el más alto
+  const altoQrYCuentas = Math.max(LADO_QR, filasCuentasPie > 0 ? 2 + (filasCuentasPie + 1) * ALTO_FILA_CUENTA : 0);
+  const altoLeyendas = leyendas.reduce((s, leyenda) => s + ajustarTexto(leyenda, font, 7.5, anchoIzquierda).length * 9 + 3, 0);
+  const altoBloqueIzquierdo = altoSon + 6 + altoLeyendas + 4 + altoQrYCuentas;
+  const altoBloqueDerecho = filasTotales.length * 12 + 6;
+  const ALTO_PRIMER_BLOQUE = Math.max(altoBloqueIzquierdo, altoBloqueDerecho) + 2;
+  const SEPARACION_PRIMER_BLOQUE = 6;
+  // Reserva al pie: el primer bloque pegado a los bloques informativos; la tabla llega hasta ahí en cada hoja
+  const ALTO_PIE = ALTO_BLOQUES + SEPARACION_PRIMER_BLOQUE + ALTO_PRIMER_BLOQUE + 8;
   let yTopeTabla = y;
 
   const dibujarCabeceraTabla = () => {
@@ -311,10 +399,6 @@ export async function generarPDFComprobanteElectronico(c) {
     page = pdfDoc.addPage(A4);
     y = ALTO - MARGEN;
   };
-
-  // Las líneas de ANTICIPO (anticipo = true) no son ítems: se muestran en los totales como descuento y en las leyendas
-  const lineasAnticipo = (c.detalles || []).filter((d) => d.anticipo);
-  const totalAnticipos = lineasAnticipo.reduce((suma, d) => suma + Number(d.total || 0), 0);
 
   dibujarCabeceraTabla();
   for (const d of (c.detalles || []).filter((linea) => !linea.anticipo)) {
@@ -360,20 +444,6 @@ export async function generarPDFComprobanteElectronico(c) {
 
   // ───────────── PIE: MONTO EN LETRAS, LEYENDAS Y QR A LA IZQUIERDA; TOTALES A LA DERECHA ─────────────
   const yPie = MARGEN + ALTO_PIE - 8;
-  const anchoTotales = 170;
-  const xTotales = MARGEN + anchoUtil - anchoTotales;
-  const anchoIzquierda = xTotales - MARGEN - 10;
-
-  const filasTotales = [
-    ["OP. GRATUITAS", c.totalGratuito],
-    ["OP. EXONERADA", c.totalExonerado],
-    ["OP. INAFECTA", c.totalInafecto],
-    ["OP. GRAVADA", c.totalGravado],
-    ["I.S.C.", c.totalIsc],
-    ["I.G.V.", c.totalIgv],
-    totalAnticipos > 0 && ["(-) ANTICIPOS", -totalAnticipos],
-    [totalAnticipos > 0 ? "IMPORTE A PAGAR" : "IMPORTE TOTAL", c.totalComprobante, true],
-  ].filter(Boolean);
   const altoFila = 12;
   caja(xTotales, yPie, anchoTotales, filasTotales.length * altoFila + 6);
   let yFila = yPie - 11;
@@ -385,31 +455,10 @@ export async function generarPDFComprobanteElectronico(c) {
   }
 
   // Monto en letras en un recuadro
-  // El monto en letras guardado en el comprobante es la leyenda de SUNAT ("TRESCIENTOS TREINTA Y UNO Y 58/100 DOLARES AMERICANOS"). En el PDF se
-  // imprime solo el importe en letras, en minúsculas y precedido de "SON:": "SON: Trescientos treinta y uno con 58/100 dólares americanos"
-  // (sin repetir el importe en cifras, que ya está en el cuadro de totales). El XML conserva la leyenda original.
-  const textoMontoEnLetras = () => {
-    const original = String(c.montoEnLetras || "").trim();
-    const partes = original.match(/^(.*?)\s+(?:Y|CON)\s+(\d{1,2})\/100\s+(.*)$/i);
-    if (!partes) return `SON: ${original.toLowerCase().replace(/^./, (l) => l.toUpperCase())}`;
-    const palabras = partes[1].toLowerCase().replace(/^./, (l) => l.toUpperCase());
-    const moneda = partes[3].toLowerCase().replace(/\bdolares\b/g, "dólares");
-    return `SON: ${palabras} con ${partes[2]}/100 ${moneda}`;
-  };
-  const lineasSon = ajustarTexto(textoMontoEnLetras(), fontBold, 8, anchoIzquierda - 8);
-  const altoSon = lineasSon.length * 10 + 8;
   caja(MARGEN, yPie, anchoIzquierda, altoSon);
   lineasSon.forEach((l, k) => texto(l, MARGEN + 4, yPie - 11 - k * 10, { size: 8, bold: true }));
   let yLey = yPie - altoSon - 6;
 
-  const leyendas = [];
-  if (lineasAnticipo.length > 0) {
-    leyendas.push(`ANTICIPOS DESCONTADOS: ${lineasAnticipo.map((d) => `${d.codigoProducto} (${simbolo} ${num(d.total)})`).join(", ")}`);
-  }
-  // Junto al QR solo va la leyenda del SPOT; el porcentaje, el monto, la cuenta y los datos del crédito se imprimen únicamente en los recuadros del final
-  if (c.sujetoDetraccion && Number(c.montoDetraccion) > 0) {
-    leyendas.push("Operación sujeta al Sistema de Pago de Obligaciones Tributarias (SPOT)");
-  }
   for (const leyenda of leyendas) {
     for (const linea of ajustarTexto(leyenda, font, 7.5, anchoIzquierda)) {
       texto(linea, MARGEN, yLey - 7, { size: 7.5 });
@@ -419,7 +468,7 @@ export async function generarPDFComprobanteElectronico(c) {
   }
 
   const qr = await incrustarQr(pdfDoc, c);
-  const lado = 80;
+  const lado = LADO_QR;
   const yQr = Math.min(yLey - 4, yPie - altoSon - 10);
   if (qr) page.drawImage(qr, { x: MARGEN, y: yQr - lado, width: lado, height: lado });
   // Junto al QR no se imprime texto de validez, hash ni estado SUNAT. En su lugar, en facturas y boletas, las CUENTAS PARA DEPÓSITO de la empresa
@@ -435,7 +484,7 @@ export async function generarPDFComprobanteElectronico(c) {
     // se reduce la letra de la tabla hasta que quepa. El ancho que sobre se reparte por igual entre las columnas.
     const RELLENO_CELDA = 8;
     const medir = (t, f, size) => f.widthOfTextAtSize(limpiar(t), size) + RELLENO_CELDA;
-    const anchosNecesarios = (size) => encabezados.map((h, i) => Math.max(medir(h, fontBold, size), ...filasCuentas.map((r) => medir(r[i], font, size))));
+    const anchosNecesarios = (size) => encabezados.map((h, i) => Math.max(medir(h, font, size), ...filasCuentas.map((r) => medir(r[i], font, size))));
     let tamCuentas = 6.5;
     let anchos = anchosNecesarios(tamCuentas);
     for (const tam of [6.5, 6, 5.5, 5, 4.5]) {
@@ -448,12 +497,9 @@ export async function generarPDFComprobanteElectronico(c) {
     const dibujarFila = (celdas, yTop, { encabezado = false, franja = false } = {}) => {
       let x = xC;
       celdas.forEach((t, i) => {
-        page.drawRectangle({
-          x, y: yTop - alto, width: anchos[i], height: alto, borderColor: encabezado ? AZUL : rgb(0.74, 0.76, 0.8), borderWidth: 0.5,
-          color: encabezado ? AZUL : franja ? rgb(0.962, 0.966, 0.974) : undefined,
-        });
-        const f = encabezado ? fontBold : font;
-        page.drawText(limpiar(t), { x: x + RELLENO_CELDA / 2, y: yTop - 8, size: tamCuentas, font: f, color: encabezado ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.12) });
+        // Sin resaltar: marco fino, sin relleno de color, letra normal (sin negrita) y en negro, también en los encabezados
+        page.drawRectangle({ x, y: yTop - alto, width: anchos[i], height: alto, borderColor: rgb(0.74, 0.76, 0.8), borderWidth: 0.5 });
+        page.drawText(limpiar(t), { x: x + RELLENO_CELDA / 2, y: yTop - 8, size: tamCuentas, font, color: NEGRO });
         x += anchos[i];
       });
     };

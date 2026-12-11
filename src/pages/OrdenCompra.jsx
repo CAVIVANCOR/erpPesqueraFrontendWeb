@@ -1018,14 +1018,11 @@ export default function OrdenCompra({ ruta }) {
       }
 
     } catch (err) {
-      const errorMsg =
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        "No se pudo guardar.";
       toast.current.show({
         severity: "error",
-        summary: "Error",
-        detail: errorMsg,
+        summary: "No se pudo guardar la orden",
+        detail: mensajeDeError(err, "No se pudo guardar la orden de compra"),
+        life: 12000,
       });
     }
     setLoading(false);

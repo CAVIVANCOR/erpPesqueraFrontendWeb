@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { TabView, TabPanel } from "primereact/tabview";
 import { Button } from "primereact/button";
 import { confirmDialog } from "primereact/confirmdialog";
+import { mensajeDeError } from "../../utils/mensajeError";
 import DatosGeneralesTab from "./DatosGeneralesTab";
 import DatosAdicionalesTab from "./DatosAdicionalesTab";
 import VerImpresionOrdenCompraPDF from "./VerImpresionOrdenCompraPDF";
@@ -832,69 +833,140 @@ export default function OrdenCompraForm({
     }
   };
 
-  const handleCargarItemsDocumentoAfecto = async (detalleItems) => {
-    if (!defaultValues?.id) {
+  // Documento afecto elegido ANTES de guardar la NC/ND: sus detalles solo pueden crearse cuando el documento ya existe. Se recuerdan aquí
+  // ({ items, etiqueta }) y se cargan solos apenas el guardado le da su id, avisando al usuario en cada paso.
+  const [itemsPendientesDocAfecto, setItemsPendientesDocAfecto] = useState(null);
+  // El guardado se dispara desde un efecto (y no desde el diálogo) para que use los datos ya actualizados, incluido el documento afecto elegido
+  const [guardarParaCargarDocAfecto, setGuardarParaCargarDocAfecto] = useState(false);
+
+  const handleCargarItemsDocumentoAfecto = async (detalleItems, etiquetaDocumento = "afecto", confirmadoDuplicar = false) => {
+    if (!detalleItems || detalleItems.length === 0) {
       toast.current?.show({
         severity: "warn",
-        summary: "Advertencia",
-        detail: "Debe guardar la NC/ND antes de cargar items del documento afecto",
-        life: 5000,
+        summary: "Documento sin ítems",
+        detail: `El documento ${etiquetaDocumento} no tiene ítems para copiar. Agregue el detalle de la NC/ND manualmente en la pestaña Detalles.`,
+        life: 8000,
       });
       return;
     }
 
-    if (!detalleItems || detalleItems.length === 0) {
-      toast.current?.show({
-        severity: "warn",
-        summary: "Sin Items",
-        detail: "El documento seleccionado no tiene items para copiar",
-        life: 3000,
+    if (!defaultValues?.id) {
+      setItemsPendientesDocAfecto({ items: detalleItems, etiqueta: etiquetaDocumento });
+      confirmDialog({
+        header: "Cargar el detalle del documento afecto",
+        icon: "pi pi-info-circle",
+        message: `El documento ${etiquetaDocumento} tiene ${detalleItems.length} ítem(s). Para cargarlos, la NC/ND debe guardarse primero. ¿Desea guardarla ahora y cargar el detalle automáticamente?`,
+        acceptLabel: "Sí, guardar y cargar",
+        rejectLabel: "No, lo haré después",
+        accept: () => setGuardarParaCargarDocAfecto(true),
+        reject: () =>
+          toast.current?.show({
+            severity: "info",
+            summary: "Detalle pendiente",
+            detail: "Los ítems del documento afecto se cargarán automáticamente cuando guarde la NC/ND.",
+            life: 8000,
+          }),
       });
       return;
+    }
+
+    // Aviso antes de duplicar: si la NC/ND ya tiene ítems, cargar los del documento afecto los agregaría otra vez
+    if (!confirmadoDuplicar) {
+      let existentes = 0;
+      try {
+        const { getDetallesOrdenCompra } = await import("../../api/detalleOrdenCompra");
+        existentes = ((await getDetallesOrdenCompra(defaultValues.id)) || []).length;
+      } catch (error) {
+        toast.current?.show({ severity: "warn", summary: "No se pudo verificar el detalle actual", detail: mensajeDeError(error, "No se pudo revisar si la NC/ND ya tiene ítems; se continuará con la carga"), life: 8000 });
+      }
+      if (existentes > 0) {
+        confirmDialog({
+          header: "La NC/ND ya tiene ítems",
+          icon: "pi pi-exclamation-triangle",
+          message: `Esta NC/ND ya tiene ${existentes} ítem(s). Cargar el detalle del documento ${etiquetaDocumento} (${detalleItems.length} ítem(s)) los agregaría de nuevo y quedarían DUPLICADOS. ¿Desea cargarlos de todos modos?`,
+          acceptLabel: "Sí, cargar de todos modos",
+          rejectLabel: "No, cancelar",
+          acceptClassName: "p-button-danger",
+          accept: () => handleCargarItemsDocumentoAfecto(detalleItems, etiquetaDocumento, true),
+          reject: () => toast.current?.show({ severity: "info", summary: "Carga cancelada", detail: "No se cargó nada: el detalle de la NC/ND quedó como estaba.", life: 6000 }),
+        });
+        return;
+      }
     }
 
     try {
       const { crearDetalleOrdenCompra } = await import("../../api/detalleOrdenCompra");
       let itemsCargados = 0;
+      const fallidos = [];
 
       for (const item of detalleItems) {
-        const cantidad = Number(item.cantidad) || 0;
-        const precioUnitario = Number(item.precioUnitario) || 0;
-        const cantidadCompra = item.cantidadCompra ? Number(item.cantidadCompra) : null;
-        const precioUnitarioCompra = item.precioUnitarioCompra ? Number(item.precioUnitarioCompra) : null;
-
-        const nuevoDetalle = {
-          ordenCompraId: defaultValues.id,
-          productoId: Number(item.productoId),
-          cantidad: cantidad,
-          precioUnitario: precioUnitario,
-          cantidadCompra: cantidadCompra,
-          precioUnitarioCompra: precioUnitarioCompra,
-        };
-
-        await crearDetalleOrdenCompra(nuevoDetalle);
-        itemsCargados++;
+        const nombreProducto = item.producto?.descripcionArmada || item.producto?.nombre || `producto ${item.productoId}`;
+        try {
+          await crearDetalleOrdenCompra({
+            ordenCompraId: defaultValues.id,
+            productoId: Number(item.productoId),
+            cantidad: Number(item.cantidad) || 0,
+            precioUnitario: Number(item.precioUnitario) || 0,
+            cantidadCompra: item.cantidadCompra ? Number(item.cantidadCompra) : null,
+            precioUnitarioCompra: item.precioUnitarioCompra ? Number(item.precioUnitarioCompra) : null,
+            // La NC/ND conserva la afectación al IGV (gravado, exonerado...) de la línea del documento afecto
+            ...(item.tipoAfectacionIGVId ? { tipoAfectacionIGVId: Number(item.tipoAfectacionIGVId) } : {}),
+          });
+          itemsCargados++;
+        } catch (error) {
+          fallidos.push(`• ${nombreProducto}: ${mensajeDeError(error, "No se pudo agregar el ítem")}`);
+        }
       }
 
-      toast.current?.show({
-        severity: "success",
-        summary: "Items Cargados",
-        detail: `Se cargaron ${itemsCargados} items del documento afecto correctamente`,
-        life: 3000,
-      });
-
-      // Forzar recarga de detalles
-      setRefreshDetalles(prev => prev + 1);
+      if (itemsCargados > 0) {
+        setRefreshDetalles((prev) => prev + 1);
+        toast.current?.show({
+          severity: "success",
+          summary: "Detalle cargado",
+          detail: `Se cargaron ${itemsCargados} de ${detalleItems.length} ítem(s) del documento ${etiquetaDocumento}. Revise cantidades y precios en la pestaña Detalles y luego pulse GUARDAR para confirmar la NC/ND.`,
+          life: 12000,
+        });
+      }
+      if (fallidos.length > 0) {
+        toast.current?.show({
+          severity: "error",
+          summary: `No se cargaron ${fallidos.length} ítem(s)`,
+          detail: `${fallidos.join("\n")}\n\nQué hacer: corrija el motivo indicado o agregue esos ítems manualmente en la pestaña Detalles.`,
+          sticky: true,
+        });
+      }
     } catch (error) {
-      console.error("Error al cargar items:", error);
       toast.current?.show({
         severity: "error",
-        summary: "Error",
-        detail: error.message || "No se pudieron cargar los items del documento afecto",
-        life: 5000,
+        summary: "No se pudo cargar el detalle",
+        detail: mensajeDeError(error, "No se pudieron cargar los ítems del documento afecto"),
+        sticky: true,
       });
     }
   };
+
+  // Tras aceptar "guardar y cargar": se guarda la NC/ND (el padre le asigna su id y muestra sus propios avisos)
+  useEffect(() => {
+    if (guardarParaCargarDocAfecto) {
+      setGuardarParaCargarDocAfecto(false);
+      handleSubmit();
+    }
+  }, [guardarParaCargarDocAfecto]);
+
+  // Al guardar por primera vez la NC/ND (ya tiene id) se cargan los ítems del documento afecto que estaban pendientes
+  useEffect(() => {
+    if (defaultValues?.id && itemsPendientesDocAfecto) {
+      const { items, etiqueta } = itemsPendientesDocAfecto;
+      setItemsPendientesDocAfecto(null);
+      toast.current?.show({ severity: "info", summary: "NC/ND guardada", detail: `Cargando el detalle del documento ${etiqueta}...`, life: 4000 });
+      handleCargarItemsDocumentoAfecto(items, etiqueta);
+    }
+  }, [defaultValues?.id, itemsPendientesDocAfecto]);
+
+  // Si se quita el documento afecto antes de guardar, ya no hay ítems que cargar
+  useEffect(() => {
+    if (!dcmtoAfectoNCNDId) setItemsPendientesDocAfecto(null);
+  }, [dcmtoAfectoNCNDId]);
 
   useEffect(() => {
     const cargarDireccionesEmpresa = async () => {
@@ -968,8 +1040,11 @@ export default function OrdenCompraForm({
   }, [empresaId, tipoDocumentoId]);
 
   // Inicializar porcentajeIGV desde la empresa cuando cambie empresaId (solo en creación)
+  // Solo al elegir la empresa: si la lista de empresas se recarga (p. ej. al grabar) no se vuelve a pisar el porcentaje que el usuario puso a mano.
+  const empresaIgvInicializada = useRef(null);
   useEffect(() => {
     if (empresaId && empresas && empresas.length > 0 && !isEdit) {
+      if (empresaIgvInicializada.current === Number(empresaId)) return;
       const empresaSeleccionada = empresas.find(
         (e) => Number(e.id) === Number(empresaId),
       );
@@ -978,26 +1053,26 @@ export default function OrdenCompraForm({
         empresaSeleccionada.porcentajeIgv !== undefined
       ) {
         setPorcentajeIGV(empresaSeleccionada.porcentajeIgv);
+        empresaIgvInicializada.current = Number(empresaId);
       }
     }
   }, [empresaId, empresas, isEdit]);
 
-  // Actualizar porcentajeIGV cuando cambie esExoneradoAlIGV
+  // Actualizar porcentajeIGV SOLO cuando cambie esExoneradoAlIGV (exonerado = 0 %; al quitar la exoneración vuelve al de la empresa).
+  // Antes también corría al recargarse la lista de empresas o al grabar, y pisaba el porcentaje que el usuario puso a mano
+  // (p. ej. 10 % o 10.5 % de restaurantes) con el 18 % de la empresa.
+  const exoneradoPrevio = useRef(esExoneradoAlIGV);
   useEffect(() => {
-    if (empresaId && empresas && empresas.length > 0) {
-      const empresaSeleccionada = empresas.find(
-        (e) => Number(e.id) === Number(empresaId),
-      );
-      if (esExoneradoAlIGV) {
-        setPorcentajeIGV(0);
-      } else {
-        if (
-          empresaSeleccionada &&
-          empresaSeleccionada.porcentajeIgv !== undefined
-        ) {
-          setPorcentajeIGV(empresaSeleccionada.porcentajeIgv);
-        }
-      }
+    if (exoneradoPrevio.current === esExoneradoAlIGV) return;
+    exoneradoPrevio.current = esExoneradoAlIGV;
+    if (esExoneradoAlIGV) {
+      setPorcentajeIGV(0);
+      return;
+    }
+    const empresaSeleccionada = empresas?.find((e) => Number(e.id) === Number(empresaId));
+    if (empresaSeleccionada && empresaSeleccionada.porcentajeIgv !== undefined) {
+      // Solo se restaura si no hay un porcentaje propio: al cargar otra orden ya guardada se conserva el que tiene
+      setPorcentajeIGV((actual) => (Number(actual) > 0 ? actual : empresaSeleccionada.porcentajeIgv));
     }
   }, [esExoneradoAlIGV, empresaId, empresas]);
 
