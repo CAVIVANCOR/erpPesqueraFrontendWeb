@@ -75,6 +75,9 @@ const repartirProporcional = (saldosCent, totalCent) => {
   return partes;
 };
 
+// Tope del ajuste por redondeo (mismo valor que valida el servidor)
+const AJUSTE_REDONDEO_MAXIMO = 1;
+
 const PagoDeudasPersonalEspecializadoForm = ({
   deudas = [],
   cuentasCorrientes = [],
@@ -102,6 +105,8 @@ const PagoDeudasPersonalEspecializadoForm = ({
   const [numeroCheque, setNumeroCheque] = useState("");
   const [itf, setItf] = useState(0);
   const [comision, setComision] = useState(0);
+  // Diferencia de céntimos entre lo que sale del banco y las deudas: + paga de más (gasto), - paga de menos (ingreso)
+  const [ajusteRedondeo, setAjusteRedondeo] = useState(0);
   const [tipoCambio, setTipoCambio] = useState(1);
   const [montoPago, setMontoPago] = useState(0);
   // Montos escritos a mano por deuda ({ [id de la fila]: monto }); null = reparto proporcional al saldo
@@ -196,7 +201,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
     return medioPago?.nombre?.toUpperCase().includes("CHEQUE") || false;
   }, [medioPagoId, mediosPago]);
 
-  const totalDebitado = Number(montoPago || 0) + Number(itf || 0) + Number(comision || 0);
+  const totalDebitado = Number(montoPago || 0) + Number(ajusteRedondeo || 0) + Number(itf || 0) + Number(comision || 0);
 
   // ════════════════════════════════════════════════════════════
   // EFECTOS
@@ -320,6 +325,10 @@ const PagoDeudasPersonalEspecializadoForm = ({
         `El monto a pagar no puede superar la suma de saldos (${simbolo} ${formatearNumero(totalSaldos)})`,
       );
     }
+    if (Math.abs(Number(ajusteRedondeo || 0)) > AJUSTE_REDONDEO_MAXIMO) {
+      return mostrarError(`El ajuste por redondeo es una diferencia de céntimos: máximo ${AJUSTE_REDONDEO_MAXIMO.toFixed(2)} en más o en menos`);
+    }
+    if (Number(montoPago) + Number(ajusteRedondeo || 0) <= 0) return mostrarError("El monto que sale del banco (pago más ajuste por redondeo) debe ser mayor a cero");
     if (!medioPagoId) return mostrarError("Debe seleccionar el medio de pago");
     if (esCheque && (!numeroCheque || numeroCheque.trim() === "")) {
       return mostrarError("Debe ingresar el número de cheque");
@@ -447,6 +456,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
         descripcion: descripcionFinal,
         itf: Number(itf || 0),
         comision: Number(comision || 0),
+        ajusteRedondeo: Number(ajusteRedondeo || 0),
         tipoCambio: Number(tipoCambio),
       });
 
@@ -857,6 +867,26 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     disabled={cargando}
                     style={{ width: "100%" }}
                   />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="ajusteRedondeo" className="font-bold">Ajuste por redondeo</label>
+                  <InputNumber
+                    id="ajusteRedondeo"
+                    value={ajusteRedondeo}
+                    onValueChange={(e) => setAjusteRedondeo(e.value ?? 0)}
+                    mode="decimal"
+                    minFractionDigits={2}
+                    maxFractionDigits={2}
+                    min={-AJUSTE_REDONDEO_MAXIMO}
+                    max={AJUSTE_REDONDEO_MAXIMO}
+                    disabled={cargando}
+                    style={{ width: "100%" }}
+                  />
+                  <small className="p-text-secondary" style={{ display: "block" }}>
+                    {Number(ajusteRedondeo) > 0 && <Tag severity="danger" value="Pago mayor: gasto 659306 al Debe" />}
+                    {Number(ajusteRedondeo) < 0 && <Tag severity="success" value="Pago menor: ingreso 759902 al Haber" />}
+                    {!Number(ajusteRedondeo) && "+ si paga de más · − si paga de menos (céntimos)"}
+                  </small>
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
