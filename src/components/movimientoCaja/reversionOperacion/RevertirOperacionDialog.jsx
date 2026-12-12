@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
+import { Checkbox } from "primereact/checkbox";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
+import { Tag } from "primereact/tag";
 import { Toast } from "primereact/toast";
 import { ProgressSpinner } from "primereact/progressspinner";
 import { obtenerPlanReversion, revertirOperacionCaja } from "../../../api/tesoreria/operaciones";
 import { formatearNumero } from "../../../utils/utils";
+import { BannerReversion, TarjetaCifra, BloqueColor, Cambio, CambioEstado, CajaMensajes, PasosReversion } from "./ComponentesReversion";
 
 export const EVENTO_OPERACION_REVERTIDA = "operacionCajaRevertida";
 
@@ -21,21 +24,14 @@ const ESTADOS = {
   132: "PENDIENTE", 133: "PAGADO",
 };
 const nombreEstado = (id) => ESTADOS[id] || `Estado ${id}`;
-const flecha = (antes, despues) => `${formatearNumero(antes, 2)} → ${formatearNumero(despues, 2)}`;
 const mensajeError = (error) =>
   error?.response?.data?.error || error?.response?.data?.mensaje || error?.response?.data?.message || error?.message || "Error desconocido";
 
-const Seccion = ({ titulo, color, children }) => (
-  <div className="mb-3">
-    <div className="font-bold mb-2" style={{ color }}>{titulo}</div>
-    {children}
-  </div>
-);
-
 /**
  * Diálogo de reversión de una operación especializada de caja.
- * Muestra primero TODO lo que se eliminará y se restaurará (plan de solo lectura del servidor) y
- * exige escribir REVERTIR. Identificación: movimientoId, o empresaId + correlativo.
+ * Muestra primero TODO lo que se eliminará y se restaurará (plan de solo lectura del servidor), con colores y frases claras
+ * (rojo = se elimina, verde = se restaura, azul = saldos de cuentas), y pide confirmar con una casilla antes de revertir.
+ * Identificación: movimientoId, o empresaId + correlativo.
  */
 const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresaId = null, correlativo = null, onRevertida }) => {
   const toast = useRef(null);
@@ -43,12 +39,14 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
   const [cargando, setCargando] = useState(false);
   const [ejecutando, setEjecutando] = useState(false);
   const [errorPlan, setErrorPlan] = useState(null);
+  const [entiendo, setEntiendo] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
     let activo = true;
     setPlan(null);
     setErrorPlan(null);
+    setEntiendo(false);
     setCargando(true);
     obtenerPlanReversion(movimientoId ? { movimientoId } : { empresaId, correlativo })
       .then((datos) => activo && setPlan(datos))
@@ -59,7 +57,7 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
     };
   }, [visible, movimientoId, empresaId, correlativo]);
 
-  const puedeEjecutar = !!plan?.puedeRevertir && !ejecutando;
+  const puedeEjecutar = !!plan?.puedeRevertir && entiendo && !ejecutando;
 
   const revertir = async () => {
     if (!puedeEjecutar) return;
@@ -73,7 +71,7 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
       const resultado = respuesta.data;
       toast.current?.show({
         severity: "success",
-        summary: "Operación revertida",
+        summary: "¡Operación revertida!",
         detail: `Operación #${resultado.correlativo}: ${resultado.movimientosEliminados} movimiento(s) y ${resultado.asientosEliminados} asiento(s) eliminados; ${resultado.deudasRestauradas} deuda(s) restaurada(s).`,
         life: 6000,
       });
@@ -88,13 +86,31 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
   };
 
   const footer = (
-    <div className="flex justify-content-end gap-2">
-      <Button label="Cancelar" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
-      <Button label="Revertir operación" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
+    <div className="flex flex-wrap align-items-center justify-content-between gap-3">
+      <label className="flex align-items-center gap-2" style={{ cursor: plan?.puedeRevertir ? "pointer" : "not-allowed", opacity: plan?.puedeRevertir ? 1 : 0.5 }}>
+        <Checkbox inputId="entiendoReversion" checked={entiendo} onChange={(e) => setEntiendo(e.checked)} disabled={!plan?.puedeRevertir || ejecutando} />
+        <span>Entiendo lo que se eliminará y se restaurará, y quiero revertir esta operación</span>
+      </label>
+      <div className="flex gap-2">
+        <Button label="Mejor no" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
+        <Button label="Sí, revertir operación" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
+      </div>
     </div>
   );
 
-  const hayRestauraciones = plan && (plan.deudas.length + plan.impuestos.length + plan.prestamos.length + plan.asignaciones.length > 0);
+  const nDeudas = plan ? plan.deudas.length + plan.impuestos.length : 0;
+  const hayRestauraciones = plan && nDeudas + plan.prestamos.length + plan.asignaciones.length > 0;
+  const bloqueado = Boolean(plan && plan.bloqueos.length > 0);
+
+  const tablaCambios = (titulo, filas) => (
+    <DataTable value={filas} size="small" stripedRows showGridlines className="mb-2" header={<b>{titulo}</b>}>
+      <Column field="documento" header="Documento" />
+      <Column field="tipo" header="Concepto" />
+      <Column header="Pagado" body={(d) => <Cambio antes={d.pagadoAntes} despues={d.pagadoDespues} />} />
+      <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} />} />
+      <Column header="Estado" body={(d) => <CambioEstado antes={nombreEstado(d.estadoAntes)} despues={nombreEstado(d.estadoDespues)} />} />
+    </DataTable>
+  );
 
   return (
     <>
@@ -103,14 +119,15 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
         visible={visible}
         onHide={ejecutando ? () => {} : onHide}
         header={`Revertir operación #${plan?.operacion?.correlativo ?? correlativo ?? ""}`}
-        style={{ width: "90vw", maxWidth: "1100px" }}
+        style={{ width: "92vw", maxWidth: "1150px" }}
         footer={footer}
         modal
         maximizable
       >
         {cargando && (
-          <div className="flex justify-content-center p-4">
-            <ProgressSpinner style={{ width: "40px", height: "40px" }} />
+          <div className="flex flex-column align-items-center p-5 gap-2">
+            <ProgressSpinner style={{ width: "46px", height: "46px" }} />
+            <span className="text-600">🔍 Revisando todo lo que tocó esta operación...</span>
           </div>
         )}
 
@@ -118,95 +135,100 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
 
         {plan && (
           <>
-            <div className="mb-3 text-600">
-              {plan.operacion.empresa} · {plan.operacion.fecha ? new Date(plan.operacion.fecha).toLocaleDateString("es-PE") : ""}
-            </div>
+            <BannerReversion
+              bloqueado={bloqueado}
+              titulo={bloqueado ? "Esta operación todavía no se puede revertir" : `¡Vas a deshacer la operación #${plan.operacion.correlativo}!`}
+              subtitulo={`${plan.operacion.empresa} · ${plan.operacion.fecha ? new Date(plan.operacion.fecha).toLocaleDateString("es-PE") : ""}`}
+            />
 
-            {plan.bloqueos.length > 0 && (
-              <Message
-                severity="error"
-                className="w-full mb-3"
-                content={
-                  <div>
-                    <div className="font-bold mb-1">No se puede revertir esta operación:</div>
-                    <ul className="m-0 pl-3">{plan.bloqueos.map((b) => <li key={b}>{b}</li>)}</ul>
-                  </div>
-                }
+            {bloqueado && (
+              <CajaMensajes
+                emoji="🚧"
+                titulo="Qué lo impide"
+                color="rojo"
+                mensajes={plan.bloqueos}
+                pie="Resuelva lo indicado (por ejemplo, revierta primero lo posterior o anule el asiento) y vuelva a intentarlo."
               />
             )}
 
-            <Seccion titulo="SE ELIMINARÁ" color="#c62828">
-              <div className="mb-2">
-                {plan.movimientos.length} movimiento(s) de caja · {plan.asientos.length} asiento(s) contable(s)
-              </div>
-              <DataTable value={plan.movimientos} size="small" stripedRows emptyMessage="Operación sin movimiento de caja (canje de facturas): solo se eliminan sus pagos de canje y asientos.">
+            <div className="flex flex-wrap gap-2 mb-3">
+              <TarjetaCifra emoji="💸" cifra={plan.movimientos.length} etiqueta="movimientos de caja se eliminan" color="rojo" />
+              <TarjetaCifra emoji="📒" cifra={plan.asientos.length} etiqueta="asientos contables se eliminan" color="rojo" />
+              <TarjetaCifra emoji="♻️" cifra={nDeudas + plan.prestamos.length + plan.asignaciones.length} etiqueta="deudas, impuestos o préstamos se restauran" color="verde" />
+              <TarjetaCifra emoji="🏦" cifra={plan.cuentas.length} etiqueta="cuentas con saldo recalculado" color="azul" />
+            </div>
+
+            <PasosReversion
+              pasos={[
+                { emoji: "🗑️", titulo: "Se borra", detalle: "Los movimientos y asientos de la operación", color: "rojo" },
+                { emoji: "♻️", titulo: "Se devuelve", detalle: "Cada deuda vuelve a su saldo anterior", color: "verde" },
+                { emoji: "🧮", titulo: "Se recalcula", detalle: "Los saldos de las cuentas bancarias", color: "azul" },
+              ]}
+            />
+
+            <BloqueColor emoji="🗑️" titulo="SE ELIMINARÁ" descripcion="Esto desaparece del sistema para siempre." color="rojo">
+              <DataTable
+                value={plan.movimientos}
+                size="small"
+                stripedRows
+                showGridlines
+                emptyMessage="Operación sin movimiento de caja (canje de facturas): solo se eliminan sus pagos de canje y asientos."
+                header={<b>💸 Movimientos de caja</b>}
+              >
                 <Column field="id" header="Mov." style={{ width: "5rem" }} />
-                <Column field="tipo" header="Tipo" />
+                <Column field="tipo" header="Tipo" body={(m) => <Tag value={m.tipo} severity="danger" />} />
                 <Column field="empresa" header="Empresa" />
-                <Column header="Monto" body={(m) => `${m.simbolo} ${formatearNumero(m.monto, 2)}`} style={{ textAlign: "right" }} />
+                <Column header="Monto" body={(m) => <b>{m.simbolo} {formatearNumero(m.monto, 2)}</b>} style={{ textAlign: "right" }} />
                 <Column field="descripcion" header="Descripción" />
               </DataTable>
               {plan.asientos.length > 0 && (
-                <div className="mt-2 text-600" style={{ fontSize: "0.85rem" }}>
-                  Asientos: {plan.asientos.map((a) => a.numeroAsiento).join(", ")}
+                <div className="mt-3">
+                  <b>📒 Asientos contables:</b>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {plan.asientos.map((a) => (
+                      <Tag key={a.numeroAsiento} value={a.numeroAsiento} severity="danger" icon="pi pi-book" />
+                    ))}
+                  </div>
                 </div>
               )}
-            </Seccion>
+            </BloqueColor>
 
             {hayRestauraciones && (
-              <Seccion titulo="SE RESTAURARÁ" color="#2e7d32">
-                {plan.deudas.length > 0 && (
-                  <DataTable value={plan.deudas} size="small" stripedRows className="mb-2">
-                    <Column field="tipo" header="Deuda" />
-                    <Column field="documento" header="Documento" />
-                    <Column header="Pagado" body={(d) => flecha(d.pagadoAntes, d.pagadoDespues)} />
-                    <Column header="Saldo pendiente" body={(d) => flecha(d.saldoAntes, d.saldoDespues)} />
-                    <Column header="Estado" body={(d) => `${nombreEstado(d.estadoAntes)} → ${nombreEstado(d.estadoDespues)}`} />
-                  </DataTable>
-                )}
-                {plan.impuestos.length > 0 && (
-                  <DataTable value={plan.impuestos} size="small" stripedRows className="mb-2">
-                    <Column field="tipo" header="Impuesto" />
-                    <Column field="documento" header="Documento" />
-                    <Column header="Pagado" body={(d) => flecha(d.pagadoAntes, d.pagadoDespues)} />
-                    <Column header="Saldo pendiente" body={(d) => flecha(d.saldoAntes, d.saldoDespues)} />
-                    <Column header="Estado" body={(d) => `${nombreEstado(d.estadoAntes)} → ${nombreEstado(d.estadoDespues)}`} />
-                  </DataTable>
-                )}
-                {plan.prestamos.map((p) => (
-                  <div key={String(p.id)} className="mb-1">• {p.etiqueta || "Préstamo"} {p.numeroPrestamo}: {p.accion}</div>
-                ))}
-                {plan.asignaciones.map((a) => (
-                  <div key={String(a.id)} className="mb-1">
-                    • Asignación #{a.id} ({formatearNumero(a.monto, 2)}): vuelve a "por entregar"
+              <BloqueColor emoji="♻️" titulo="SE RESTAURARÁ" descripcion="Lo que la operación había cancelado vuelve a quedar pendiente, tal como estaba antes." color="verde">
+                {plan.deudas.length > 0 && tablaCambios("🧾 Deudas", plan.deudas)}
+                {plan.impuestos.length > 0 && tablaCambios("🏛️ Impuestos (detracción, retención, percepción)", plan.impuestos)}
+                {plan.prestamos.length > 0 && (
+                  <div className="flex flex-column gap-2 mb-2">
+                    {plan.prestamos.map((p) => (
+                      <div key={String(p.id)} className="p-2 border-round surface-0" style={{ border: "1px solid #c8e6c9" }}>
+                        🤝 <b>{p.etiqueta || "Préstamo"} {p.numeroPrestamo}:</b> {p.accion}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </Seccion>
+                )}
+                {plan.asignaciones.length > 0 && (
+                  <div className="flex flex-column gap-2">
+                    {plan.asignaciones.map((a) => (
+                      <div key={String(a.id)} className="p-2 border-round surface-0" style={{ border: "1px solid #c8e6c9" }}>
+                        📦 <b>Asignación #{a.id}</b> ({formatearNumero(a.monto, 2)}) vuelve a "por entregar"
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </BloqueColor>
             )}
 
             {plan.cuentas.length > 0 && (
-              <Seccion titulo="SALDOS DE CUENTAS" color="#1565c0">
-                <DataTable value={plan.cuentas} size="small" stripedRows>
+              <BloqueColor emoji="🏦" titulo="SALDOS DE LAS CUENTAS" descripcion="Los saldos bancarios se corrigen y se recalculan los registros posteriores." color="azul">
+                <DataTable value={plan.cuentas} size="small" stripedRows showGridlines>
                   <Column field="cuenta" header="Cuenta" />
-                  <Column header="Saldo" body={(c) => `${c.simbolo} ${flecha(c.saldoAntes, c.saldoDespues)}`} />
-                  <Column field="posteriores" header="Registros posteriores a recalcular" style={{ textAlign: "center" }} />
+                  <Column header="Saldo" body={(c) => <Cambio antes={c.saldoAntes} despues={c.saldoDespues} simbolo={c.simbolo} />} />
+                  <Column header="Registros posteriores a recalcular" body={(c) => <Tag value={c.posteriores} severity="info" />} style={{ textAlign: "center" }} />
                 </DataTable>
-              </Seccion>
+              </BloqueColor>
             )}
 
-            {plan.avisos.length > 0 && (
-              <Message
-                severity="warn"
-                className="w-full mb-3"
-                content={
-                  <div>
-                    <div className="font-bold mb-1">Avisos:</div>
-                    <ul className="m-0 pl-3">{plan.avisos.map((a) => <li key={a}>{a}</li>)}</ul>
-                  </div>
-                }
-              />
-            )}
-
+            {plan.avisos.length > 0 && <CajaMensajes emoji="💡" titulo="Tenga en cuenta" color="amarillo" mensajes={plan.avisos} />}
           </>
         )}
       </Dialog>

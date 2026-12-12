@@ -32,7 +32,9 @@ export const eliminarPrestamoPersonal = async (id) => (await axios.delete(`${API
 export const desembolsarPrestamoPersonal = (datos) => post("/desembolsar", datos);
 /** Tesorería: cobra una o varias cuotas (CRUCE_SUELDO, CRUCE_HONORARIOS para locadores, o PAGO_BANCO). */
 export const cobrarCuotasPrestamoPersonal = (datos) => post("/cobrar", datos);
-/** Revierte un cobro por cruce contra el sueldo (los pagos al banco se revierten por operación en Tesorería). */
+/** Simulación de solo lectura de la reversión de un cobro por cruce: lo que se elimina y lo que se restaura. */
+export const getPlanReversionCruce = (cobroId) => get(`/cobros/${cobroId}/plan`);
+/** Revierte un cobro por cruce contra el sueldo o los honorarios (los pagos al banco se revierten por operación en Tesorería). */
 export const revertirCobroCruceSueldo = (cobroId) => post(`/cobros/${cobroId}/revertir`);
 /** Deudas de sueldos/salarios pendientes del trabajador (candidatas al cruce). Params: personalId, empresaId, monedaId. */
 export const getDeudasParaCruce = (params) => get("/deudas-cruce", params);

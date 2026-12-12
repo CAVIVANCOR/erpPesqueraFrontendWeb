@@ -14,6 +14,7 @@ import { Column } from "primereact/column";
 import PDFViewerV2 from "../pdf/PDFViewerV2";
 import AsientoContableViewer from "../common/AsientoContableViewer";
 import BotonRevertirOperacion from "../movimientoCaja/reversionOperacion/BotonRevertirOperacion";
+import RevertirCruceDialog from "../movimientoCaja/reversionOperacion/RevertirCruceDialog";
 import { formatearNumero, formatearFecha } from "../../utils/utils";
 
 const ETIQUETA_COBRO = {
@@ -30,6 +31,7 @@ export default function ConfirmacionPrestamoPersonalDialog({ visible, onHide, re
   const [voucherPdfUrl, setVoucherPdfUrl] = useState(null);
   const [asientoVisible, setAsientoVisible] = useState(false);
   const [asientoSeleccionado, setAsientoSeleccionado] = useState(null);
+  const [revertirCruceVisible, setRevertirCruceVisible] = useState(false);
 
   if (!resultado) return null;
 
@@ -221,6 +223,10 @@ export default function ConfirmacionPrestamoPersonalDialog({ visible, onHide, re
         footer={
           <div className="flex justify-content-end gap-2">
             <BotonRevertirOperacion resultado={resultado} onRevertida={onHide} />
+            {/* El cruce no mueve caja: se revierte con su propio diálogo (cobro y asiento) */}
+            {sinCaja && resultado.cobros?.length > 0 && (
+              <Button label="Revertir este cobro" icon="pi pi-undo" severity="danger" outlined onClick={() => setRevertirCruceVisible(true)} />
+            )}
             <Button label="Cerrar" icon="pi pi-times" onClick={onHide} severity="secondary" />
           </div>
         }
@@ -233,6 +239,8 @@ export default function ConfirmacionPrestamoPersonalDialog({ visible, onHide, re
         {renderMovimientos()}
         {renderAsientos()}
       </Dialog>
+
+      <RevertirCruceDialog visible={revertirCruceVisible} onHide={() => setRevertirCruceVisible(false)} cobroId={resultado.cobros?.[0]?.id} onRevertida={onHide} />
 
       <Dialog
         visible={asientoVisible}
