@@ -17,6 +17,7 @@ import { Message } from "primereact/message";
 import { Tag } from "primereact/tag";
 import CuentaCorrienteSelector from "../common/CuentaCorrienteSelector";
 import TipoMovimientoSelector from "../common/TipoMovimientoSelector";
+import ConfirmacionPrestamoPersonalDialog from "./ConfirmacionPrestamoPersonalDialog";
 import { getPrestamoPersonalPorId, desembolsarPrestamoPersonal, cobrarCuotasPrestamoPersonal, getDeudasParaCruce, getHonorariosParaCruce } from "../../api/recursosHumanos/prestamoPersonal";
 import { consultarTipoCambioSunat } from "../../api/consultaExterna";
 import { formatearFecha } from "../../utils/utils";
@@ -54,6 +55,8 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const [honorariosCruce, setHonorariosCruce] = useState([]);
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  // Resultado de la operación: se muestra la pantalla de confirmación (movimientos y asientos) antes de cerrar y refrescar la lista
+  const [resultadoOperacion, setResultadoOperacion] = useState(null);
 
   const usaBanco = esDesembolso || tipoCobro === "PAGO_BANCO";
   const etiquetaBeneficiario = prestamo?.esLocador ? "locador de servicios" : prestamo?.esGerencial ? "personal sin contrato formal" : "personal";
@@ -128,7 +131,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
             ...(usaBanco ? bancario : {}),
           });
       toast?.current?.show({ severity: "success", summary: "Operación registrada", detail: resultado.message, life: 6000 });
-      onGuardado?.(resultado);
+      setResultadoOperacion(resultado);
     } catch (error) {
       setAviso(mensajeDeError(error, esDesembolso ? "No se pudo desembolsar el préstamo" : "No se pudo cobrar la cuota"));
     } finally {
@@ -141,7 +144,8 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const nombre = prestamo ? `${prestamo.personal?.apellidos || ""} ${prestamo.personal?.nombres || ""}`.trim() : "";
 
   return (
-    <Dialog header={esDesembolso ? `Desembolsar préstamo a ${etiquetaBeneficiario}` : `Cobrar cuotas de préstamo a ${etiquetaBeneficiario}`} visible={visible} style={{ width: "900px" }} onHide={onHide} modal maximizable>
+    <>
+    <Dialog header={esDesembolso ? `Desembolsar préstamo a ${etiquetaBeneficiario}` : `Cobrar cuotas de préstamo a ${etiquetaBeneficiario}`} visible={visible && !resultadoOperacion} style={{ width: "900px" }} onHide={onHide} modal maximizable>
       {aviso && <Message severity="error" text={aviso} style={{ width: "100%", marginBottom: 12, justifyContent: "flex-start" }} />}
       {prestamo && (
         <div style={{ marginBottom: 12 }}>
@@ -258,5 +262,15 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
         <Button type="button" label={esDesembolso ? "Desembolsar" : "Registrar cobro"} icon="pi pi-check" severity="success" onClick={guardar} loading={guardando} disabled={!puedeGuardar} />
       </div>
     </Dialog>
+    <ConfirmacionPrestamoPersonalDialog
+      visible={Boolean(resultadoOperacion)}
+      resultado={resultadoOperacion?.data}
+      onHide={() => {
+        const resultado = resultadoOperacion;
+        setResultadoOperacion(null);
+        onGuardado?.(resultado);
+      }}
+    />
+    </>
   );
 }
