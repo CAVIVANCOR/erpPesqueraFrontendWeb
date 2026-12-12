@@ -3,7 +3,10 @@
 //  - VENTAS: facturas por cobrar entregadas al banco; el cliente las paga directamente al banco.
 //  - COMPRAS (factoring indirecto): facturas por pagar de UN proveedor que cedió sus facturas al banco; MEGUI paga la cuota al banco.
 //    La cuota es solo capital: el interés lo factura el proveedor aparte.
-// El capital de cada cuota es siempre el saldo de la factura (el banco financia el 100 %).
+// Compras: el capital de cada cuota es el saldo de la factura (el banco paga el 100 %).
+// Ventas: el capital es lo que financia el banco y es EDITABLE. Por defecto es el saldo menos la detracción y la retención pendientes
+// (el banco no las paga: la detracción la deposita el cliente en el Banco de la Nación y la retención la descuenta al pagar), por eso
+// la factura conserva ese saldo pendiente después del desembolso.
 import React, { useEffect, useMemo, useState } from "react";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
@@ -71,6 +74,7 @@ export default function CuotasFacturaFactoring({
         facturaId: String(esVentas ? c.cuentaPorCobrarId : c.cuentaPorPagarId || ""),
         fechaVencimiento: c.fechaVencimiento ? new Date(c.fechaVencimiento) : null,
         montoInteres: Number(c.montoInteres || 0),
+        montoCapital: Number(c.montoCapital || 0),
       }))
       .filter((f) => f.facturaId && f.facturaId !== "null" && f.facturaId !== "undefined");
     setFilas(previas);
@@ -85,6 +89,8 @@ export default function CuotasFacturaFactoring({
         facturaId: Number(f.facturaId),
         fechaVencimiento: f.fechaVencimiento ? f.fechaVencimiento.toISOString() : null,
         montoInteres: !esVentas || interesDescontado ? 0 : Number(f.montoInteres || 0),
+        // Solo ventas: el capital que financia el banco (compras siempre financia el saldo completo)
+        ...(esVentas ? { montoCapital: Number(f.montoCapital) } : {}),
       })),
     );
   }, [filas, inicializado, esVentas, interesDescontado]);
@@ -105,7 +111,7 @@ export default function CuotasFacturaFactoring({
       const conservadas = previas.filter((x) => !idsVisibles.has(String(x.facturaId)) || nuevas.some((n) => String(n.id) === String(x.facturaId)));
       const nuevasFilas = nuevas
         .filter((n) => !conservadas.some((x) => String(x.facturaId) === String(n.id)))
-        .map((n) => ({ facturaId: String(n.id), fechaVencimiento: n.fechaVencimiento ? new Date(n.fechaVencimiento) : null, montoInteres: 0 }));
+        .map((n) => ({ facturaId: String(n.id), fechaVencimiento: n.fechaVencimiento ? new Date(n.fechaVencimiento) : null, montoInteres: 0, montoCapital: Number(n.capitalSugerido ?? n.saldoPendiente) }));
       return [...conservadas, ...nuevasFilas];
     });
   };
@@ -120,7 +126,10 @@ export default function CuotasFacturaFactoring({
         .sort((a, b) => (a.fechaVencimiento || 0) - (b.fechaVencimiento || 0)),
     [filas, facturas],
   );
-  const totalCapital = r2(cuotasOrdenadas.reduce((a, f) => a + Number(f.factura.saldoPendiente || 0), 0));
+  // Capital financiado de la cuota: editable en ventas; en compras es el saldo completo
+  const capitalDe = (f) => (esVentas ? Number(f.montoCapital ?? f.factura.capitalSugerido ?? f.factura.saldoPendiente) : Number(f.factura.saldoPendiente));
+  const noFinanciado = (factura) => r2(Number(factura.detraccionPendiente || 0) + Number(factura.retencionPendiente || 0));
+  const totalCapital = r2(cuotasOrdenadas.reduce((a, f) => a + capitalDe(f), 0));
   const totalInteres = r2(cuotasOrdenadas.reduce((a, f) => a + (esVentas && !interesDescontado ? Number(f.montoInteres || 0) : 0), 0));
   const simbolo = facturas[0]?.simbolo || "";
   const diferencia = r2(totalCapital - Number(montoAprobado || 0));
@@ -133,7 +142,7 @@ export default function CuotasFacturaFactoring({
         style={{ width: "100%", justifyContent: "flex-start" }}
         text={
           esVentas
-            ? "Factoring de ventas: marque las facturas que entrega al banco. Cada una será una cuota con su vencimiento (editable); el cliente la paga directamente al banco."
+            ? "Factoring de ventas: marque las facturas que entrega al banco. Cada una será una cuota con su vencimiento y su capital (editables); el cliente la paga directamente al banco. Si la factura tiene detracción o retención, el banco no la financia: el capital propuesto es el saldo menos ese importe, y la factura conserva ese saldo pendiente."
             : "Factoring de compras: marque las facturas de proveedores que el banco paga por usted. Cada una será una cuota con su vencimiento (editable); usted paga la cuota al banco."
         }
       />
@@ -161,6 +170,13 @@ export default function CuotasFacturaFactoring({
         <Column header="Emisión" body={(f) => fechaCorta(f.fechaEmision)} />
         <Column header="Vencimiento" body={(f) => fechaCorta(f.fechaVencimiento)} />
         <Column header="Saldo" body={(f) => `${f.simbolo} ${formatearNumero(f.saldoPendiente, 2)}`} style={{ textAlign: "right" }} />
+        {esVentas && (
+          <Column
+            header="Detracción / retención"
+            body={(f) => (noFinanciado(f) > 0 ? <Tag severity="warning" value={`${f.simbolo} ${formatearNumero(noFinanciado(f), 2)}`} /> : "-")}
+            style={{ textAlign: "right" }}
+          />
+        )}
       </DataTable>
 
       <h4 className="mt-3 mb-2">Cuotas del factoring ({cuotasOrdenadas.length})</h4>
@@ -175,7 +191,37 @@ export default function CuotasFacturaFactoring({
           )}
           style={{ minWidth: "12rem" }}
         />
-        <Column header="Capital" body={(f) => `${f.factura.simbolo} ${formatearNumero(f.factura.saldoPendiente, 2)}`} style={{ textAlign: "right" }} />
+        {esVentas ? (
+          <Column
+            header="Capital financiado *"
+            body={(f) => (
+              <div>
+                <InputNumber
+                  value={capitalDe(f)}
+                  onValueChange={(e) => editarFila(f.facturaId, { montoCapital: e.value || 0 })}
+                  mode="decimal"
+                  minFractionDigits={2}
+                  maxFractionDigits={2}
+                  min={0.01}
+                  max={Number(f.factura.saldoPendiente)}
+                  style={{ width: "100%" }}
+                />
+                <small style={{ color: "#6c757d" }}>
+                  Saldo {f.factura.simbolo} {formatearNumero(f.factura.saldoPendiente, 2)}
+                  {noFinanciado(f.factura) > 0 ? ` · detracción/retención ${formatearNumero(noFinanciado(f.factura), 2)}` : ""}
+                  {Math.abs(capitalDe(f) - Number(f.factura.capitalSugerido ?? f.factura.saldoPendiente)) > 0.005 && (
+                    <span style={{ cursor: "pointer", color: "#1976d2", marginLeft: 6 }} onClick={() => editarFila(f.facturaId, { montoCapital: Number(f.factura.capitalSugerido ?? f.factura.saldoPendiente) })}>
+                      Usar el sugerido ({formatearNumero(f.factura.capitalSugerido ?? f.factura.saldoPendiente, 2)})
+                    </span>
+                  )}
+                </small>
+              </div>
+            )}
+            style={{ minWidth: "13rem" }}
+          />
+        ) : (
+          <Column header="Capital" body={(f) => `${f.factura.simbolo} ${formatearNumero(f.factura.saldoPendiente, 2)}`} style={{ textAlign: "right" }} />
+        )}
         {esVentas && !interesDescontado && (
           <Column
             header="Interés de la cuota"
@@ -187,7 +233,7 @@ export default function CuotasFacturaFactoring({
         )}
         <Column
           header="Total"
-          body={(f) => `${f.factura.simbolo} ${formatearNumero(Number(f.factura.saldoPendiente) + (esVentas && !interesDescontado ? Number(f.montoInteres || 0) : 0), 2)}`}
+          body={(f) => `${f.factura.simbolo} ${formatearNumero(capitalDe(f) + (esVentas && !interesDescontado ? Number(f.montoInteres || 0) : 0), 2)}`}
           style={{ textAlign: "right" }}
         />
       </DataTable>

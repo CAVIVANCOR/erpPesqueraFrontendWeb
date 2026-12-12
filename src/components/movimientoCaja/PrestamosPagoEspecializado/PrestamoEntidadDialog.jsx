@@ -12,6 +12,8 @@ import { Calendar } from "primereact/calendar";
 import { InputNumber } from "primereact/inputnumber";
 import { InputText } from "primereact/inputtext";
 import { Panel } from "primereact/panel";
+import { DataTable } from "primereact/datatable";
+import { Column } from "primereact/column";
 import { Tag } from "primereact/tag";
 import EmpresaSelector from "../../common/EmpresaSelector";
 import PartesPrestamoEntidad from "../../tesoreria/PartesPrestamoEntidad";
@@ -49,6 +51,8 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
   const [entidadId, setEntidadId] = useState(null);
   const [vigentes, setVigentes] = useState([]);
   const [prestamoId, setPrestamoId] = useState(null);
+  // Pago múltiple: monto que se aplica a cada préstamo marcado ({ [idPrestamo]: monto }). Un solo pago suele cancelar varios préstamos del mismo prestamista.
+  const [montosSel, setMontosSel] = useState({});
   const [cargandoPrestamos, setCargandoPrestamos] = useState(false);
   const [procesando, setProcesando] = useState(false);
 
@@ -75,6 +79,19 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
 
   const esPago = operacion === "PAGO";
   const prestamo = vigentes.find((p) => Number(p.id) === Number(prestamoId)) || null;
+  // Préstamos que un solo pago puede cancelar junto con el elegido: mismo prestamista, empresa, moneda, tipo de contraparte y libro
+  const relacionados = prestamo
+    ? vigentes.filter(
+        (p) =>
+          String(p.entidadComercialId) === String(prestamo.entidadComercialId) &&
+          p.sentido === prestamo.sentido &&
+          Boolean(p.esAccionista) === Boolean(prestamo.esAccionista) &&
+          Number(p.monedaId) === Number(prestamo.monedaId) &&
+          Boolean(p.esGerencial) === Boolean(prestamo.esGerencial),
+      )
+    : [];
+  const idsSel = Object.keys(montosSel);
+  const esMultiple = esPago && idsSel.length > 1;
   const sentidoOperacion = esPago ? prestamo?.sentido : sentido;
   const contraparteEsAccionista = esPago ? prestamo?.esAccionista : esAccionista;
   // Ingreso: recibir un préstamo nuevo o cobrar uno otorgado. Egreso: otorgar un préstamo nuevo o pagar uno recibido.
@@ -104,6 +121,7 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     setTipoCambio(null);
     setEntidadId(null);
     setPrestamoId(null);
+    setMontosSel({});
     ultimaConsultaTC.current = null;
   };
 
@@ -137,10 +155,24 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     setPrestamoId(id);
     const p = vigentes.find((x) => Number(x.id) === Number(id));
     setMonto(p ? Number(p.saldoCapital) : 0);
+    setMontosSel(p ? { [Number(p.id)]: Number(p.saldoCapital) } : {});
     setCuentaId(null);
     setMonedaCuenta(null);
     setTipoMovimientoId(null);
   };
+
+  // Marca o desmarca un préstamo del mismo prestamista; el monto del pago es la suma de lo aplicado a cada uno
+  const aplicarSeleccion = (siguiente) => {
+    setMontosSel(siguiente);
+    setMonto(redondear2(Object.values(siguiente).reduce((suma, valor) => suma + Number(valor || 0), 0)));
+  };
+  const alternarPrestamo = (p, marcado) => {
+    const siguiente = { ...montosSel };
+    if (marcado) siguiente[Number(p.id)] = Number(p.saldoCapital);
+    else delete siguiente[Number(p.id)];
+    aplicarSeleccion(siguiente);
+  };
+  const cambiarMontoPrestamo = (p, valor) => aplicarSeleccion({ ...montosSel, [Number(p.id)]: Number(valor || 0) });
 
   // Glosa propuesta (editable): no se pisa si el usuario ya la escribió
   useEffect(() => {
@@ -148,11 +180,13 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     const tipo = contraparteEsAccionista ? "ACCIONISTA" : "TERCERO";
     if (esPago) {
       if (!prestamo) return setDescripcion("");
-      setDescripcion(`${sentidoOperacion === "RECIBIDO" ? "DEVOLUCIÓN DE PRÉSTAMO AL PRESTAMISTA" : "DEVOLUCIÓN DE PRÉSTAMO DEL DEUDOR"} ${tipo} ${prestamo.entidad} - PRÉSTAMO ${prestamo.numeroPrestamo}`);
+      const numeros = vigentes.filter((p) => montosSel[Number(p.id)] !== undefined).map((p) => p.numeroPrestamo);
+      const etiquetaPrestamos = numeros.length > 1 ? `PRÉSTAMOS ${numeros.join(", ")}` : `PRÉSTAMO ${prestamo.numeroPrestamo}`;
+      setDescripcion(`${sentidoOperacion === "RECIBIDO" ? "DEVOLUCIÓN DE PRÉSTAMO AL PRESTAMISTA" : "DEVOLUCIÓN DE PRÉSTAMO DEL DEUDOR"} ${tipo} ${prestamo.entidad} - ${etiquetaPrestamos}`);
     } else {
       setDescripcion(`${sentido === "RECIBIDO" ? "POR EL PRÉSTAMO RECIBIDO DEL PRESTAMISTA" : "POR EL PRÉSTAMO OTORGADO AL DEUDOR"} ${tipo}`);
     }
-  }, [operacion, sentido, esAccionista, prestamoId, vigentes]);
+  }, [operacion, sentido, esAccionista, prestamoId, vigentes, montosSel]);
 
   // Tipo de cambio de venta de SUNAT (editable) cuando la operación no es en soles
   useEffect(() => {
@@ -183,6 +217,14 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     if (!empresaId) return error("Seleccione la empresa del préstamo.");
     if (esPago) {
       if (!prestamo) return error("Seleccione el préstamo al que se aplica la devolución.");
+      if (idsSel.length === 0) return error("Marque al menos un préstamo para aplicar el pago.");
+      for (const id of idsSel) {
+        const p = vigentes.find((x) => Number(x.id) === Number(id));
+        if (!(Number(montosSel[id]) > 0)) return error(`Indique el monto que se aplica al préstamo N° ${p?.numeroPrestamo}.`);
+        if (Number(montosSel[id]) > Number(p?.saldoCapital) + 0.01) {
+          return error(`El monto del préstamo N° ${p?.numeroPrestamo} (${simbolo} ${formatearNumero(montosSel[id])}) excede su saldo pendiente (${simbolo} ${formatearNumero(p?.saldoCapital)}).`);
+        }
+      }
     } else {
       const otraParte = sentido === "RECIBIDO" ? "Prestamista" : "Deudor";
       if (!entidadId) return error(`Seleccione el ${otraParte} (${esAccionista ? "accionista" : "tercero"}) del préstamo.`);
@@ -195,7 +237,7 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
     if (!medioPagoId) return error("Seleccione el medio de pago.");
     if (!tipoMovimientoId) return error("Seleccione el tipo de movimiento.");
     if (!(Number(monto) > 0)) return error("El monto debe ser mayor a cero.");
-    if (esPago && Number(monto) > Number(prestamo.saldoCapital) + 0.01) {
+    if (esPago && !esMultiple && Number(monto) > Number(prestamo.saldoCapital) + 0.01) {
       return error(`El monto (${simbolo} ${formatearNumero(monto)}) excede el saldo pendiente del préstamo (${simbolo} ${formatearNumero(prestamo.saldoCapital)}).`);
     }
     if (!(Number(tipoCambio) > 0)) return error("Debe ingresar un tipo de cambio válido");
@@ -252,7 +294,14 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
       };
       // Las fechas viajan como ISO completo (medianoche local): una fecha sin hora se interpretaría en UTC y retrocedería un día
       const respuesta = esPago
-        ? await pagarPrestamoEntidad({ ...comunes, prestamoEntidadId: prestamo.id, fechaPago: fecha.toISOString() })
+        ? await pagarPrestamoEntidad({
+            ...comunes,
+            // Varios préstamos marcados: un solo pago con un renglón por préstamo; con uno solo se mantiene el pago simple de siempre
+            ...(esMultiple
+              ? { prestamos: idsSel.map((id) => ({ prestamoEntidadId: Number(id), monto: Number(montosSel[id]) })) }
+              : { prestamoEntidadId: prestamo.id }),
+            fechaPago: fecha.toISOString(),
+          })
         : await desembolsarPrestamoEntidad({
             ...comunes,
             empresaId,
@@ -352,6 +401,55 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
                       esPrestamistaLaEmpresa: prestamo.sentido === "OTORGADO",
                     }}
                   />
+                )}
+                {prestamo && relacionados.length > 1 && (
+                  <div style={{ marginTop: 10 }}>
+                    <label className="font-bold block mb-1">
+                      {`Préstamos de ${prestamo.entidad} que puede cancelar con este mismo pago`}
+                    </label>
+                    <DataTable
+                      value={relacionados}
+                      size="small"
+                      showGridlines
+                      dataKey="id"
+                      selection={relacionados.filter((p) => montosSel[Number(p.id)] !== undefined)}
+                      onSelectionChange={(e) => {
+                        const marcados = new Set(e.value.map((p) => Number(p.id)));
+                        const siguiente = {};
+                        for (const p of relacionados) {
+                          if (marcados.has(Number(p.id))) siguiente[Number(p.id)] = montosSel[Number(p.id)] ?? Number(p.saldoCapital);
+                        }
+                        aplicarSeleccion(siguiente);
+                      }}
+                    >
+                      <Column selectionMode="multiple" headerStyle={{ width: "3rem" }} />
+                      <Column field="numeroPrestamo" header="Préstamo" />
+                      <Column header="Desembolso" body={(p) => (p.fechaDesembolso ? new Date(p.fechaDesembolso).toLocaleDateString("es-PE") : "")} />
+                      <Column header="Saldo" body={(p) => `${p.simbolo} ${formatearNumero(p.saldoCapital)}`} style={{ textAlign: "right" }} />
+                      <Column
+                        header="Monto a pagar"
+                        style={{ width: 170 }}
+                        body={(p) =>
+                          montosSel[Number(p.id)] === undefined ? null : (
+                            <InputNumber
+                              value={montosSel[Number(p.id)]}
+                              onValueChange={(e) => cambiarMontoPrestamo(p, e.value)}
+                              mode="decimal"
+                              minFractionDigits={2}
+                              maxFractionDigits={2}
+                              min={0}
+                              max={Number(p.saldoCapital)}
+                              disabled={procesando}
+                              style={{ width: "100%" }}
+                            />
+                          )
+                        }
+                      />
+                    </DataTable>
+                    <small style={{ color: "#6c757d" }}>
+                      Marque los préstamos que cancela este pago y ajuste el monto de cada uno (puede ser parcial). El monto del capital es la suma de lo marcado y el asiento lleva una línea por préstamo.
+                    </small>
+                  </div>
                 )}
               </>
             )}
@@ -455,8 +553,9 @@ export default function PrestamoEntidadDialog({ visible, onHide, onSuccess, toas
               <div style={fila}>
                 <div style={{ flex: 1 }}>
                   <label htmlFor="monto" className="font-bold">{`Monto del Capital${simbolo ? ` (${simbolo})` : ""} *`}</label>
-                  <InputNumber id="monto" value={monto} onValueChange={(e) => setMonto(e.value)} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={procesando} style={{ width: "100%" }} />
-                  {esPago && prestamo && <Button type="button" label="Saldo total" className="p-button-text p-button-sm" onClick={() => setMonto(Number(prestamo.saldoCapital))} />}
+                  <InputNumber id="monto" value={monto} onValueChange={(e) => { setMonto(e.value); if (esPago && prestamo && !esMultiple) setMontosSel({ [Number(prestamo.id)]: Number(e.value || 0) }); }} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={procesando || esMultiple} style={{ width: "100%" }} />
+                  {esPago && prestamo && !esMultiple && <Button type="button" label="Saldo total" className="p-button-text p-button-sm" onClick={() => { setMonto(Number(prestamo.saldoCapital)); setMontosSel({ [Number(prestamo.id)]: Number(prestamo.saldoCapital) }); }} />}
+                  {esMultiple && <small style={{ color: "#6c757d" }}>Suma de los {idsSel.length} préstamos marcados</small>}
                 </div>
                 <div style={{ flex: 1 }}>
                   <label htmlFor="itf" className="font-bold">ITF</label>
