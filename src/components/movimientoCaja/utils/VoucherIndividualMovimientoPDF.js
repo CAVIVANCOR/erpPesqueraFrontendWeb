@@ -186,6 +186,14 @@ async function generarPDFVoucherIndividual(
     { label: "N° Operación:", value: movimiento.numeroOperacionPagoBanco || pagoCuentaPorCobrar?.numeroOperacion || "-" },
     { label: "Monto:", value: `${simboloMoneda} ${formatearNumero(movimiento.monto || 0)}` },
   ];
+  // Pago de deudas con ajuste por redondeo: el movimiento sale por las deudas más (o menos) la diferencia de céntimos
+  if (Number(movimiento.ajusteRedondeo || 0) !== 0) {
+    const ajuste = Number(movimiento.ajusteRedondeo);
+    infoMovimiento.push(
+      { label: "Deudas canceladas:", value: `${simboloMoneda} ${formatearNumero(movimiento.montoDeudasCanceladas || 0)}` },
+      { label: "Ajuste redondeo:", value: `${ajuste > 0 ? "+" : "-"} ${simboloMoneda} ${formatearNumero(Math.abs(ajuste))} (${ajuste > 0 ? "gasto 659306" : "ingreso 759902"})` },
+    );
+  }
 
   const labelWidth = 130; // Ancho fijo para labels
   infoMovimiento.forEach(({ label, value }) => {

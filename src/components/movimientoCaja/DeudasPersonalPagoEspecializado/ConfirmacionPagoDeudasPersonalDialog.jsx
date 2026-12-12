@@ -90,6 +90,7 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
     if (!Array.isArray(distribucion) || distribucion.length === 0) return null;
 
     const total = distribucion.reduce((acc, d) => acc + Number(d.montoAplicado || 0), 0);
+    const ajuste = Number(resultadoPago?.resumen?.ajusteRedondeo || 0);
 
     return (
       <Panel header="👥 Deudas Pagadas" className="mb-3">
@@ -99,8 +100,21 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
           size="small"
           className="p-datatable-sm"
           footer={
-            <div className="flex justify-content-end font-bold">
-              TOTAL PAGADO: {simbolo} {formatearNumero(total)}
+            <div className="flex flex-column align-items-end gap-1">
+              <div className="font-bold">
+                TOTAL PAGADO A DEUDAS: {simbolo} {formatearNumero(total)}
+              </div>
+              {ajuste !== 0 && (
+                <>
+                  <div className="flex align-items-center gap-2">
+                    <Tag severity={ajuste > 0 ? "danger" : "success"} value={ajuste > 0 ? "AJUSTE POR REDONDEO · GASTO 659306" : "AJUSTE POR REDONDEO · INGRESO 759902"} />
+                    <b>{ajuste > 0 ? "+" : "-"} {simbolo} {formatearNumero(Math.abs(ajuste))}</b>
+                  </div>
+                  <div className="font-bold">
+                    SALE DEL BANCO: {simbolo} {formatearNumero(resultadoPago.resumen.montoEgreso)}
+                  </div>
+                </>
+              )}
             </div>
           }
         >

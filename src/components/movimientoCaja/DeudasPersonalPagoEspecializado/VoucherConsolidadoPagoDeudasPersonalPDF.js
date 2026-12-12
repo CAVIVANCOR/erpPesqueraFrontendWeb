@@ -308,6 +308,16 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
   if (datosPago.numeroCheque) {
     dibujarCampo("Nº Cheque:", datosPago.numeroCheque, 10);
   }
+  // Ajuste por redondeo: el banco sale por las deudas más (o menos) la diferencia de céntimos; se detalla para que el voucher cuadre
+  const ajusteRedondeo = Number(resultado.resumen?.ajusteRedondeo || 0);
+  if (ajusteRedondeo !== 0) {
+    dibujarCampo("Deudas canceladas:", `${simbolo} ${formatearNumero(totalPagado)}`, 10);
+    dibujarCampo(
+      "Ajuste por redondeo:",
+      `${ajusteRedondeo > 0 ? "+" : "-"} ${simbolo} ${formatearNumero(Math.abs(ajusteRedondeo))} (${ajusteRedondeo > 0 ? "pago mayor: gasto 659306" : "pago menor: ingreso 759902"})`,
+      10,
+    );
+  }
   dibujarCampo("Monto Pagado:", `${simbolo} ${formatearNumero(monto)}`, 10);
   dibujarCampo("ITF:", `${simbolo} ${formatearNumero(itf)}`, 10);
   dibujarCampo("Comisión:", `${simbolo} ${formatearNumero(comision)}`, 10);

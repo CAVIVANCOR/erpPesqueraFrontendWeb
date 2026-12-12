@@ -77,6 +77,8 @@ const repartirProporcional = (saldosCent, totalCent) => {
 
 // Tope del ajuste por redondeo (mismo valor que valida el servidor)
 const AJUSTE_REDONDEO_MAXIMO = 1;
+// Columna de la fila de montos: rótulo arriba y control debajo, para que todos queden alineados
+const COLUMNA_MONTOS = { display: "flex", flexDirection: "column", gap: 4 };
 
 const PagoDeudasPersonalEspecializadoForm = ({
   deudas = [],
@@ -359,8 +361,14 @@ const PagoDeudasPersonalEspecializadoForm = ({
           const empresaMovimiento = empresas.find(
             (e) => Number(e.id) === Number(movimiento.empresaId),
           );
+          // El egreso lleva el ajuste por redondeo para que su voucher explique la diferencia con las deudas
+          const ajusteRedondeoVoucher = Number(resultado.resumen?.ajusteRedondeo || 0);
+          const movimientoVoucher =
+            clave === "egreso" && ajusteRedondeoVoucher !== 0
+              ? { ...movimiento, ajusteRedondeo: ajusteRedondeoVoucher, montoDeudasCanceladas: resultado.resumen.montoPagado }
+              : movimiento;
           const voucher = await generarYSubirVoucherIndividual(
-            movimiento,
+            movimientoVoucher,
             null,
             empresaMovimiento,
             null,
@@ -797,13 +805,12 @@ const PagoDeudasPersonalEspecializadoForm = ({
               </div>
               <div
                 style={{
-                  alignItems: "end",
-                  display: "flex",
+                  display: "grid",
                   gap: 10,
-                  flexDirection: window.innerWidth < 768 ? "column" : "row",
+                  gridTemplateColumns: window.innerWidth < 768 ? "1fr" : "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr)",
                 }}
               >
-                <div style={{ flex: 1 }}>
+                <div style={COLUMNA_MONTOS}>
                   <label htmlFor="montoOrigen" className="font-bold">
                     Monto a Pagar ({simbolo}) *
                   </label>
@@ -834,15 +841,8 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     disabled={cargando}
                     style={{ width: "100%" }}
                   />
-                  {aCentimos(montoPago) < aCentimos(totalSaldos) && (
-                    <small className="p-text-secondary">
-                      {montosManuales
-                        ? "Pago parcial: monto indicado por deuda en la tabla (suma de la columna A Pagar)."
-                        : "Pago parcial: se reparte proporcionalmente entre las deudas marcadas."}
-                    </small>
-                  )}
                 </div>
-                <div style={{ flex: 1 }}>
+                <div style={COLUMNA_MONTOS}>
                   <label htmlFor="itfOrigen" className="font-bold">ITF</label>
                   <InputNumber
                     id="itfOrigen"
@@ -855,7 +855,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     style={{ width: "100%" }}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
+                <div style={COLUMNA_MONTOS}>
                   <label htmlFor="comisionOrigen" className="font-bold">Comisión</label>
                   <InputNumber
                     id="comisionOrigen"
@@ -868,8 +868,19 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     style={{ width: "100%" }}
                   />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor="ajusteRedondeo" className="font-bold">Ajuste por redondeo</label>
+                <div style={COLUMNA_MONTOS}>
+                  <div style={{ alignItems: "center", display: "flex", gap: 6, justifyContent: "space-between", minHeight: "1.5rem" }}>
+                    <label htmlFor="ajusteRedondeo" className="font-bold" style={{ whiteSpace: "nowrap" }}>
+                      Ajuste redondeo{" "}
+                      <i
+                        className="pi pi-info-circle"
+                        style={{ color: "#64748b", cursor: "help", fontSize: "0.85rem" }}
+                        title="Diferencia de céntimos entre lo que sale del banco y las deudas. Positivo (+): se paga de más, va al gasto 659306. Negativo (−): se paga de menos, va al ingreso 759902. Máximo 1.00."
+                      />
+                    </label>
+                    {Number(ajusteRedondeo) > 0 && <Tag severity="danger" value="GASTO 659306" style={{ fontSize: "0.7rem" }} />}
+                    {Number(ajusteRedondeo) < 0 && <Tag severity="success" value="INGRESO 759902" style={{ fontSize: "0.7rem" }} />}
+                  </div>
                   <InputNumber
                     id="ajusteRedondeo"
                     value={ajusteRedondeo}
@@ -882,21 +893,24 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     disabled={cargando}
                     style={{ width: "100%" }}
                   />
-                  <small className="p-text-secondary" style={{ display: "block" }}>
-                    {Number(ajusteRedondeo) > 0 && <Tag severity="danger" value="Pago mayor: gasto 659306 al Debe" />}
-                    {Number(ajusteRedondeo) < 0 && <Tag severity="success" value="Pago menor: ingreso 759902 al Haber" />}
-                    {!Number(ajusteRedondeo) && "+ si paga de más · − si paga de menos (céntimos)"}
-                  </small>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span className="font-bold">Total a Debitar:</span>
-                    <Tag severity="danger" style={{ fontSize: "1.2rem", padding: "0.5rem 1rem" }}>
-                      {simbolo} {formatearNumero(totalDebitado)}
-                    </Tag>
-                  </div>
+                {/* Total: misma altura que los campos y en una sola línea */}
+                <div style={COLUMNA_MONTOS}>
+                  <span className="font-bold" style={{ minHeight: "1.5rem", whiteSpace: "nowrap" }}>Total a Debitar</span>
+                  <Tag
+                    severity="danger"
+                    value={`${simbolo} ${formatearNumero(totalDebitado)}`}
+                    style={{ alignItems: "center", display: "flex", flex: 1, fontSize: "1.15rem", justifyContent: "center", whiteSpace: "nowrap" }}
+                  />
                 </div>
               </div>
+              {aCentimos(montoPago) < aCentimos(totalSaldos) && (
+                <small className="p-text-secondary" style={{ display: "block", marginTop: 4 }}>
+                  {montosManuales
+                    ? "Pago parcial: monto indicado por deuda en la tabla (suma de la columna A Pagar)."
+                    : "Pago parcial: se reparte proporcionalmente entre las deudas marcadas."}
+                </small>
+              )}
 
               {/* TIPO DE CAMBIO: solo si las deudas no son en soles */}
               {(
