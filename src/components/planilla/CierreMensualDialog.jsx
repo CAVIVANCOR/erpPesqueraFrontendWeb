@@ -89,7 +89,7 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
       group: "planilla",
       header: "Contabilizar el mes",
       icon: "pi pi-exclamation-triangle",
-      message: `Se creará el asiento consolidado de planillas, ${vista.provisiones?.asientos?.length || 0} asiento(s) de provisión y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
+      message: `Se creará el asiento consolidado de planillas, ${vista.provisiones?.asientos?.length || 0} asiento(s) de provisión, el asiento de destino por trabajador y ${vista.deudas.length} deuda(s) tributaria(s) de ${String(vista.mes).padStart(2, "0")}/${vista.anio}. ¿Continuar?`,
       acceptLabel: "Contabilizar",
       rejectLabel: "Cancelar",
       accept: async () => {
@@ -192,6 +192,21 @@ export default function CierreMensualDialog({ visible, onHide, empresaId, toast,
               </DataTable>
             </div>
           ))}
+
+          {vista.destino && vista.destino.lineas.length > 0 && (
+            <div>
+              <h4 style={{ margin: "12px 0 6px" }}>Asiento independiente: {vista.destino.glosa} (destino por trabajador, según su centro de costo)</h4>
+              <DataTable value={vista.destino.lineas} size="small" stripedRows showGridlines removableSort paginator rows={10} rowsPerPageOptions={[10, 25, 50, 100]}>
+                <Column field="trabajador" header="Trabajador" sortable />
+                <Column field="centroCosto" header="Centro de costo" sortable style={{ width: 200 }} />
+                <Column field="codigoCuenta" header="Cuenta" sortable style={{ width: 110 }} />
+                <Column field="nombreCuenta" header="Descripción" />
+                <Column header="Debe" body={(l) => (l.debe ? dinero(l.debe) : "")} style={{ textAlign: "right", width: 130 }} />
+                <Column header="Haber" body={(l) => (l.haber ? dinero(l.haber) : "")} style={{ textAlign: "right", width: 130 }} />
+              </DataTable>
+              <div style={{ textAlign: "right", fontWeight: "bold", marginTop: 4 }}>Debe {dinero(vista.destino.totalDebe)} | Haber {dinero(vista.destino.totalHaber)}</div>
+            </div>
+          )}
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "12px 0 6px" }}>
             <h4 style={{ margin: 0 }}>Provisiones acumuladas por trabajador (respaldan las liquidaciones)</h4>
