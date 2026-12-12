@@ -46,6 +46,7 @@ import { generarLiquidacionPDF } from "../components/planilla/reports/generarLiq
 import { generarAfpnetExcel } from "../components/planilla/reports/generarAfpnetExcel";
 import { generarPlanillaExcel } from "../components/planilla/reports/generarPlanillaExcel";
 import Renta5taDialog from "../components/planilla/Renta5taDialog";
+import AjustesPagoPlanillaDialog from "../components/planilla/AjustesPagoPlanillaDialog";
 import LiquidacionDialog from "../components/planilla/LiquidacionDialog";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import AprobacionGerenteDialog from "../components/common/AprobacionGerenteDialog";
@@ -101,6 +102,7 @@ const Planilla = ({ ruta }) => {
   const [cierreVisible, setCierreVisible] = useState(false);
   // Planilla (con su detalle) cuya renta de 5ta se está revisando
   const [planilla5ta, setPlanilla5ta] = useState(null);
+  const [planillaAjustes, setPlanillaAjustes] = useState(null);
   const [liquidacionVisible, setLiquidacionVisible] = useState(false);
   const [tardanzasVisible, setTardanzasVisible] = useState(false);
   const [calendarioVisible, setCalendarioVisible] = useState(false);
@@ -434,6 +436,18 @@ const Planilla = ({ ruta }) => {
     }
   };
 
+  // Abre la carga de ajustes de pago (manual o Excel) con el detalle más reciente de la planilla
+  const abrirAjustes = async (planilla) => {
+    try {
+      setLoading(true);
+      setPlanillaAjustes(await getPlanillaById(planilla.id));
+    } catch (error) {
+      mostrarError(error, "No se pudo cargar la planilla para registrar los ajustes de pago");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Abre la revisión de la renta de 5ta con el detalle más reciente de la planilla
   const abrir5ta = async (planilla) => {
     try {
@@ -452,6 +466,9 @@ const Planilla = ({ ruta }) => {
       <div className="flex gap-2">
         {estado === ESTADO_PLANILLA.PENDIENTE && (
           <Button icon="pi pi-percentage" rounded outlined severity="help" onClick={() => abrir5ta(planilla)} disabled={!permisos.puedeEditar} tooltip="Revisar y corregir la renta de 5ta categoría" tooltipOptions={{ position: "top" }} />
+        )}
+        {estado === ESTADO_PLANILLA.PENDIENTE && (
+          <Button icon="pi pi-sliders-h" rounded outlined severity="warning" onClick={() => abrirAjustes(planilla)} disabled={!permisos.puedeEditar} tooltip="Ajustes de pago (diferencias de pocos soles con lo ya pagado)" tooltipOptions={{ position: "top" }} />
         )}
         <Button icon="pi pi-file-excel" rounded outlined severity="success" onClick={() => exportarPlanillaExcel(planilla)} tooltip="Exportar la planilla a Excel" tooltipOptions={{ position: "top" }} />
         {estado === ESTADO_PLANILLA.PENDIENTE && (
@@ -861,6 +878,10 @@ const Planilla = ({ ruta }) => {
       </Dialog>
 
       <LiquidacionDialog visible={liquidacionVisible} onHide={() => setLiquidacionVisible(false)} empresaId={empresaId} toast={toast} onGenerada={cargarDatos} />
+      <AjustesPagoPlanillaDialog
+        visible={Boolean(planillaAjustes)} onHide={() => setPlanillaAjustes(null)} planilla={planillaAjustes} toast={toast} usuarioId={usuarioId}
+        onGuardado={() => { const id = planillaAjustes?.id; setPlanillaAjustes(null); refrescar(id); }}
+      />
       <Renta5taDialog
         visible={Boolean(planilla5ta)} onHide={() => setPlanilla5ta(null)} planilla={planilla5ta} toast={toast} usuarioId={usuarioId}
         puedeEditar={permisos.puedeEditar} onGuardado={() => refrescar(planilla5ta?.id)}

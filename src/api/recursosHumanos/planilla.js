@@ -76,6 +76,15 @@ export async function corregirConceptoPlanilla(conceptoId, data) {
   return res.data;
 }
 
+/**
+ * Carga ajustes de pago (uno o masivos) en una planilla PENDIENTE. Body: { filas: [{ documento, importe }], motivo }.
+ * Importe con signo: + se pagó de más (gasto 659306), - se pagó de menos (ingreso 759902), 0 quita el ajuste.
+ */
+export async function cargarAjustesPlanilla(id, data) {
+  const res = await axios.post(`${API_URL}/${id}/ajustes`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 export async function aprobarPlanillaJefePersonal(id, usuarioId) {
   const res = await axios.post(`${API_URL}/${id}/aprobar-jefe-personal`, { usuarioId }, { headers: getAuthHeaders() });
   return res.data;
