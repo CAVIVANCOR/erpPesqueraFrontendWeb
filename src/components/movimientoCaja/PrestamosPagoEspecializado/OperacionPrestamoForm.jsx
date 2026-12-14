@@ -122,6 +122,8 @@ const OperacionPrestamoForm = ({
   // Factoring cuyas cuotas ya están amarradas a sus facturas: el desembolso usa esas facturas y no se eligen aquí
   const [facturasDeCuotas, setFacturasDeCuotas] = useState(false);
   const [montoDescuento, setMontoDescuento] = useState(0);
+  // Factoring: capital que financia el banco de cada factura al desembolsar (editable; parte del capital de su cuota). Clave = id de la factura
+  const [capitales, setCapitales] = useState({});
   const [cargandoFacturas, setCargandoFacturas] = useState(false);
 
   // Evita pisar la glosa que el usuario ya escribió al cambiar la selección
@@ -195,20 +197,23 @@ const OperacionPrestamoForm = ({
     setMontos((prev) => ({ ...prev, ...nuevos }));
   };
 
+  // Capital que financia el banco de una factura: el de su cuota (editable al desembolsar); sin cuotas amarradas, el saldo completo
+  const capitalDe = (f) => (facturasDeCuotas ? Number(capitales[f.id] ?? f.saldoPendiente ?? 0) : Number(f.saldoPendiente || 0));
+
   // Total de la operación: cuotas = monto de cada cuota + su mora; desembolso = monto del préstamo
   const totalPrincipal = useMemo(() => {
     // Factoring: el ingreso de caja es el NETO depositado (bruto menos el interés descontado por adelantado; igual al bruto
     // si el interés es diferido). ITF y comisión nunca se restan aquí.
     if (esDesembolso) {
       if (!esFactoring) return Number(base?.saldoPendiente || 0);
-      const bruto = redondear2(facturasElegidas.reduce((a, f) => a + Number(f.saldoPendiente || 0), 0));
+      const bruto = redondear2(facturasElegidas.reduce((a, f) => a + capitalDe(f), 0));
       return redondear2(bruto - (interesDescontado ? Number(montoDescuento || 0) : 0));
     }
     return seleccionados.reduce(
       (acc, f) => acc + Number(montos[f.id] || 0) + Number(moras[f.id] || 0),
       0,
     );
-  }, [esDesembolso, esFactoring, facturasElegidas, montoDescuento, interesDescontado, base, seleccionados, montos, moras]);
+  }, [esDesembolso, esFactoring, facturasElegidas, capitales, montoDescuento, interesDescontado, base, seleccionados, montos, moras]);
   const totalSaldos = useMemo(
     () => seleccionados.reduce((acc, f) => acc + Number(f.saldoPendiente || 0), 0),
     [seleccionados],
@@ -230,7 +235,7 @@ const OperacionPrestamoForm = ({
     setFacturasElegidas((previa) => [...previa.filter((f) => !visibles.has(f.id)), ...nueva]);
   };
 
-  const brutoFacturas = useMemo(() => redondear2(facturasElegidas.reduce((a, f) => a + Number(f.saldoPendiente || 0), 0)), [facturasElegidas]);
+  const brutoFacturas = useMemo(() => redondear2(facturasElegidas.reduce((a, f) => a + capitalDe(f), 0)), [facturasElegidas, capitales, facturasDeCuotas]);
   const descuentoFactoring = redondear2(interesDescontado ? montoDescuento : 0);
   const netoFactoring = redondear2(brutoFacturas - descuentoFactoring);
   const montoPrestamoFactoring = Number(base?.saldoPendiente || 0);
@@ -257,6 +262,12 @@ const OperacionPrestamoForm = ({
           setFacturasDisponibles(deCuotas);
           setFacturasElegidas(deCuotas);
           setFacturasDeCuotas(true);
+          // Capital financiado de cada factura = el de su cuota (si no se puede leer, el saldo de la factura)
+          const capitalesCuotas = {};
+          (cuotas || []).filter((c) => c.cuentaPorCobrarId).forEach((c) => {
+            capitalesCuotas[String(c.cuentaPorCobrarId)] = Number(c.montoCapital);
+          });
+          setCapitales(capitalesCuotas);
         } else {
           const lista = await getFacturasFactoringDisponibles({ empresaId, monedaId: monedaPrestamo.id });
           if (vigente) setFacturasDisponibles(lista);
@@ -448,6 +459,12 @@ const OperacionPrestamoForm = ({
       if (facturasElegidas.length === 0) {
         return mostrarError("Un factoring se desembolsa contra facturas: seleccione las facturas que entrega en descuento.");
       }
+      if (facturasDeCuotas) {
+        for (const f of facturasElegidas) {
+          if (!(capitalDe(f) > 0)) return mostrarError(`Indique el capital a financiar de la factura ${f.numeroDocumento}: debe ser mayor a cero`);
+          if (aCentimos(capitalDe(f)) > aCentimos(f.saldoPendiente)) return mostrarError(`El capital a financiar de la factura ${f.numeroDocumento} supera su saldo (${simbolo} ${formatearNumero(f.saldoPendiente)})`);
+        }
+      }
       if (descuentoFactoring < 0) return mostrarError("El descuento / interés no puede ser negativo.");
       if (descuentoFactoring >= brutoFacturas) return mostrarError("El descuento / interés debe ser menor al total de las facturas.");
     }
@@ -600,6 +617,7 @@ const OperacionPrestamoForm = ({
               prestamoBancarioId: Number(base.origenId),
               ...(esFactoring && {
                 facturasFactoringIds: facturasElegidas.map((f) => Number(f.id)),
+                ...(facturasDeCuotas && { capitalesFacturas: facturasElegidas.map((f) => ({ cuentaPorCobrarId: Number(f.id), montoCapital: capitalDe(f) })) }),
                 montoDescuento: descuentoFactoring,
               }),
               fechaDesembolso: fecha.toISOString(),
@@ -783,7 +801,7 @@ const OperacionPrestamoForm = ({
               <Column header="F. Prevista Desembolso" body={(row) => formatearFecha(row.fechaVencimiento)} />
               <Column
                 header="Monto a Desembolsar"
-                body={montoTemplate((row) => row.saldoPendiente)}
+                body={montoTemplate((row) => (esFactoring && facturasElegidas.length > 0 ? totalPrincipal : row.saldoPendiente))}
                 footer={
                   <div className="text-right font-bold" style={{ color: "#2e7d32" }}>
                     TOTAL: {simbolo} {formatearNumero(totalPrincipal)}
@@ -963,7 +981,7 @@ const OperacionPrestamoForm = ({
               <Panel header={<span>🧾 Factoring: facturas entregadas en descuento</span>} toggleable className="mb-2">
                 {facturasDeCuotas && (
                   <small style={{ display: "block", color: "#1565C0", fontWeight: 600, marginBottom: 8 }}>
-                    Las facturas vienen de las cuotas del préstamo (una cuota por factura). Para cambiarlas edite las cuotas en Préstamo Bancario antes de desembolsar.
+                    Las facturas vienen de las cuotas del préstamo (una cuota por factura). Escriba en \"Capital a financiar\" lo que realmente paga el banco de cada una (puede ser menos que su saldo); para cambiar las facturas edite las cuotas en Préstamo Bancario antes de desembolsar.
                   </small>
                 )}
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
@@ -1000,6 +1018,26 @@ const OperacionPrestamoForm = ({
                   <Column header="Emisión" body={(f) => formatearFecha(f.fechaEmision)} />
                   <Column header="Vencimiento" body={(f) => formatearFecha(f.fechaVencimiento)} />
                   <Column header="Saldo" body={(f) => `${f.simbolo} ${formatearNumero(f.saldoPendiente)}`} />
+                  {facturasDeCuotas && (
+                    <Column
+                      header="Capital a financiar"
+                      style={{ minWidth: "11rem" }}
+                      body={(f) => (
+                        <InputNumber
+                          value={capitales[f.id] ?? Number(f.saldoPendiente)}
+                          onValueChange={(e) => setCapitales((prev) => ({ ...prev, [f.id]: Math.min(Number(e.value || 0), Number(f.saldoPendiente || 0)) }))}
+                          mode="decimal"
+                          minFractionDigits={2}
+                          maxFractionDigits={2}
+                          min={0}
+                          max={Number(f.saldoPendiente || 0)}
+                          disabled={cargando}
+                          inputStyle={{ textAlign: "right", fontWeight: "bold", width: "100%" }}
+                          style={{ width: "100%" }}
+                        />
+                      )}
+                    />
+                  )}
                 </DataTable>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end", marginTop: 10 }}>
                   <div style={{ flex: 1.4 }}>
