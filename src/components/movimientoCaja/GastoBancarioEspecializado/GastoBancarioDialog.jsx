@@ -15,6 +15,7 @@ import { Tag } from "primereact/tag";
 import EmpresaSelector from "../../common/EmpresaSelector";
 import CuentaCorrienteSelector from "../../common/CuentaCorrienteSelector";
 import PlanCuentaContableSelector from "../../common/PlanCuentaContableSelector";
+import TipoMovimientoSelector from "../../common/TipoMovimientoSelector";
 import BooleanToggleButton from "../../common/BooleanToggleButton";
 import ConfirmarSinFondosDialog from "../../common/ConfirmarSinFondosDialog";
 import ConfirmacionGastoBancarioDialog from "./ConfirmacionGastoBancarioDialog";
@@ -31,7 +32,7 @@ const redondear2 = (valor) => Math.round(Number(valor || 0) * 100) / 100;
 const fila = { alignItems: "end", display: "flex", gap: 10, marginBottom: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" };
 const nuevaLinea = () => ({ clave: `${Date.now()}-${Math.random()}`, concepto: null, monto: 0, glosa: "", operacionOriginal: "", ejercicioCerrado: false, cuentaAlternativaId: null });
 
-export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast, mediosPago = [], empresas = [] }) {
+export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast, mediosPago = [], tiposMovimiento = [], empresas = [] }) {
   const usuario = useAuthStore((state) => state.usuario);
 
   const [conceptos, setConceptos] = useState([]);
@@ -46,6 +47,8 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
   const [lineas, setLineas] = useState([nuevaLinea()]);
   // Cargo del banco (egreso) o devolución del banco (ingreso: p. ej. el banco devuelve ITF o una comisión). Una operación es de un solo tipo
   const [esDevolucion, setEsDevolucion] = useState(false);
+  // Tipo de movimiento (ingreso) de la devolución: lo elige el usuario; se propone el que tenga la función "Devolución del banco"
+  const [tipoMovimientoId, setTipoMovimientoId] = useState(null);
   const [tipoCambio, setTipoCambio] = useState(null);
   const [procesando, setProcesando] = useState(false);
   const [resultado, setResultado] = useState(null);
@@ -68,6 +71,7 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
     setMedioPagoId(null);
     setLineas([nuevaLinea()]);
     setEsDevolucion(false);
+    setTipoMovimientoId(null);
     setTipoCambio(null);
     setEsGerencial(false);
     ultimaConsultaTC.current = null;
@@ -104,6 +108,12 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
     consultar();
   }, [fecha, esMonedaNacional, monedaCuenta?.id]);
 
+  useEffect(() => {
+    if (!esDevolucion || tipoMovimientoId || !tiposMovimiento.length) return;
+    const sugerido = tiposMovimiento.find((x) => x.codigoSistema === "DEVOLUCION_BANCO");
+    if (sugerido) setTipoMovimientoId(Number(sugerido.id));
+  }, [esDevolucion, tiposMovimiento]);
+
   const cambiarLinea = (clave, cambios) => setLineas((prev) => prev.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
   const quitarLinea = (clave) => setLineas((prev) => (prev.length > 1 ? prev.filter((l) => l.clave !== clave) : prev));
 
@@ -116,6 +126,7 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
     if (!fecha) return error(esDevolucion ? "Debe ingresar la fecha de la devolución del banco." : "Debe ingresar la fecha del cargo del banco.");
     if (!cuentaId) return error(esDevolucion ? "Seleccione la cuenta corriente donde el banco hizo el abono." : "Seleccione la cuenta corriente donde el banco hizo el cargo.");
     if (!medioPagoId) return error("Seleccione el medio de pago.");
+    if (esDevolucion && !tipoMovimientoId) return error("Seleccione el tipo de movimiento (ingreso) de la devolución.");
     for (let i = 0; i < lineas.length; i += 1) {
       if (!lineas[i].concepto) return error(`Seleccione el concepto del gasto ${i + 1}.`);
       if (!(Number(lineas[i].monto) > 0)) return error(`El monto del gasto ${i + 1} debe ser mayor a cero.`);
@@ -165,6 +176,7 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
         empresaId,
         cuentaCorrienteId: cuentaId,
         medioPagoId: Number(medioPagoId),
+        ...(esDevolucion && { tipoMovimientoId: Number(tipoMovimientoId) }),
         fecha: fecha.toISOString(),
         esGerencial,
         numeroOperacion: numeroOperacion || undefined,
@@ -291,6 +303,20 @@ export default function GastoBancarioDialog({ visible, onHide, onSuccess, toast,
                 />
               </div>
             </div>
+            {esDevolucion && (
+              <div style={{ marginBottom: 10 }}>
+                <TipoMovimientoSelector
+                  tiposMovimiento={tiposMovimiento}
+                  value={tipoMovimientoId}
+                  onChange={setTipoMovimientoId}
+                  esIngreso={true}
+                  required={true}
+                  placeholder="Buscar tipo de movimiento (ingreso)..."
+                  disabled={procesando}
+                />
+                <small className="p-text-secondary">Elija el tipo de movimiento de ingreso con el que se registrará la devolución del banco.</small>
+              </div>
+            )}
             {(
               <div>
                 <label htmlFor="tipoCambio" className="font-bold">Tipo de Cambio (Venta) *</label>

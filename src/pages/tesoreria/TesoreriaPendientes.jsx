@@ -17,6 +17,8 @@ import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuenta
 import AutodetraccionesPendientesAlerta from "../../components/pagoCuentaPorCobrar/AutodetraccionesPendientesAlerta";
 import LetrasPorVencerAlerta from "../../components/tesoreria/letras/LetrasPorVencerAlerta";
 import InteresesFactoringPendientesAlerta from "../../components/tesoreria/InteresesFactoringPendientesAlerta";
+import CesionesFactoringPorAceptarAlerta from "../../components/tesoreria/CesionesFactoringPorAceptarAlerta";
+import CierresFactoringRelacionadasAlerta from "../../components/tesoreria/CierresFactoringRelacionadasAlerta";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
 import EntregarFondosForm from "../../components/movimientoCaja/AsignacionEntregaARendirEspecializada/EntregarFondosForm";
 import PrestamoPersonalOperacionDialog from "../../components/prestamoPersonal/PrestamoPersonalOperacionDialog";
@@ -892,6 +894,27 @@ const TesoreriaPendientes = () => {
       />
       {/* Aviso: autodetracciones por registrar (cobros del total con la detracción aún sin depositar) */}
       <AutodetraccionesPendientesAlerta empresaId={filtros.empresaId} toast={toast} />
+      {/* Factoring entre empresas relacionadas: la deudora acepta la cesión; la cedente cierra la factura cuando la deudora paga al banco */}
+      <CesionesFactoringPorAceptarAlerta
+        key={`cesiones-${versionAlertaLetras}-${pendientes.length}`}
+        empresaId={filtros.empresaId}
+        toast={toast}
+        onCambio={() => {
+          recargarPendientes();
+          recargarSaldos();
+          setVersionAlertaLetras((v) => v + 1);
+        }}
+      />
+      <CierresFactoringRelacionadasAlerta
+        key={`cierres-${versionAlertaLetras}-${pendientes.length}`}
+        empresaId={filtros.empresaId}
+        toast={toast}
+        onCambio={() => {
+          recargarPendientes();
+          recargarSaldos();
+          setVersionAlertaLetras((v) => v + 1);
+        }}
+      />
       <InteresesFactoringPendientesAlerta
         key={`intereses-${versionAlertaLetras}-${pendientes.length}`}
         empresaId={filtros.empresaId}
@@ -1325,6 +1348,7 @@ const TesoreriaPendientes = () => {
         onHide={() => setShowGastoBancarioDialog(false)}
         toast={toast}
         mediosPago={mediosPago}
+        tiposMovimiento={tiposMovimiento}
         empresas={empresas}
         onSuccess={() => {
           recargarSaldos();

@@ -762,6 +762,12 @@ export default function Dashboard() {
           tab: "operaciones",
         },
         {
+          label: "Conciliación entre Relacionadas",
+          key: "conciliacion-relacionadas",
+          icon: "pi-share-alt",
+          tab: "operaciones",
+        },
+        {
           label: "Libro Diario",
           key: "detalleAsientoContable",
           icon: "pi-list",

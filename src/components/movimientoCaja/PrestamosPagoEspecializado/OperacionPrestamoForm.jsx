@@ -637,6 +637,17 @@ const OperacionPrestamoForm = ({
             },
       );
 
+      if (respuesta?.data?.resumen?.cesiones?.length > 0) {
+        // Facturas emitidas a otra empresa del grupo: su deuda pasará al banco cuando esa empresa acepte la cesión
+        respuesta.data.resumen.cesiones.forEach((c) =>
+          toast?.current?.show({
+            severity: "info",
+            summary: "Cesión a empresa relacionada",
+            detail: `${c.facturas} factura(s) por ${formatearNumero(c.monto)} corresponden a ${c.empresaDeudora}${c.vinculadas < c.facturas ? ` (${c.facturas - c.vinculadas} sin factura de compra vinculada)` : ""}: quedó una cesión por aceptar en esa empresa.`,
+            life: 15000,
+          }),
+        );
+      }
       if (respuesta?.data) {
         await generarVouchers(respuesta.data);
         setResultado(respuesta.data);
