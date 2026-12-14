@@ -91,6 +91,7 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
 
     const total = distribucion.reduce((acc, d) => acc + Number(d.montoAplicado || 0), 0);
     const ajuste = Number(resultadoPago?.resumen?.ajusteRedondeo || 0);
+    const otros = resultadoPago?.resumen?.otrosConceptos || [];
 
     return (
       <Panel header="👥 Deudas Pagadas" className="mb-3">
@@ -104,6 +105,13 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
               <div className="font-bold">
                 TOTAL PAGADO A DEUDAS: {simbolo} {formatearNumero(total)}
               </div>
+              {otros.map((o) => (
+                <div key={`${o.personalId}-${o.motivo}`} className="flex align-items-center gap-2">
+                  <Tag severity="warning" value="SIN DEUDA · 621104" />
+                  <span>{o.trabajador} · {o.motivo}</span>
+                  <b>{simbolo} {formatearNumero(o.monto)}</b>
+                </div>
+              ))}
               {ajuste !== 0 && (
                 <>
                   <div className="flex align-items-center gap-2">

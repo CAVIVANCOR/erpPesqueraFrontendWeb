@@ -310,8 +310,15 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
   }
   // Ajuste por redondeo: el banco sale por las deudas más (o menos) la diferencia de céntimos; se detalla para que el voucher cuadre
   const ajusteRedondeo = Number(resultado.resumen?.ajusteRedondeo || 0);
-  if (ajusteRedondeo !== 0) {
+  const otrosConceptos = resultado.resumen?.otrosConceptos || [];
+  if (ajusteRedondeo !== 0 || otrosConceptos.length > 0) {
     dibujarCampo("Deudas canceladas:", `${simbolo} ${formatearNumero(totalPagado)}`, 10);
+  }
+  // Conceptos sin deuda (bonificaciones): una fila por trabajador con su motivo; van en la misma transferencia
+  for (const o of otrosConceptos) {
+    dibujarCampo("Sin deuda (621104):", `${simbolo} ${formatearNumero(o.monto)} - ${o.trabajador} - ${o.motivo}`, 10);
+  }
+  if (ajusteRedondeo !== 0) {
     dibujarCampo(
       "Ajuste por redondeo:",
       `${ajusteRedondeo > 0 ? "+" : "-"} ${simbolo} ${formatearNumero(Math.abs(ajusteRedondeo))} (${ajusteRedondeo > 0 ? "pago mayor: gasto 659306" : "pago menor: ingreso 759902"})`,

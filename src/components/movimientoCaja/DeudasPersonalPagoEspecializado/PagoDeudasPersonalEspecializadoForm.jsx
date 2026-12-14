@@ -22,6 +22,7 @@ import EntidadComercialSelector from "../../common/EntidadComercialSelector";
 import { generarYSubirVoucherIndividual } from "../utils/VoucherIndividualMovimientoPDF";
 import { generarYSubirVoucherConsolidado } from "./VoucherConsolidadoPagoDeudasPersonalPDF";
 import ConfirmacionPagoDeudasPersonalDialog from "./ConfirmacionPagoDeudasPersonalDialog";
+import AprobacionGerenteDialog from "../../common/AprobacionGerenteDialog";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -77,6 +78,8 @@ const repartirProporcional = (saldosCent, totalCent) => {
 
 // Tope del ajuste por redondeo (mismo valor que valida el servidor)
 const AJUSTE_REDONDEO_MAXIMO = 1;
+// Conceptos sin deuda (bonificaciones): cuenta 621104 y monto desde el cual se pide la clave del Gerente General (mismo valor que valida el servidor)
+const LIMITE_APROBACION_OTROS_CONCEPTOS = 100;
 // Columna de la fila de montos: rótulo arriba y control debajo, para que todos queden alineados
 const COLUMNA_MONTOS = { display: "flex", flexDirection: "column", gap: 4 };
 
@@ -109,6 +112,9 @@ const PagoDeudasPersonalEspecializadoForm = ({
   const [comision, setComision] = useState(0);
   // Diferencia de céntimos entre lo que sale del banco y las deudas: + paga de más (gasto), - paga de menos (ingreso)
   const [ajusteRedondeo, setAjusteRedondeo] = useState(0);
+  // Conceptos sin deuda que se pagan junto con las deudas (bonificaciones): { personalId, monto, motivo }
+  const [otrosConceptos, setOtrosConceptos] = useState([]);
+  const [aprobacionVisible, setAprobacionVisible] = useState(false);
   const [tipoCambio, setTipoCambio] = useState(1);
   const [montoPago, setMontoPago] = useState(0);
   // Montos escritos a mano por deuda ({ [id de la fila]: monto }); null = reparto proporcional al saldo
@@ -203,7 +209,9 @@ const PagoDeudasPersonalEspecializadoForm = ({
     return medioPago?.nombre?.toUpperCase().includes("CHEQUE") || false;
   }, [medioPagoId, mediosPago]);
 
-  const totalDebitado = Number(montoPago || 0) + Number(ajusteRedondeo || 0) + Number(itf || 0) + Number(comision || 0);
+  const totalOtros = otrosConceptos.reduce((acc, o) => acc + Number(o.monto || 0), 0);
+  const requiereAprobacion = totalOtros >= LIMITE_APROBACION_OTROS_CONCEPTOS;
+  const totalDebitado = Number(montoPago || 0) + Number(ajusteRedondeo || 0) + totalOtros + Number(itf || 0) + Number(comision || 0);
 
   // ════════════════════════════════════════════════════════════
   // EFECTOS
@@ -331,6 +339,11 @@ const PagoDeudasPersonalEspecializadoForm = ({
       return mostrarError(`El ajuste por redondeo es una diferencia de céntimos: máximo ${AJUSTE_REDONDEO_MAXIMO.toFixed(2)} en más o en menos`);
     }
     if (Number(montoPago) + Number(ajusteRedondeo || 0) <= 0) return mostrarError("El monto que sale del banco (pago más ajuste por redondeo) debe ser mayor a cero");
+    for (const [i, o] of otrosConceptos.entries()) {
+      if (!o.personalId) return mostrarError(`Concepto sin deuda ${i + 1}: seleccione el trabajador`);
+      if (!(Number(o.monto) > 0)) return mostrarError(`Concepto sin deuda ${i + 1}: ingrese el monto`);
+      if (!String(o.motivo || "").trim()) return mostrarError(`Concepto sin deuda ${i + 1}: ingrese el motivo (por ejemplo "Bonificación extraordinaria enero")`);
+    }
     if (!medioPagoId) return mostrarError("Debe seleccionar el medio de pago");
     if (esCheque && (!numeroCheque || numeroCheque.trim() === "")) {
       return mostrarError("Debe ingresar el número de cheque");
@@ -363,9 +376,10 @@ const PagoDeudasPersonalEspecializadoForm = ({
           );
           // El egreso lleva el ajuste por redondeo para que su voucher explique la diferencia con las deudas
           const ajusteRedondeoVoucher = Number(resultado.resumen?.ajusteRedondeo || 0);
+          const otrosVoucher = Number(resultado.resumen?.totalOtrosConceptos || 0);
           const movimientoVoucher =
-            clave === "egreso" && ajusteRedondeoVoucher !== 0
-              ? { ...movimiento, ajusteRedondeo: ajusteRedondeoVoucher, montoDeudasCanceladas: resultado.resumen.montoPagado }
+            clave === "egreso" && (ajusteRedondeoVoucher !== 0 || otrosVoucher > 0)
+              ? { ...movimiento, ajusteRedondeo: ajusteRedondeoVoucher, totalOtrosConceptos: otrosVoucher, montoDeudasCanceladas: resultado.resumen.montoPagado }
               : movimiento;
           const voucher = await generarYSubirVoucherIndividual(
             movimientoVoucher,
@@ -439,6 +453,16 @@ const PagoDeudasPersonalEspecializadoForm = ({
     }
     sinFondosConfirmadoRef.current = false;
 
+    // Conceptos sin deuda por S/ 100 o más: antes de registrar se pide la clave del Gerente General
+    if (requiereAprobacion) {
+      setAprobacionVisible(true);
+      return;
+    }
+    await ejecutarPago();
+  };
+
+  // Registra el pago. Con la clave del gerente (conceptos sin deuda desde S/ 100) relanza el error para que lo muestre el diálogo de aprobación
+  const ejecutarPago = async (claveGerente = null) => {
     setProcesando(true);
     try {
       // El hook usePagarDeudasPersonalMultiple ejecuta el servicio y ya muestra los errores
@@ -465,6 +489,10 @@ const PagoDeudasPersonalEspecializadoForm = ({
         itf: Number(itf || 0),
         comision: Number(comision || 0),
         ajusteRedondeo: Number(ajusteRedondeo || 0),
+        ...(otrosConceptos.length > 0 && {
+          otrosConceptos: otrosConceptos.map((o) => ({ personalId: Number(o.personalId), monto: Number(o.monto), motivo: String(o.motivo).trim() })),
+          claveGerente: claveGerente || undefined,
+        }),
         tipoCambio: Number(tipoCambio),
       });
 
@@ -475,6 +503,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
       }
     } catch (error) {
       console.error("Error en handleSubmit:", error);
+      if (claveGerente) throw error;
     } finally {
       setProcesando(false);
     }
@@ -627,6 +656,71 @@ const PagoDeudasPersonalEspecializadoForm = ({
               />
             </div>
           )}
+        </Panel>
+
+        {/* Conceptos sin deuda: bonificaciones que se pagan junto con las deudas (DEBE 621104 en el mismo asiento y la misma transferencia) */}
+        <Panel header="🎁 Conceptos sin deuda (bonificaciones)" className="mb-3" toggleable collapsed={otrosConceptos.length === 0}>
+          <small className="p-text-secondary block mb-2">
+            Bonificación o propina para un trabajador de este pago que no tiene deuda. Va en la misma transferencia y el mismo voucher y se contabiliza
+            Debe <b>621104 Remuneraciones extraordinarias</b> / Haber banco. Desde S/ {LIMITE_APROBACION_OTROS_CONCEPTOS.toFixed(2)} se pide la clave del Gerente General.
+          </small>
+          {otrosConceptos.map((o, i) => (
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap", marginBottom: 8 }}>
+              <div style={{ flex: 2, minWidth: 220 }}>
+                <label className="font-bold block mb-1">Trabajador *</label>
+                <Dropdown
+                  value={o.personalId}
+                  options={personas.map((p) => ({ label: p.nombreCompleto, value: Number(p.id) }))}
+                  onChange={(e) => setOtrosConceptos((prev) => prev.map((x, k) => (k === i ? { ...x, personalId: e.value } : x)))}
+                  placeholder="Seleccione"
+                  style={{ width: "100%" }}
+                  disabled={cargando}
+                />
+              </div>
+              <div style={{ width: 150 }}>
+                <label className="font-bold block mb-1">Monto ({simbolo}) *</label>
+                <InputNumber
+                  value={o.monto}
+                  onValueChange={(e) => setOtrosConceptos((prev) => prev.map((x, k) => (k === i ? { ...x, monto: e.value } : x)))}
+                  mode="decimal"
+                  minFractionDigits={2}
+                  maxFractionDigits={2}
+                  min={0}
+                  disabled={cargando}
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 3, minWidth: 240 }}>
+                <label className="font-bold block mb-1">Motivo *</label>
+                <InputText
+                  value={o.motivo}
+                  maxLength={150}
+                  onChange={(e) => setOtrosConceptos((prev) => prev.map((x, k) => (k === i ? { ...x, motivo: e.target.value } : x)))}
+                  placeholder="Ej: Bonificación extraordinaria enero"
+                  style={{ width: "100%" }}
+                  disabled={cargando}
+                />
+              </div>
+              <Button type="button" icon="pi pi-trash" severity="danger" outlined onClick={() => setOtrosConceptos((prev) => prev.filter((_, k) => k !== i))} disabled={cargando} />
+            </div>
+          ))}
+          <div className="flex align-items-center gap-3 flex-wrap">
+            <Button
+              type="button"
+              label="Agregar concepto"
+              icon="pi pi-plus"
+              size="small"
+              outlined
+              onClick={() => setOtrosConceptos((prev) => [...prev, { personalId: personas.length === 1 ? Number(personas[0].id) : null, monto: null, motivo: "" }])}
+              disabled={cargando || personas.length === 0}
+            />
+            {totalOtros > 0 && (
+              <Tag
+                severity={requiereAprobacion ? "warning" : "info"}
+                value={`Total sin deuda ${simbolo} ${formatearNumero(totalOtros)}${requiereAprobacion ? " · requiere clave del Gerente General" : ""}`}
+              />
+            )}
+          </div>
         </Panel>
 
         <Divider />
@@ -966,6 +1060,20 @@ const PagoDeudasPersonalEspecializadoForm = ({
           setAvisoSinFondos(null);
           handleSubmit({ preventDefault: () => {} });
         }}
+      />
+
+      {/* Conceptos sin deuda desde S/ 100: aprobación con la clave del Gerente General (la valida el servidor al registrar el pago) */}
+      <AprobacionGerenteDialog
+        visible={aprobacionVisible}
+        empresaId={empresaId}
+        titulo="Aprobar conceptos sin deuda"
+        mensaje={`Bonificaciones sin deuda por ${simbolo} ${formatearNumero(totalOtros)} (Debe 621104): desde ${simbolo} ${LIMITE_APROBACION_OTROS_CONCEPTOS.toFixed(2)} las aprueba el Gerente General de la empresa.`}
+        textoConfirmar="Aprobar y pagar"
+        onConfirmar={async (clave) => {
+          await ejecutarPago(clave);
+          setAprobacionVisible(false);
+        }}
+        onHide={() => setAprobacionVisible(false)}
       />
 
       {/* Confirmación del pago: deudas pagadas, movimientos y asientos */}
