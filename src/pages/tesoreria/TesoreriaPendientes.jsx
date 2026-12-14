@@ -16,6 +16,7 @@ import PagoCuentaPorCobrarForm from "../../components/pagoCuentaPorCobrar/PagoCu
 import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuentaPorCobrar/PagarCuentaPorCobrarEspecializadoDialog";
 import AutodetraccionesPendientesAlerta from "../../components/pagoCuentaPorCobrar/AutodetraccionesPendientesAlerta";
 import LetrasPorVencerAlerta from "../../components/tesoreria/letras/LetrasPorVencerAlerta";
+import InteresesFactoringPendientesAlerta from "../../components/tesoreria/InteresesFactoringPendientesAlerta";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
 import EntregarFondosForm from "../../components/movimientoCaja/AsignacionEntregaARendirEspecializada/EntregarFondosForm";
 import PrestamoPersonalOperacionDialog from "../../components/prestamoPersonal/PrestamoPersonalOperacionDialog";
@@ -891,6 +892,25 @@ const TesoreriaPendientes = () => {
       />
       {/* Aviso: autodetracciones por registrar (cobros del total con la detracción aún sin depositar) */}
       <AutodetraccionesPendientesAlerta empresaId={filtros.empresaId} toast={toast} />
+      <InteresesFactoringPendientesAlerta
+        key={`intereses-${versionAlertaLetras}-${pendientes.length}`}
+        empresaId={filtros.empresaId}
+        toast={toast}
+        onVerCuotas={(prestamoId) => {
+          // Lleva a Préstamos > Cuotas con ese préstamo: ahí se marcan las cuotas y se registra "Solo interés" con el cargo del banco
+          setFiltros((prev) => ({
+            ...prev,
+            tipoDeuda: TIPO_DEUDA_TESORERIA.PRESTAMOS_CUOTAS,
+            prestamoIds: [Number(prestamoId)],
+            bancoIds: [],
+            tipoPrestamoIds: [],
+            estadoIds: [],
+            fechaDesde: null,
+            fechaHasta: null,
+          }));
+          toast.current?.show({ severity: "info", summary: "Cargo de interés", detail: "Marque las cuotas, pulse Pagar seleccionadas y en cada una elija \"Solo interés (cargo del banco)\" con el importe que cargó el banco.", life: 12000 });
+        }}
+      />
       <LetrasPorVencerAlerta
         key={versionAlertaLetras}
         empresaId={filtros.empresaId}

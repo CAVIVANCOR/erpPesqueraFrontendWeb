@@ -92,3 +92,27 @@ export async function enlazarFacturaInteresesCuota(cuotaId, cuentaPorPagarIntere
   const res = await axios.put(`${API_URL}/factoring-indirecto/cuotas/${cuotaId}/factura-intereses`, { cuentaPorPagarInteresId }, { headers: getAuthHeaders() });
   return res.data;
 }
+
+/** Factorings de interés diferido (Continental) con intereses por cargar: aviso de Tesorería. */
+export async function getInteresesFactoringPendientes(empresaId) {
+  const res = await axios.get(`${API_URL}/factoring/intereses-pendientes`, { headers: getAuthHeaders(), params: { empresaId } });
+  return res.data?.data || [];
+}
+
+/** Provisión del interés de un factoring de interés diferido (asiento sin caja). Body: { prestamoId, fecha, monto, cuentaPasivoId?, tipoCambio?, glosa? } */
+export async function registrarProvisionInteresFactoring(data) {
+  const res = await axios.post(`${API_URL}/factoring/provisiones-interes`, data, { headers: getAuthHeaders() });
+  return res.data?.data;
+}
+
+/** Provisiones de un préstamo con lo que queda sin consumir */
+export async function listarProvisionesInteresFactoring(prestamoId) {
+  const res = await axios.get(`${API_URL}/factoring/prestamos/${prestamoId}/provisiones-interes`, { headers: getAuthHeaders() });
+  return res.data?.data;
+}
+
+/** Anula una provisión que ningún cargo del banco ha consumido */
+export async function anularProvisionInteresFactoring(asientoId) {
+  const res = await axios.delete(`${API_URL}/factoring/provisiones-interes/${asientoId}`, { headers: getAuthHeaders() });
+  return res.data?.data;
+}

@@ -96,6 +96,10 @@ const OperacionPrestamoForm = ({
   // Montos editables por cuota: lo que se paga de la cuota y la mora de esta operación
   const [montos, setMontos] = useState({});
   const [moras, setMoras] = useState({});
+  // "Aplicar a" por cuota: AUTO (capital e interés en el orden de siempre), CAPITAL (solo capital) o INTERES (solo interés)
+  const [aplicaciones, setAplicaciones] = useState({});
+  // Interés total que cargó el banco (un solo importe por varias facturas): se reparte entre las cuotas marcadas "Solo interés"
+  const [interesTotalBanco, setInteresTotalBanco] = useState(null);
   // Cuotas cuya mora ya editó el usuario (no se recalcula al cambiar la fecha)
   const morasEditadas = useRef(new Set());
 
@@ -159,6 +163,37 @@ const OperacionPrestamoForm = ({
     }
     return null;
   }, [seleccionados, esDesembolso]);
+
+  // Factoring de interés DIFERIDO (Continental): el banco deposita el bruto y carga el interés días después con un importe que solo se conoce al
+  // cargarse. Ahí "Solo interés" es el cargo REAL del banco y reemplaza al interés aproximado de la cuota.
+  const interesDiferido = esFactoring && !interesDescontado;
+  const modoDe = (f) => aplicaciones[f.id] || "AUTO";
+  const pendienteCapitalDe = (f) => Number(f.cuota?.pendienteCapital ?? f.saldoPendiente ?? 0);
+  const pendienteInteresDe = (f) => Number(f.cuota?.pendienteInteres ?? 0);
+  // Monto propuesto y tope de cada cuota según a qué se aplica
+  const propuestoDe = (f, modo) => (modo === "CAPITAL" ? pendienteCapitalDe(f) : modo === "INTERES" ? pendienteInteresDe(f) : Number(f.saldoPendiente || 0));
+  const maximoDe = (f, modo) =>
+    modo === "CAPITAL" ? pendienteCapitalDe(f) : modo === "INTERES" ? (interesDiferido ? Number.MAX_SAFE_INTEGER : pendienteInteresDe(f)) : Number(f.saldoPendiente || 0);
+  const cambiarModo = (f, modo) => {
+    setAplicaciones((prev) => ({ ...prev, [f.id]: modo }));
+    setMontos((prev) => ({ ...prev, [f.id]: propuestoDe(f, modo) }));
+  };
+  // Reparte el interés total del banco entre las cuotas "Solo interés" en proporción a su interés aproximado (o a su capital si no hay aproximado)
+  const repartirInteresBanco = () => {
+    const filasInteres = seleccionados.filter((f) => modoDe(f) === "INTERES");
+    const total = Number(interesTotalBanco || 0);
+    if (filasInteres.length === 0 || !(total > 0)) return;
+    const pesos = filasInteres.map((f) => pendienteInteresDe(f) || Number(f.cuota?.montoCapital || 0) || 1);
+    const sumaPesos = pesos.reduce((a, b) => a + b, 0);
+    let acumulado = 0;
+    const nuevos = {};
+    filasInteres.forEach((f, i) => {
+      const parte = i === filasInteres.length - 1 ? redondear2(total - acumulado) : redondear2((total * pesos[i]) / sumaPesos);
+      acumulado = redondear2(acumulado + parte);
+      nuevos[f.id] = parte;
+    });
+    setMontos((prev) => ({ ...prev, ...nuevos }));
+  };
 
   // Total de la operación: cuotas = monto de cada cuota + su mora; desembolso = monto del préstamo
   const totalPrincipal = useMemo(() => {
@@ -277,9 +312,19 @@ const OperacionPrestamoForm = ({
     morasEditadas.current = new Set();
 
     const montosIniciales = {};
+    const aplicacionesIniciales = {};
     filas.forEach((f) => {
-      montosIniciales[f.id] = Number(f.saldoPendiente || 0);
+      // Factoring de interés diferido: se paga primero el capital ("Solo capital"); si el capital ya está pagado, lo que queda es el cargo de interés.
+      // En cualquier otro préstamo se mantiene el criterio de siempre (capital e interés).
+      let modo = "AUTO";
+      if (f.prestamo?.esFactoring && !f.prestamo?.interesDescontado && f.cuota) {
+        modo = Number(f.cuota.pendienteCapital || 0) > 0 ? "CAPITAL" : "INTERES";
+      }
+      aplicacionesIniciales[f.id] = modo;
+      montosIniciales[f.id] =
+        modo === "CAPITAL" ? Number(f.cuota?.pendienteCapital || 0) : modo === "INTERES" ? Number(f.cuota?.pendienteInteres || 0) : Number(f.saldoPendiente || 0);
     });
+    setAplicaciones(aplicacionesIniciales);
     setMontos(montosIniciales);
 
     const primera = filas[0];
@@ -423,10 +468,13 @@ const OperacionPrestamoForm = ({
         if (!(monto > 0)) {
           return mostrarError(`Indique el monto a pagar de la cuota ${f.cuota?.numeroCuota}`);
         }
-        if (aCentimos(monto) > aCentimos(f.saldoPendiente)) {
-          return mostrarError(
-            `El monto de la cuota ${f.cuota?.numeroCuota} supera su saldo pendiente (${simbolo} ${formatearNumero(f.saldoPendiente)})`,
-          );
+        const modo = modoDe(f);
+        if (modo !== "INTERES" || !interesDiferido) {
+          const tope = maximoDe(f, modo);
+          if (aCentimos(monto) > aCentimos(tope)) {
+            const que = modo === "CAPITAL" ? "su capital pendiente" : modo === "INTERES" ? "su interés pendiente" : "su saldo pendiente";
+            return mostrarError(`El monto de la cuota ${f.cuota?.numeroCuota} supera ${que} (${simbolo} ${formatearNumero(tope)})`);
+          }
         }
       }
     }
@@ -563,6 +611,7 @@ const OperacionPrestamoForm = ({
                 cuotaPrestamoId: Number(f.origenId),
                 monto: Number(montos[f.id]),
                 mora: Number(moras[f.id] || 0),
+                aplicarA: modoDe(f),
               })),
               fechaPago: fecha.toISOString(),
               cuentaCorrienteOrigenId: Number(cuentaId),
@@ -596,23 +645,34 @@ const OperacionPrestamoForm = ({
   // Monto de la cuota a pagar (pago parcial permitido), acotado a su saldo pendiente
   const montoPagarTemplate = (row) => {
     if (!estaMarcado(row)) return <div className="text-right text-500">—</div>;
-    const saldo = Number(row.saldoPendiente || 0);
+    const tope = maximoDe(row, modoDe(row));
     return (
       <InputNumber
         value={montos[row.id] ?? 0}
         onValueChange={(e) =>
-          setMontos((prev) => ({ ...prev, [row.id]: Math.min(Number(e.value || 0), saldo) }))
+          setMontos((prev) => ({ ...prev, [row.id]: Math.min(Number(e.value || 0), tope) }))
         }
         mode="decimal"
         minFractionDigits={2}
         maxFractionDigits={2}
         min={0}
-        max={saldo}
+        max={tope}
         disabled={cargando}
         inputStyle={{ textAlign: "right", fontWeight: "bold", width: "100%" }}
         style={{ width: "100%" }}
       />
     );
+  };
+
+  // A qué componente de la cuota se aplica el pago. En el factoring de interés diferido, "Solo interés" es el cargo real del banco
+  const aplicarATemplate = (row) => {
+    if (!estaMarcado(row)) return <div className="text-center text-500">—</div>;
+    const opciones = [
+      { label: "Capital e interés", value: "AUTO" },
+      { label: "Solo capital", value: "CAPITAL" },
+      { label: interesDiferido ? "Solo interés (cargo del banco)" : "Solo interés", value: "INTERES" },
+    ];
+    return <Dropdown value={modoDe(row)} options={opciones} onChange={(e) => cambiarModo(row, e.value)} disabled={cargando} style={{ width: "100%" }} />;
   };
 
   // Mora de esta operación: sugerida por la fecha de pago, editable
@@ -638,7 +698,11 @@ const OperacionPrestamoForm = ({
 
   const quedaTemplate = (row) => {
     if (!estaMarcado(row)) return <div className="text-right text-500">—</div>;
-    const resta = Number(row.saldoPendiente || 0) - Number(montos[row.id] || 0);
+    // En un cargo de interés diferido el interés real reemplaza al aproximado: lo que queda es el capital pendiente
+    const resta =
+      modoDe(row) === "INTERES" && interesDiferido
+        ? Number(row.saldoPendiente || 0) - pendienteInteresDe(row)
+        : Number(row.saldoPendiente || 0) - Number(montos[row.id] || 0);
     return (
       <div className="text-right">
         {row.moneda?.simbolo} {formatearNumero(resta)}
@@ -650,8 +714,8 @@ const OperacionPrestamoForm = ({
     const otros = Number(row.cuota?.montoComision || 0) + Number(row.cuota?.montoSeguro || 0);
     return (
       <div style={{ fontSize: "0.8rem", lineHeight: 1.35 }}>
-        <div>Capital: {row.moneda?.simbolo} {formatearNumero(row.cuota?.montoCapital)}</div>
-        <div>Interés: {row.moneda?.simbolo} {formatearNumero(row.cuota?.montoInteres)}</div>
+        <div>Capital: {row.moneda?.simbolo} {formatearNumero(row.cuota?.montoCapital)}{row.cuota?.pendienteCapital !== undefined && Number(row.cuota.pendienteCapital) !== Number(row.cuota.montoCapital) ? ` (falta ${formatearNumero(row.cuota.pendienteCapital)})` : ""}</div>
+        <div>Interés: {row.moneda?.simbolo} {formatearNumero(row.cuota?.montoInteres)}{row.cuota?.pendienteInteres !== undefined && Number(row.cuota.pendienteInteres) !== Number(row.cuota.montoInteres) ? ` (falta ${formatearNumero(row.cuota.pendienteInteres)})` : ""}</div>
         {otros > 0 && <div>Com./Seg.: {row.moneda?.simbolo} {formatearNumero(otros)}</div>}
       </div>
     );
@@ -780,6 +844,7 @@ const OperacionPrestamoForm = ({
                   </div>
                 }
               />
+              <Column header="Aplicar a" body={aplicarATemplate} style={{ minWidth: "12rem" }} />
               <Column header="Monto a Pagar" body={montoPagarTemplate} style={{ minWidth: "10rem" }} />
               <Column header="Mora" body={moraTemplate} style={{ minWidth: "8rem" }} />
               <Column
@@ -794,6 +859,25 @@ const OperacionPrestamoForm = ({
             </DataTable>
           )}
           {errorLote && <small className="p-error block mt-2">{errorLote}</small>}
+          {!esDesembolso && interesDiferido && seleccionados.some((f) => modoDe(f) === "INTERES") && (
+            <div className="mt-3 p-3 border-round" style={{ background: "#fff8e1", border: "1px solid #ffe0b2" }}>
+              <div className="font-bold mb-2" style={{ color: "#e65100" }}>
+                <i className="pi pi-percentage mr-2" />
+                Cargo de interés del banco (factoring de interés diferido)
+              </div>
+              <div style={{ display: "flex", alignItems: "end", gap: 10, flexWrap: "wrap" }}>
+                <div>
+                  <label className="font-bold block mb-1">Interés total que cargó el banco ({simbolo})</label>
+                  <InputNumber value={interesTotalBanco} onValueChange={(e) => setInteresTotalBanco(e.value)} mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} disabled={cargando} />
+                </div>
+                <Button type="button" label="Repartir entre las facturas" icon="pi pi-share-alt" size="small" outlined onClick={repartirInteresBanco} disabled={cargando || !(Number(interesTotalBanco) > 0)} />
+              </div>
+              <small className="block mt-2" style={{ color: "#7a4a00" }}>
+                El banco carga un solo importe por todas las facturas. Se reparte en proporción al interés aproximado de cada cuota y puede ajustarlo fila por fila con el detalle del banco.
+                El monto de cada cuota pasa a ser su interés real (reemplaza al aproximado) y se contabiliza Debe 673111 / Haber banco en la fecha del cargo.
+              </small>
+            </div>
+          )}
           {/* Cuotas anteriores al corte del saldo inicial que aún no están marcadas como históricas:
               evita pagar de nuevo una cuota ya pagada el año anterior */}
           {!esDesembolso && seleccionados.some((f) => f.vencidaAntesDelCorte) && (
