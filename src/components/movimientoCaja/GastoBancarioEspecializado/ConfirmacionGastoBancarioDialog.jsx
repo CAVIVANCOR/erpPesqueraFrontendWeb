@@ -38,7 +38,7 @@ export default function ConfirmacionGastoBancarioDialog({ visible, onHide, resul
   const renderHeader = () => (
     <div className="text-center mb-4">
       <i className="pi pi-check-circle text-green-500" style={{ fontSize: "4rem" }}></i>
-      <h3 className="mt-3 mb-2">¡Gastos Bancarios Registrados Exitosamente!</h3>
+      <h3 className="mt-3 mb-2">{resultado.esDevolucion ? "¡Devoluciones del Banco Registradas Exitosamente!" : "¡Gastos Bancarios Registrados Exitosamente!"}</h3>
       <div className="text-xl">
         <Tag value={`Operación #${resultado.correlativo}`} severity="success" style={{ fontSize: "1.2rem", padding: "0.5rem 1rem" }} />
       </div>
@@ -54,15 +54,15 @@ export default function ConfirmacionGastoBancarioDialog({ visible, onHide, resul
   );
 
   const renderGastos = () => (
-    <Panel header="🏦 Gastos del Banco" className="mb-3">
+    <Panel header={resultado.esDevolucion ? "🏦 Devoluciones del Banco" : "🏦 Gastos del Banco"} className="mb-3">
       <DataTable value={lineas} showGridlines size="small" className="p-datatable-sm" dataKey="movimientoCajaId">
         <Column header="Concepto" field="etiqueta" style={{ fontWeight: "bold" }} />
         <Column header="Cuenta de Gasto" field="cuentaGasto" style={{ width: "14%", textAlign: "center" }} />
         <Column header="Monto" body={(l) => <span style={{ fontWeight: "bold" }}>{simbolo} {formatearNumero(l.monto, 2)}</span>} style={{ width: "16%", textAlign: "right" }} />
       </DataTable>
       <div className="flex justify-content-end mt-2">
-        <Tag severity="danger" style={{ fontSize: "1.1rem", padding: "0.4rem 1rem" }}>
-          Total debitado: {simbolo} {formatearNumero(resultado.resumen?.total, 2)}
+        <Tag severity={resultado.esDevolucion ? "success" : "danger"} style={{ fontSize: "1.1rem", padding: "0.4rem 1rem" }}>
+          {resultado.esDevolucion ? "Total acreditado" : "Total debitado"}: {simbolo} {formatearNumero(resultado.resumen?.total, 2)}
         </Tag>
       </div>
     </Panel>
@@ -74,12 +74,12 @@ export default function ConfirmacionGastoBancarioDialog({ visible, onHide, resul
     return (
       <Panel header="📋 Movimientos de Caja y Saldos" className="mb-3">
         <DataTable value={movimientos} showGridlines size="small" className="p-datatable-sm" dataKey="movimientoCajaId">
-          <Column header="Tipo" body={(l) => <span style={{ fontWeight: "bold" }}>Egreso · {l.etiqueta}</span>} style={{ width: "22%" }} />
+          <Column header="Tipo" body={(l) => <span style={{ fontWeight: "bold" }}>{resultado.esDevolucion ? "Ingreso" : "Egreso"} · {l.etiqueta}</span>} style={{ width: "22%" }} />
           <Column header="ID Mov." body={(l) => l.movimiento.id} style={{ width: "7%" }} />
           <Column
             header="Cuenta"
             body={(l) => {
-              const cuenta = l.movimiento.cuentaCorrienteOrigen;
+              const cuenta = l.movimiento.cuentaCorrienteOrigen || l.movimiento.cuentaCorrienteDestino;
               if (!cuenta) return <span style={{ color: "#999" }}>N/A</span>;
               return (
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
