@@ -222,7 +222,9 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
   dibujarCampo("Nº Operación Bancaria:", datosPago.numeroOperacion || "N/A");
   dibujarCampo("Glosa:", datosPago.descripcion || "Pago de deudas del personal");
   dibujarCampo("Tipo de Operación:", datosPago.esGerencial ? "GERENCIAL" : "FISCAL");
-  dibujarCampo("Entidad Destino:", egreso?.entidadComercial?.razonSocial || "N/A");
+  const beneficiariosPago = resultado.beneficiarios || [];
+  // Pago masivo: el movimiento no tiene entidad; los beneficiarios se detallan más abajo
+  dibujarCampo("Entidad Destino:", egreso?.entidadComercial?.razonSocial || (beneficiariosPago.length > 1 ? `PAGO MASIVO A ${beneficiariosPago.length} TRABAJADORES` : "N/A"));
   if (egreso?.entidadComercial?.numeroDocumento) {
     dibujarCampo("Documento Entidad:", egreso.entidadComercial.numeroDocumento);
   }
@@ -290,6 +292,18 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
   asegurarEspacio(30);
   page.drawText(textoTotalDeudas, { x: margin, y, size: 9, font: fontBold, color: rgb(0, 0, 0) });
   y -= 25;
+
+  // ═══════════════════════════════════════════════════════════
+  // BENEFICIARIOS (pago masivo): quién recibe cuánto, con su banco y cuenta
+  // ═══════════════════════════════════════════════════════════
+  if (beneficiariosPago.length > 1) {
+    dibujarSeccion("BENEFICIARIOS DEL PAGO", rgb(0.1, 0.35, 0.6));
+    for (const b of beneficiariosPago) {
+      const cuentaBanco = [b.banco, b.numeroCuenta || b.cci].filter(Boolean).join(" ");
+      dibujarCampo(`${b.documento || ""}:`, `${b.trabajador}${cuentaBanco ? ` - ${cuentaBanco}` : ""} - ${simbolo} ${formatearNumero(b.monto)}`, 9);
+    }
+    y -= 10;
+  }
 
   // ═══════════════════════════════════════════════════════════
   // 6. CUENTA DE ORIGEN (DE DONDE SALE EL DINERO)

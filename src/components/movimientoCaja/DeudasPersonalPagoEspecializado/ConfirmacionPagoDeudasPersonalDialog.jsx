@@ -9,6 +9,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import PDFViewerV2 from "../../pdf/PDFViewerV2";
 import AsientoContableViewer from "../../common/AsientoContableViewer";
+import * as XLSX from "xlsx";
 import { formatearNumero } from "../../../utils/utils";
 import { sincronizarAdjuntosPagoDeudaPersonal } from "../../../api/tesoreria/pagoDeudaPersonal";
 import PdfComprobanteEntidadRecaudadoraCard from "./PdfComprobanteEntidadRecaudadoraCard";
@@ -356,8 +357,25 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
     );
   };
 
+  // Lista de beneficiarios del pago para cargarla en la banca por internet de la empresa (macro o planilla Excel del banco): documento y cuentas como texto
+  const descargarExcelBeneficiarios = () => {
+    const beneficiarios = resultadoPago?.beneficiarios || [];
+    const filas = [
+      ["Documento", "Apellidos y nombres", "Banco", "N° de cuenta", "CCI", "Monto", "Referencia"],
+      ...beneficiarios.map((b) => [String(b.documento || ""), b.trabajador, b.banco || "", String(b.numeroCuenta || ""), String(b.cci || ""), Number(b.monto), `PAGO ${resultadoPago?.correlativo ?? ""}`.trim()]),
+    ];
+    const hoja = XLSX.utils.aoa_to_sheet(filas);
+    hoja["!cols"] = [{ wch: 14 }, { wch: 40 }, { wch: 14 }, { wch: 24 }, { wch: 26 }, { wch: 12 }, { wch: 18 }];
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Beneficiarios");
+    XLSX.writeFile(libro, `BENEFICIARIOS-PAGO-${resultadoPago?.correlativo ?? ""}.xlsx`);
+  };
+
   const renderFooter = () => (
     <div className="flex justify-content-end gap-2">
+      {(resultadoPago?.beneficiarios?.length || 0) > 0 && (
+        <Button label="Excel de beneficiarios" icon="pi pi-file-excel" severity="success" outlined onClick={descargarExcelBeneficiarios} />
+      )}
       <BotonRevertirOperacion resultado={resultadoPago} onRevertida={onHide} />
       <Button label="Cerrar" icon="pi pi-times" onClick={onHide} severity="secondary" />
     </div>

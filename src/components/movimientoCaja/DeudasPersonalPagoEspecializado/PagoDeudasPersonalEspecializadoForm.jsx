@@ -7,6 +7,7 @@ import { Calendar } from "primereact/calendar";
 import { Dropdown } from "primereact/dropdown";
 import { Button } from "primereact/button";
 import { Panel } from "primereact/panel";
+import { Dialog } from "primereact/dialog";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Divider } from "primereact/divider";
@@ -115,6 +116,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
   // Conceptos sin deuda que se pagan junto con las deudas (bonificaciones): { personalId, monto, motivo }
   const [otrosConceptos, setOtrosConceptos] = useState([]);
   const [aprobacionVisible, setAprobacionVisible] = useState(false);
+  const [bloqueoEntidadVisible, setBloqueoEntidadVisible] = useState(false);
   const [tipoCambio, setTipoCambio] = useState(1);
   const [montoPago, setMontoPago] = useState(0);
   // Montos escritos a mano por deuda ({ [id de la fila]: monto }); null = reparto proporcional al saldo
@@ -198,6 +200,9 @@ const PagoDeudasPersonalEspecializadoForm = ({
   }, [seleccionados]);
 
   const unaSolaPersona = personas.length === 1;
+  // PAGO DIRECTO A LOS TRABAJADORES (sin entidad destino elegida): cada trabajador debe tener su entidad comercial enlazada en Personal; si falta alguna,
+  // la operación no se permite y se explica en un diálogo. Si se elige una entidad (p. ej. la AFP) no se exige.
+  const trabajadoresSinEntidad = !entidadDestinoId ? personas.filter((p) => !p.enlaceEntidadComercialId) : [];
   const enlaceUnicaPersona = unaSolaPersona ? personas[0].enlaceEntidadComercialId : null;
 
   const cuentaOrigen =
@@ -327,7 +332,10 @@ const PagoDeudasPersonalEspecializadoForm = ({
     if (!numeroOperacion || numeroOperacion.trim() === "") {
       return mostrarError("Debe ingresar el número de operación");
     }
-    if (!entidadDestinoId) return mostrarError("Debe seleccionar la entidad destino");
+    if (trabajadoresSinEntidad.length > 0) {
+      setBloqueoEntidadVisible(true);
+      return false;
+    }
     if (!cuentaOrigenId) return mostrarError("Debe seleccionar la cuenta de origen");
     if (!montoPago || montoPago <= 0) return mostrarError("El monto a pagar debe ser mayor a cero");
     if (aCentimos(montoPago) > aCentimos(totalSaldos)) {
@@ -483,7 +491,8 @@ const PagoDeudasPersonalEspecializadoForm = ({
         cuentaCorrienteOrigenId: Number(cuentaOrigenId),
         medioPagoId: Number(medioPagoId),
         tipoMovimientoId: Number(tipoMovimientoId),
-        entidadComercialId: Number(entidadDestinoId),
+        // Sin entidad elegida el servidor usa la de cada trabajador (pago masivo: el encabezado queda sin entidad)
+        entidadComercialId: entidadDestinoId ? Number(entidadDestinoId) : undefined,
         numeroOperacion,
         descripcion: descripcionFinal,
         itf: Number(itf || 0),
@@ -802,21 +811,24 @@ const PagoDeudasPersonalEspecializadoForm = ({
                     setEntidadDestinoId(id ? Number(id) : null);
                   }}
                   empresaIdPreseleccionada={empresaId}
-                  label="Entidad Destino"
-                  placeholder="Seleccione la entidad destino del pago"
-                  required={true}
+                  label="Entidad que recibe el dinero (solo si se paga a una entidad, p. ej. la AFP)"
+                  placeholder={personas.length > 1 ? `Pago masivo a ${personas.length} trabajadores: se identifican por su entidad de Personal` : "Se usa la entidad del trabajador"}
+                  required={false}
                   disabled={cargando}
                 />
-                {unaSolaPersona && !enlaceUnicaPersona && (
+                {trabajadoresSinEntidad.length > 0 && (
                   <small className="p-error block">
-                    {personas[0]?.nombreCompleto} no tiene entidad comercial enlazada. Asígnela en
-                    Personal para que se preseleccione automáticamente.
+                    <i className="pi pi-exclamation-triangle mr-1" />
+                    {trabajadoresSinEntidad.length === 1 ? "Este trabajador no tiene" : "Estos trabajadores no tienen"} entidad comercial enlazada en Personal y el pago no se podrá registrar:{" "}
+                    {trabajadoresSinEntidad.map((p) => p.nombreCompleto).join("; ")}.
                   </small>
                 )}
-                {!unaSolaPersona && personas.length > 1 && (
+                {personas.length > 1 && trabajadoresSinEntidad.length === 0 && (
+                  <Tag severity="info" value={`PAGO MASIVO A ${personas.length} TRABAJADORES`} style={{ marginTop: 6 }} />
+                )}
+                {personas.length > 1 && (
                   <small className="p-text-secondary block">
-                    Hay {personas.length} personas en el pago: indique la entidad que recibe el dinero
-                    (por ejemplo, la AFP).
+                    Cada trabajador queda identificado en el asiento con su entidad de Personal. Solo elija una entidad aquí si el dinero va a una entidad (por ejemplo, la AFP).
                   </small>
                 )}
               </div>
@@ -1051,6 +1063,34 @@ const PagoDeudasPersonalEspecializadoForm = ({
           />
         </div>
       </form>
+
+      <Dialog
+        header="No se puede registrar el pago"
+        visible={bloqueoEntidadVisible}
+        style={{ width: "min(620px, 95vw)" }}
+        onHide={() => setBloqueoEntidadVisible(false)}
+        modal
+        footer={<Button type="button" label="Entendido" icon="pi pi-check" onClick={() => setBloqueoEntidadVisible(false)} />}
+      >
+        <p style={{ marginTop: 0 }}>
+          {trabajadoresSinEntidad.length === 1 ? "El siguiente trabajador no tiene" : "Los siguientes trabajadores no tienen"} una <b>entidad comercial enlazada</b> en la ficha de Personal:
+        </p>
+        <ul>
+          {trabajadoresSinEntidad.map((p) => (
+            <li key={p.id}>
+              <b>{p.nombreCompleto}</b>
+            </li>
+          ))}
+        </ul>
+        <p>
+          <b>Por qué es obligatorio:</b> en un pago a trabajadores cada línea del asiento contable se identifica con la entidad comercial de su trabajador. Sin ella, ni la cuenta corriente
+          por trabajador ni el voucher quedan correctos.
+        </p>
+        <p style={{ marginBottom: 0 }}>
+          <b>Qué hacer:</b> abra el maestro de <b>Personal</b>, edite al trabajador y asígnele su entidad comercial (si aún no existe, créela con su DNI y nombre). Luego vuelva a
+          registrar el pago. Si en realidad el dinero se paga a una entidad (por ejemplo, la AFP), elíjala en "Entidad que recibe el dinero".
+        </p>
+      </Dialog>
 
       <ConfirmarSinFondosDialog
         mensaje={avisoSinFondos}
