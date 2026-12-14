@@ -668,7 +668,7 @@ const PagoDeudasPersonalEspecializadoForm = ({
         </Panel>
 
         {/* Conceptos sin deuda: bonificaciones que se pagan junto con las deudas (DEBE 621104 en el mismo asiento y la misma transferencia) */}
-        <Panel header="🎁 Conceptos sin deuda (bonificaciones)" className="mb-3" toggleable collapsed={otrosConceptos.length === 0}>
+        <Panel header="🎁 Conceptos sin deuda (bonificaciones)" className="mb-3" toggleable>
           <small className="p-text-secondary block mb-2">
             Bonificación o propina para un trabajador de este pago que no tiene deuda. Va en la misma transferencia y el mismo voucher y se contabiliza
             Debe <b>621104 Remuneraciones extraordinarias</b> / Haber banco. Desde S/ {LIMITE_APROBACION_OTROS_CONCEPTOS.toFixed(2)} se pide la clave del Gerente General.
