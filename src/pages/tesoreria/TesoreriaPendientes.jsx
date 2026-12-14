@@ -15,6 +15,7 @@ import FiltrosDialog from "./components/filtros/FiltrosDialog";
 import PagoCuentaPorCobrarForm from "../../components/pagoCuentaPorCobrar/PagoCuentaPorCobrarForm";
 import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuentaPorCobrar/PagarCuentaPorCobrarEspecializadoDialog";
 import AutodetraccionesPendientesAlerta from "../../components/pagoCuentaPorCobrar/AutodetraccionesPendientesAlerta";
+import LetrasPorVencerAlerta from "../../components/tesoreria/letras/LetrasPorVencerAlerta";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
 import EntregarFondosForm from "../../components/movimientoCaja/AsignacionEntregaARendirEspecializada/EntregarFondosForm";
 import PrestamoPersonalOperacionDialog from "../../components/prestamoPersonal/PrestamoPersonalOperacionDialog";
@@ -108,6 +109,9 @@ const TesoreriaPendientes = () => {
   // 🆕 Estados para diálogos de operaciones
   const [showTransferenciaInternaDialog, setShowTransferenciaInternaDialog] = useState(false);
   const [showPagoLetrasDialog, setShowPagoLetrasDialog] = useState(false);
+  // Letra elegida desde la alerta de vencimientos (abre el pago directamente sobre ella)
+  const [letraAPagar, setLetraAPagar] = useState(null);
+  const [versionAlertaLetras, setVersionAlertaLetras] = useState(0);
   const [showPrestamoEntidadDialog, setShowPrestamoEntidadDialog] = useState(false);
   const [showGastoBancarioDialog, setShowGastoBancarioDialog] = useState(false);
   const [showListaOperacionesDialog, setShowListaOperacionesDialog] = useState(false);
@@ -887,6 +891,15 @@ const TesoreriaPendientes = () => {
       />
       {/* Aviso: autodetracciones por registrar (cobros del total con la detracción aún sin depositar) */}
       <AutodetraccionesPendientesAlerta empresaId={filtros.empresaId} toast={toast} />
+      <LetrasPorVencerAlerta
+        key={versionAlertaLetras}
+        empresaId={filtros.empresaId}
+        toast={toast}
+        onPagar={(letra) => {
+          setLetraAPagar(letra);
+          setShowPagoLetrasDialog(true);
+        }}
+      />
       {/* Header con filtros */}
       <PendientesHeader
         filtros={filtros}
@@ -1259,13 +1272,18 @@ const TesoreriaPendientes = () => {
 
       <PagoLetraCambioDialog
         visible={showPagoLetrasDialog}
-        onHide={() => setShowPagoLetrasDialog(false)}
+        onHide={() => {
+          setShowPagoLetrasDialog(false);
+          setLetraAPagar(null);
+        }}
         toast={toast}
         mediosPago={mediosPago}
         tiposMovimiento={tiposMovimiento}
         empresas={empresas}
+        letraInicial={letraAPagar}
         onSuccess={() => {
           recargarSaldos();
+          setVersionAlertaLetras((v) => v + 1);
         }}
       />
 

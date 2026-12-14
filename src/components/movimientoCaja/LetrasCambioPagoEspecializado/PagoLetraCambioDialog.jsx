@@ -1,6 +1,8 @@
 // src/components/movimientoCaja/LetrasCambioPagoEspecializado/PagoLetraCambioDialog.jsx
 // Pago (letra por pagar) o cobranza (letra por cobrar) de una letra de cambio desde Tesorería.
 // Capital, interés y mora se ingresan manualmente el día del pago.
+// RENOVACIÓN GUIADA: el interés (y la mora) se paga en efectivo ese mismo día y el saldo de capital que queda se renueva en letras nuevas, todo en una
+// sola operación (el interés no se capitaliza). Se revierte junto con el pago.
 import React, { useEffect, useMemo, useState } from "react";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
@@ -12,6 +14,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
 import { Tag } from "primereact/tag";
+import BooleanToggleButton from "../../common/BooleanToggleButton";
 import CuentaCorrienteSelector from "../../common/CuentaCorrienteSelector";
 import { getLetrasPendientesPago, pagarLetra } from "../../../api/tesoreria/letrasOperaciones";
 import { mensajeDeError } from "../../../utils/mensajeError";
@@ -23,6 +26,11 @@ const etiqueta = { fontWeight: "bold", display: "block", marginBottom: 5 };
 const aFechaApi = (f) => (f ? f.toISOString() : null);
 const r2 = (n) => Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
 const fechaCorta = (f) => (f ? new Date(f).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-");
+const sumarDias = (fecha, dias) => {
+  const f = new Date(fecha);
+  f.setDate(f.getDate() + dias);
+  return f;
+};
 const TIPOS = [
   { label: "Letras por pagar (compras)", value: "PAGAR" },
   { label: "Letras por cobrar (ventas)", value: "COBRAR" },
@@ -49,6 +57,12 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
   const [numeroOperacion, setNumeroOperacion] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [resultado, setResultado] = useState(null);
+  // Renovación guiada del saldo que queda después del pago
+  const [renovar, setRenovar] = useState(false);
+  const [cantidadNuevas, setCantidadNuevas] = useState(1);
+  const [diasPrimera, setDiasPrimera] = useState(30);
+  const [diasEntre, setDiasEntre] = useState(30);
+  const [nuevas, setNuevas] = useState([]);
 
   const pagar = (letra?.tipoLetra || tipoLetra) === "PAGAR";
 
@@ -65,6 +79,9 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
     setComision(0);
     setNumeroOperacion("");
     setDescripcion("");
+    setRenovar(false);
+    setCantidadNuevas(1);
+    setNuevas([]);
   };
 
   useEffect(() => {
@@ -123,6 +140,31 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
     return r2(monedaLetraId === 1 ? totalLetra / Number(tipoCambio) : totalLetra * Number(tipoCambio));
   }, [hayConversion, tipoCambio, totalLetra, monedaLetraId]);
   const saldoLetra = Number(letra?.saldoCapital || 0);
+  // Diferencia de cambio estimada (solo letras por pagar en moneda extranjera): capital × (tipo de cambio del pago − tipo de cambio del canje).
+  // Positiva = pérdida (676101); negativa = ganancia (776101). El servidor la calcula y contabiliza al registrar.
+  const tcCanje = Number(letra?.tipoCambioCanje || 0);
+  const difCambioEstimada = pagar && monedaLetraId !== 1 && tcCanje > 0 && Number(tipoCambio) > 0 && Number(capital) > 0 ? r2(Number(capital) * (Number(tipoCambio) - tcCanje)) : null;
+  // Lo que queda de capital después de este pago es lo que se renueva
+  const saldoARenovar = r2(saldoLetra - Number(capital || 0));
+  const totalNuevas = r2(nuevas.reduce((a, l) => a + Number(l.monto || 0), 0));
+  const diferenciaNuevas = r2(saldoARenovar - totalNuevas);
+
+  // Reparte el saldo a renovar en N letras (la última absorbe el redondeo) con los plazos indicados
+  const generarNuevas = (n = cantidadNuevas, primera = diasPrimera, entre = diasEntre) => {
+    const cuotas = Math.max(1, Number(n) || 1);
+    const base = Math.floor((saldoARenovar / cuotas) * 100) / 100;
+    setNuevas(
+      Array.from({ length: cuotas }, (_, i) => ({
+        fechaVencimiento: sumarDias(fechaPago || new Date(), Number(primera || 0) + i * Number(entre || 0)),
+        monto: i === cuotas - 1 ? r2(saldoARenovar - base * (cuotas - 1)) : base,
+      })),
+    );
+  };
+  // Si cambia el capital que se paga, el saldo a renovar cambia y las letras nuevas se vuelven a proponer
+  useEffect(() => {
+    if (renovar && saldoARenovar > 0) generarNuevas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renovar, saldoARenovar]);
   const tiposDisponibles = tiposMovimiento
     .filter((t) => t.activo !== false && Boolean(t.esIngreso) === !pagar)
     .map((t) => ({ label: t.nombre, value: Number(t.id) }));
@@ -138,6 +180,12 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
     if (!(totalLetra > 0)) return "Ingrese el capital, el interés o la mora que se paga: el total debe ser mayor a cero.";
     if (Number(capital) > saldoLetra + 0.01) return `El capital (${formatearNumero(capital, 2)}) excede el saldo de capital de la letra (${formatearNumero(saldoLetra, 2)}).`;
     if (!(Number(tipoCambio) > 0)) return "Ingrese el tipo de cambio (venta) de la fecha de la operación.";
+    if (renovar) {
+      if (!(saldoARenovar > 0)) return "No hay saldo de capital que renovar: con este capital la letra queda totalmente pagada. Reduzca el capital que se paga o quite la renovación.";
+      if (nuevas.length === 0) return "Indique las letras nuevas de la renovación (vencimiento y monto).";
+      if (nuevas.some((l) => !l.fechaVencimiento || !(Number(l.monto) > 0))) return "Cada letra nueva necesita su fecha de vencimiento y un monto mayor a cero.";
+      if (Math.abs(diferenciaNuevas) > 0.005) return `Las letras nuevas suman ${formatearNumero(totalNuevas, 2)} y deben sumar el saldo que queda (${formatearNumero(saldoARenovar, 2)}).`;
+    }
     return null;
   };
 
@@ -163,6 +211,8 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
         comision: Number(comision || 0),
         numeroOperacion: numeroOperacion || undefined,
         descripcion: descripcion || undefined,
+        // Renovación guiada: las letras nuevas viajan con fecha ISO (medianoche local), nunca como texto YYYY-MM-DD
+        renovacion: renovar ? { letras: nuevas.map((l) => ({ fechaVencimiento: aFechaApi(l.fechaVencimiento), monto: Number(l.monto) })) } : undefined,
       });
       setResultado(r.data);
       toast?.current?.show({ severity: "success", summary: pagar ? "Pago registrado" : "Cobranza registrada", detail: r.message, life: 6000 });
@@ -179,6 +229,31 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
     return (
       <Dialog header={`${pagar ? "Pago" : "Cobranza"} de letra registrado - Operación #${resultado.correlativo}`} visible={visible} onHide={onHide} style={{ width: "80vw", maxWidth: 900 }} modal>
         <Message severity="success" className="mb-3" style={{ width: "100%", justifyContent: "flex-start" }} text={`Letra ${resultado.numeroLetra}: ${resumen.letraCancelada ? "cancelada totalmente" : `saldo de capital pendiente ${formatearNumero(resumen.saldoCapitalLetra, 2)}`}.`} />
+        {resumen.diferenciaCambio && Math.abs(resumen.diferenciaCambio.importe) >= 0.005 && (
+          <Message
+            severity={resumen.diferenciaCambio.esPerdida ? "warn" : "success"}
+            className="mb-3"
+            style={{ width: "100%", justifyContent: "flex-start" }}
+            text={`Diferencia de cambio: ${resumen.diferenciaCambio.esPerdida ? "pérdida (676101, Debe)" : "ganancia (776101, Haber)"} de S/ ${formatearNumero(Math.abs(resumen.diferenciaCambio.importe), 2)}. La letra figuraba al tipo de cambio del canje (${resumen.diferenciaCambio.tipoCambioCanje}) y se pagó a ${resumen.diferenciaCambio.tipoCambioPago}.`}
+          />
+        )}
+        {resultado.renovacion && (
+          <Message
+            severity="info"
+            className="mb-3"
+            style={{ width: "100%", justifyContent: "flex-start" }}
+            content={
+              <div>
+                <b>Renovación:</b> el saldo de la letra {resultado.numeroLetra} se renovó en {resultado.renovacion.letrasNuevas.length} letra(s) nueva(s). El interés pagado hoy no se suma a las letras nuevas.
+                <DataTable value={resultado.renovacion.letrasNuevas} size="small" stripedRows showGridlines className="mt-2">
+                  <Column field="numeroDocumento" header="Letra nueva" />
+                  <Column header="Vencimiento" body={(l) => fechaCorta(l.fechaVencimiento)} />
+                  <Column header="Monto" body={(l) => <b>{formatearNumero(l.montoOriginal, 2)}</b>} style={{ textAlign: "right" }} />
+                </DataTable>
+              </div>
+            }
+          />
+        )}
         <h4>Desglose</h4>
         <div style={{ marginBottom: 10 }}>
           Capital {formatearNumero(resumen.capital, 2)} + Interés {formatearNumero(resumen.interes, 2)} + Mora {formatearNumero(resumen.mora, 2)} = <b>{formatearNumero(resumen.totalLetra, 2)}</b> (monto del movimiento: {formatearNumero(resumen.montoMovimiento, 2)})
@@ -309,12 +384,77 @@ export default function PagoLetraCambioDialog({ visible, onHide, onSuccess, toas
             </div>
             <div style={{ flex: 1, alignSelf: "end", fontWeight: "bold" }}>
               Total {pagar ? "a pagar" : "a cobrar"}: {simboloLetra} {formatearNumero(totalLetra, 2)}
+              {difCambioEstimada !== null && Math.abs(difCambioEstimada) >= 0.005 && (
+                <div style={{ fontWeight: "normal", marginTop: 4 }}>
+                  <Tag severity={difCambioEstimada > 0 ? "danger" : "success"} value={`${difCambioEstimada > 0 ? "PÉRDIDA 676101" : "GANANCIA 776101"} S/ ${formatearNumero(Math.abs(difCambioEstimada), 2)}`} />{" "}
+                  por tipo de cambio (canje {tcCanje} → pago {Number(tipoCambio)})
+                </div>
+              )}
               {hayConversion && (
                 <div style={{ fontWeight: "normal" }}>
                   En la cuenta: {simboloCuenta} {montoMovimiento == null ? "(ingrese el tipo de cambio)" : formatearNumero(montoMovimiento, 2)}
                 </div>
               )}
             </div>
+          </div>
+
+          <div style={{ marginBottom: 10, padding: 10, border: "1px solid #cfd8dc", borderRadius: 6, background: renovar ? "#fff8e1" : "#fafafa" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <BooleanToggleButton
+                value={renovar}
+                onChange={setRenovar}
+                labelTrue="Renovando el saldo"
+                labelFalse="Renovar el saldo que queda"
+                severityTrue="warning"
+                severityFalse="secondary"
+                icon={renovar ? "pi-sync" : "pi-plus"}
+                size="small"
+                disabled={!(saldoARenovar > 0)}
+              />
+              <span style={{ color: "#546e7a" }}>
+                {saldoARenovar > 0
+                  ? `Paga hoy el interés y el capital indicados; el saldo de ${simboloLetra} ${formatearNumero(saldoARenovar, 2)} pasa a letras nuevas (el interés no se capitaliza).`
+                  : "Reduzca el capital que se paga para poder renovar el saldo que queda."}
+              </span>
+            </div>
+            {renovar && saldoARenovar > 0 && (
+              <>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "10px 0" }}>
+                  <div style={{ width: 130 }}>
+                    <label style={etiqueta}>N° de letras</label>
+                    <InputNumber value={cantidadNuevas} onValueChange={(e) => setCantidadNuevas(e.value)} min={1} max={24} style={{ width: "100%" }} />
+                  </div>
+                  <div style={{ width: 170 }}>
+                    <label style={etiqueta}>Días a la 1.ª letra</label>
+                    <InputNumber value={diasPrimera} onValueChange={(e) => setDiasPrimera(e.value)} min={1} style={{ width: "100%" }} />
+                  </div>
+                  <div style={{ width: 170 }}>
+                    <label style={etiqueta}>Días entre letras</label>
+                    <InputNumber value={diasEntre} onValueChange={(e) => setDiasEntre(e.value)} min={1} style={{ width: "100%" }} />
+                  </div>
+                  <Button type="button" label="Proponer letras" icon="pi pi-refresh" size="small" outlined style={{ alignSelf: "end" }} onClick={() => generarNuevas()} />
+                </div>
+                <DataTable value={nuevas} size="small" stripedRows showGridlines>
+                  <Column header="#" body={(_, o) => o.rowIndex + 1} style={{ width: "3rem" }} />
+                  <Column
+                    header="Vencimiento"
+                    body={(l, o) => (
+                      <Calendar value={l.fechaVencimiento} dateFormat="dd/mm/yy" showIcon onChange={(e) => setNuevas((a) => a.map((x, k) => (k === o.rowIndex ? { ...x, fechaVencimiento: e.value } : x)))} />
+                    )}
+                  />
+                  <Column
+                    header={`Monto (${simboloLetra})`}
+                    body={(l, o) => (
+                      <InputNumber value={l.monto} min={0} minFractionDigits={2} maxFractionDigits={2} onValueChange={(e) => setNuevas((a) => a.map((x, k) => (k === o.rowIndex ? { ...x, monto: e.value } : x)))} />
+                    )}
+                  />
+                </DataTable>
+                <div style={{ textAlign: "right", marginTop: 6 }}>
+                  Suman <b>{formatearNumero(totalNuevas, 2)}</b> de {formatearNumero(saldoARenovar, 2)}{" "}
+                  <Tag severity={Math.abs(diferenciaNuevas) <= 0.005 ? "success" : "danger"} value={Math.abs(diferenciaNuevas) <= 0.005 ? "CUADRA" : `DIFERENCIA ${formatearNumero(diferenciaNuevas, 2)}`} />
+                </div>
+              </>
+            )}
           </div>
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>

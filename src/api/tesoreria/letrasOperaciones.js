@@ -34,6 +34,12 @@ export async function getLetrasPendientesPago(params = {}) {
   return res.data?.data || [];
 }
 
+/** Letras por vencer o vencidas (alerta de Tesorería). params: empresaId, tipoLetra */
+export async function getAlertasLetras(params = {}) {
+  const res = await axios.get(`${API_URL}/alertas`, { headers: getAuthHeaders(), params });
+  return res.data?.data || [];
+}
+
 export async function canjearFacturas(data) {
   const res = await axios.post(`${API_URL}/canje`, data, { headers: getAuthHeaders() });
   return res.data?.data;

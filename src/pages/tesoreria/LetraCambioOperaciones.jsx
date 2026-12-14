@@ -263,7 +263,25 @@ export default function LetraCambioOperaciones({ ruta }) {
         <Column header="Empresa" body={(l) => l.empresa?.razonSocial} sortable sortField="empresa.razonSocial" />
         <Column header="Proveedor / Cliente" body={(l) => (l.tipoLetra === "PAGAR" ? l.beneficiario?.razonSocial : l.girado?.razonSocial)} />
         <Column header="Emisión" body={(l) => fecha(l.fechaEmision)} sortable sortField="fechaEmision" />
-        <Column header="Vencimiento" body={(l) => fecha(l.fechaVencimiento)} sortable sortField="fechaVencimiento" />
+        <Column
+          header="Vencimiento"
+          body={(l) => {
+            const pendiente = Number(l.saldoCapital) > 0 && ["VIGENTE", "VENCIDA", "PROTESTADA", "PAGADA PARCIAL", "PAGADA_PARCIAL"].includes(l.estado?.descripcion);
+            // Días calendario hasta el vencimiento (por día UTC, como el resto del módulo de letras)
+            const aDia = (f) => Date.UTC(new Date(f).getUTCFullYear(), new Date(f).getUTCMonth(), new Date(f).getUTCDate());
+            const ahora = new Date(Date.now() - 5 * 3600 * 1000);
+            const dias = Math.round((aDia(l.fechaVencimiento) - Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate())) / 86400000);
+            return (
+              <span>
+                {fecha(l.fechaVencimiento)}{" "}
+                {pendiente && dias < 0 && <Tag value={`VENCIDA hace ${-dias} d`} severity="danger" />}
+                {pendiente && dias >= 0 && dias <= 7 && <Tag value={dias === 0 ? "VENCE HOY" : `VENCE EN ${dias} d`} severity="warning" />}
+              </span>
+            );
+          }}
+          sortable
+          sortField="fechaVencimiento"
+        />
         <Column header="Monto" body={(l) => `${l.moneda?.simbolo} ${formatearNumero(l.montoOriginal, 2)}`} />
         <Column header="Saldo de capital" body={(l) => <b>{`${l.moneda?.simbolo} ${formatearNumero(l.saldoCapital, 2)}`}</b>} />
         <Column header="Estado" body={(l) => <Tag value={l.estado?.descripcion} severity={l.estado?.severityColor || "info"} />} />
