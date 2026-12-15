@@ -762,6 +762,12 @@ export default function Dashboard() {
           tab: "operaciones",
         },
         {
+          label: "Liquidación de Impuestos",
+          key: "liquidacion-impuestos",
+          icon: "pi-percentage",
+          tab: "operaciones",
+        },
+        {
           label: "Conciliación entre Relacionadas",
           key: "conciliacion-relacionadas",
           icon: "pi-share-alt",

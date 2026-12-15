@@ -138,6 +138,7 @@ import PlanCuentasContable from "../../pages/contabilidad/PlanCuentasContable";
 import PeriodoContable from "../../pages/contabilidad/PeriodoContable";
 import AsientoContable from "../../pages/contabilidad/AsientoContable";
 import ConciliacionRelacionadas from "../../pages/contabilidad/ConciliacionRelacionadas";
+import LiquidacionImpuestos from "../../pages/contabilidad/LiquidacionImpuestos";
 import DiarioContable from "../../pages/contabilidad/DiarioContable";
 import MayorContable from "../../pages/contabilidad/MayorContable";
 import BalanceComprobacion from "../../pages/contabilidad/BalanceComprobacion";
@@ -733,6 +734,10 @@ export default function BaseLayout({ children, onLogout }) {
     asientoContable: {
       label: "Asientos Contables",
       componente: <AsientoContable ruta="asientoContable" />,
+    },
+    "liquidacion-impuestos": {
+      label: "Liquidación de Impuestos",
+      componente: <LiquidacionImpuestos ruta="liquidacion-impuestos" />,
     },
     "conciliacion-relacionadas": {
       label: "Conciliación entre Relacionadas",
