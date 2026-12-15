@@ -260,7 +260,7 @@ export async function generarPDFComprobanteElectronico(c) {
     ["FECHA DE EMISIÓN", formatearFecha(c.fechaEmision)],
     c.fechaVencimiento ? ["FECHA DE VENCIMIENTO", formatearFecha(c.fechaVencimiento)] : null,
     // Notas de crédito y débito: documento que modifican y motivo (catálogo 09 / 10 de SUNAT)
-    ["07", "08"].includes(codigoTipo) && c.comprobanteModifica ? ["DOC. QUE MODIFICA", c.comprobanteModifica.numeroCompleto] : null,
+    ["07", "08"].includes(codigoTipo) && c.comprobanteModifica ? ["DOC. QUE MODIFICA", [c.comprobanteModifica.tipoComprobante?.descripcion, c.comprobanteModifica.numeroCompleto].filter(Boolean).join(" ")] : null,
     ["07", "08"].includes(codigoTipo) && c.motivoNotaCreditoDebito ? ["MOTIVO", `${c.motivoNotaCreditoDebito.codigoSunat} - ${c.motivoNotaCreditoDebito.descripcion}`] : null,
   ].filter(Boolean);
   const filasDer = [
