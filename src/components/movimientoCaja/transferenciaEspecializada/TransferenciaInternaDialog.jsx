@@ -123,6 +123,8 @@ export default function TransferenciaInternaDialog({
   const [medioPagoOrigenId, setMedioPagoOrigenId] = useState(null);
   const [numeroChequeOrigen, setNumeroChequeOrigen] = useState('');
   const [tipoMovimientoEgresoId, setTipoMovimientoEgresoId] = useState(null);
+  // Ingreso directo (sin cuenta de origen): OTROS_INGRESOS = ingresos diversos o extraordinarios (759901); TERCEROS = dinero de terceros (461101/461102)
+  const [contrapartidaIngreso, setContrapartidaIngreso] = useState("OTROS_INGRESOS");
   const [itfOrigen, setItfOrigen] = useState(0);
   const [comisionOrigen, setComisionOrigen] = useState(0);
 
@@ -412,6 +414,7 @@ export default function TransferenciaInternaDialog({
     setMedioPagoOrigenId(null);
     setNumeroChequeOrigen('');
     setTipoMovimientoEgresoId(null);
+    setContrapartidaIngreso("OTROS_INGRESOS");
     setItfOrigen(0);
     setComisionOrigen(0);
     setCuentaDestinoId(null);
@@ -855,6 +858,9 @@ export default function TransferenciaInternaDialog({
           // Tipo de cambio
           tipoCambio: Number(tipoCambio),
           montoDestino: Number(montoDestino),
+
+          // Contrapartida del ingreso directo: 759901 (diversos/extraordinarios) o 461101/461102 (terceros)
+          contrapartidaIngreso,
 
           // Operación gerencial
           esGerencial: Boolean(esGerencial),
@@ -1356,11 +1362,25 @@ export default function TransferenciaInternaDialog({
                 style={{ width: "100%", justifyContent: "flex-start" }}
                 content={
                   <span>
-                    <b>Ingreso directo: no ha elegido Cuenta de Origen.</b> El asiento será <b>DEBE</b> la cuenta de destino / <b>HABER 461101/461102 Reclamaciones de Terceros</b>.
+                    <b>Ingreso directo: no ha elegido Cuenta de Origen.</b> El asiento será <b>DEBE</b> la cuenta de destino / <b>HABER {contrapartidaIngreso === "TERCEROS" ? "461101/461102 Reclamaciones de Terceros" : "759901 Otros ingresos de operación"}</b>.
                     Si el dinero sale de una cuenta propia, elija también la <b>Cuenta de Origen (EGRESO)</b>.
                   </span>
                 }
               />
+            )}
+            {!cuentaOrigenId && cuentaDestinoId && (
+              <div style={{ marginTop: 8, maxWidth: 520 }}>
+                <label className="font-bold block mb-1">Naturaleza del ingreso (cuenta del Haber)</label>
+                <Dropdown
+                  value={contrapartidaIngreso}
+                  options={[
+                    { label: "Ingreso diverso o extraordinario (759901)", value: "OTROS_INGRESOS" },
+                    { label: "Dinero de terceros (461101/461102 Reclamaciones de terceros)", value: "TERCEROS" },
+                  ]}
+                  onChange={(e) => setContrapartidaIngreso(e.value)}
+                  style={{ width: "100%" }}
+                />
+              </div>
             )}
           </div>
 

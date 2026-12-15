@@ -13,6 +13,7 @@ import { Toast } from "primereact/toast";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { getModulos } from "../../api/moduloSistema";
 import { getSubmodulos } from "../../api/submoduloSistema";
+import { mensajeDeError } from "../../utils/mensajeError";
 import {
   asignarAccesosEnLote,
   getAccesosPorUsuario,
@@ -164,7 +165,9 @@ export default function DetListaAccesosAModulosUsuario({
       toast.current?.show({
         severity: "error",
         summary: "Error",
-        detail: "No se pudieron cargar los módulos y submódulos",
+        // Mensaje del servidor (qué consulta falló y por qué), no un texto genérico
+        detail: mensajeDeError(error, "No se pudieron cargar los módulos y submódulos"),
+        life: 10000,
       });
     } finally {
       setLoading(false);
