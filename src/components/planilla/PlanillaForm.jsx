@@ -13,6 +13,12 @@ import DiasLaboradosDialog from "./DiasLaboradosDialog";
 // Valor del combo para la planilla por temporada o faena (sin periodicidad fija)
 const TEMPORADA = "temporada";
 
+// Tipo de planilla: la gerencial es la de los trabajadores a prueba (tipo de contrato gerencial): pago por día laborado, sin retenciones ni aportes
+const TIPOS_PLANILLA = [
+  { label: "Ordinaria (con contrato)", value: "ORDINARIA" },
+  { label: "Gerencial (sin contrato / a prueba)", value: "GERENCIAL" },
+];
+
 const PERIODICIDADES = [
   { label: "Semanal (7 días)", value: 7 },
   { label: "Quincenal (15 días)", value: 15 },
@@ -32,6 +38,7 @@ export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = 
       empresaId: empresaFija ? Number(empresaFija) : null,
       descripcion: "",
       periodicidad: 30,
+      tipoPlanilla: "ORDINARIA",
       fechaInicio: null,
       fechaFin: null,
       fechaPago: null,
@@ -44,6 +51,7 @@ export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = 
       empresaId: Number(data.empresaId),
       descripcion: data.descripcion.trim(),
       periodicidadDias: data.periodicidad === TEMPORADA ? null : Number(data.periodicidad),
+      tipoPlanilla: data.tipoPlanilla,
       // Fechas persistidas: ISO de la medianoche local (nunca texto YYYY-MM-DD)
       fechaInicio: data.fechaInicio.toISOString(),
       fechaFin: data.fechaFin.toISOString(),
@@ -108,6 +116,17 @@ export default function PlanillaForm({ empresaFija, onSave, onCancel, loading = 
             )}
           />
           <small style={{ color: "#666" }}>Se incluyen los contratos con esta misma periodicidad.</small>
+        </div>
+        <div style={{ flex: 1 }}>
+          <label>Tipo de planilla *</label>
+          <Controller
+            name="tipoPlanilla"
+            control={control}
+            render={({ field }) => (
+              <Dropdown value={field.value} options={TIPOS_PLANILLA} onChange={(e) => field.onChange(e.value)} disabled={loading} />
+            )}
+          />
+          <small style={{ color: "#666" }}>Gerencial: trabajadores sin contrato, se paga por día laborado y sin descuentos.</small>
         </div>
       </div>
 

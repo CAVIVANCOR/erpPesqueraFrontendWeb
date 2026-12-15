@@ -11,6 +11,7 @@ import PDFViewerV2 from "../../pdf/PDFViewerV2";
 import AsientoContableViewer from "../../common/AsientoContableViewer";
 import * as XLSX from "xlsx";
 import { formatearNumero } from "../../../utils/utils";
+import { agruparDistribucionPorTrabajador } from "../../../utils/agruparDeudasPorTrabajador";
 import { sincronizarAdjuntosPagoDeudaPersonal } from "../../../api/tesoreria/pagoDeudaPersonal";
 import PdfComprobanteEntidadRecaudadoraCard from "./PdfComprobanteEntidadRecaudadoraCard";
 
@@ -37,6 +38,8 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
   simbolo = "",
 }) {
   const [showVoucherDialog, setShowVoucherDialog] = useState(false);
+  // Filas de trabajador desplegadas (por defecto plegadas: la cajera solo ve el neto de cada uno)
+  const [trabajadoresExpandidos, setTrabajadoresExpandidos] = useState(null);
   const [voucherPdfUrl, setVoucherPdfUrl] = useState(null);
   const [voucherAsientoVisible, setVoucherAsientoVisible] = useState(false);
   const [asientoSeleccionado, setAsientoSeleccionado] = useState(null);
@@ -93,11 +96,23 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
     const total = distribucion.reduce((acc, d) => acc + Number(d.montoAplicado || 0), 0);
     const ajuste = Number(resultadoPago?.resumen?.ajusteRedondeo || 0);
     const otros = resultadoPago?.resumen?.otrosConceptos || [];
+    // Una línea por trabajador con su neto; cada rubro (deuda) se despliega con el expansor
+    const porTrabajador = agruparDistribucionPorTrabajador(distribucion);
 
     return (
       <Panel header="👥 Deudas Pagadas" className="mb-3">
         <DataTable
-          value={distribucion}
+          value={porTrabajador}
+          dataKey="clave"
+          expandedRows={trabajadoresExpandidos}
+          onRowToggle={(e) => setTrabajadoresExpandidos(e.data)}
+          rowExpansionTemplate={(trabajador) => (
+            <DataTable value={trabajador.detalle} size="small" showGridlines className="p-datatable-sm">
+              <Column field="tipoDeuda" header="Rubro" />
+              <Column header="Monto Aplicado" body={(row) => `${simbolo} ${formatearNumero(row.montoAplicado)}`} style={{ textAlign: "right" }} />
+              <Column header="Nuevo Saldo" body={(row) => `${simbolo} ${formatearNumero(row.nuevoSaldo)}`} style={{ textAlign: "right" }} />
+            </DataTable>
+          )}
           showGridlines
           size="small"
           className="p-datatable-sm"
@@ -127,10 +142,10 @@ export default function ConfirmacionPagoDeudasPersonalDialog({
             </div>
           }
         >
+          <Column expander style={{ width: "3rem" }} />
           <Column field="personal" header="Personal" style={{ fontWeight: "bold" }} />
-          <Column field="tipoDeuda" header="Tipo de Deuda" />
           <Column
-            header="Monto Aplicado"
+            header="Neto Pagado"
             body={(row) => (
               <span style={{ fontWeight: "bold" }}>
                 {simbolo} {formatearNumero(row.montoAplicado)}

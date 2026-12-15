@@ -1,6 +1,7 @@
 // src/components/movimientoCaja/DeudasPersonalPagoEspecializado/VoucherConsolidadoPagoDeudasPersonalPDF.js
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { formatearNumero } from "../../../utils/utils";
+import { agruparDistribucionPorTrabajador } from "../../../utils/agruparDeudasPorTrabajador";
 import { useAuthStore } from "../../../shared/stores/useAuthStore";
 
 /**
@@ -236,7 +237,8 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
   // ═══════════════════════════════════════════════════════════
   dibujarSeccion("DEUDAS PAGADAS", rgb(0.1, 0.3, 0.7));
 
-  const distribucion = resultado.distribucion || [];
+  // Una línea por trabajador con su neto (los rubros son deudas distintas por su cuenta contable, pero no se muestran separados)
+  const distribucion = agruparDistribucionPorTrabajador(resultado.distribucion || []);
   const colPersonal = margin;
   const colTipo = margin + 190;
   const colMonto = width - margin - 150; // alineado a la derecha
@@ -249,7 +251,6 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
       x: margin, y: y - 4, width: width - 2 * margin, height: 14, color: rgb(0.92, 0.92, 0.92),
     });
     page.drawText("PERSONAL", { x: colPersonal + 2, y, size: 8, font: fontBold, color: rgb(0, 0, 0) });
-    page.drawText("TIPO DE DEUDA", { x: colTipo, y, size: 8, font: fontBold, color: rgb(0, 0, 0) });
     page.drawText("PAGADO", {
       x: alinearDerecha("PAGADO", colMonto + 60, fontBold, 8), y, size: 8, font: fontBold, color: rgb(0, 0, 0),
     });
@@ -270,11 +271,8 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
     const saldo = Number(fila.nuevoSaldo || 0);
     totalPagado += pagado;
 
-    page.drawText(recortarTexto(fila.personal, 180, fontNormal, 8), {
+    page.drawText(recortarTexto(fila.personal, 300, fontNormal, 8), {
       x: colPersonal + 2, y, size: 8, font: fontNormal, color: rgb(0, 0, 0),
-    });
-    page.drawText(recortarTexto(fila.tipoDeuda, 150, fontNormal, 8), {
-      x: colTipo, y, size: 8, font: fontNormal, color: rgb(0, 0, 0),
     });
     const textoPagado = `${simbolo} ${formatearNumero(pagado)}`;
     page.drawText(textoPagado, {
@@ -288,7 +286,7 @@ async function generarPDFVoucherConsolidado(datosPago, resultado, empresa, usuar
     y -= 12;
   }
   y -= 4;
-  const textoTotalDeudas = `TOTAL PAGADO A DEUDAS (${distribucion.length}): ${simbolo} ${formatearNumero(totalPagado)}`;
+  const textoTotalDeudas = `TOTAL PAGADO A DEUDAS (${distribucion.length} trabajador(es)): ${simbolo} ${formatearNumero(totalPagado)}`;
   asegurarEspacio(30);
   page.drawText(textoTotalDeudas, { x: margin, y, size: 9, font: fontBold, color: rgb(0, 0, 0) });
   y -= 25;

@@ -100,6 +100,8 @@ const PagoDeudasPersonalEspecializadoForm = ({
 
   // Ítems marcados para pagar (parten con todos los que llegan de la tabla de pendientes)
   const [seleccionados, setSeleccionados] = useState(deudas);
+  // Trabajadores con sus rubros desplegados (por defecto plegados: la cajera ve una línea por trabajador con su neto)
+  const [trabajadoresExpandidos, setTrabajadoresExpandidos] = useState(null);
 
   // Datos del pago (mismos nombres y semántica que EntregarFondosForm)
   const [fechaPago, setFechaPago] = useState(new Date());
@@ -190,6 +192,23 @@ const PagoDeudasPersonalEspecializadoForm = ({
     });
     return mapa;
   }, [montosManuales, montoPorDeuda, seleccionados, montoEscrito]);
+
+  // Una fila por trabajador: cada rubro (sueldos, asignación familiar, movilidad...) es una deuda distinta por su cuenta contable, pero quien paga solo necesita
+  // ver el neto de cada trabajador. Marcar al trabajador marca todos sus rubros; el detalle desplegable permite marcar o editar cada rubro por separado.
+  const claveTrabajador = (d) => String(d.personal?.id ?? d.personal?.nombreCompleto ?? d.id);
+  const trabajadores = useMemo(() => {
+    const mapa = new Map();
+    deudas.forEach((d) => {
+      const clave = claveTrabajador(d);
+      if (!mapa.has(clave)) mapa.set(clave, { clave, personal: d.personal, deudas: [] });
+      mapa.get(clave).deudas.push(d);
+    });
+    return [...mapa.values()];
+  }, [deudas]);
+  const trabajadoresMarcados = useMemo(() => {
+    const ids = new Set(seleccionados.map((d) => d.id));
+    return trabajadores.filter((t) => t.deudas.every((d) => ids.has(d.id)));
+  }, [trabajadores, seleccionados]);
 
   const personas = useMemo(() => {
     const mapa = new Map();
@@ -587,16 +606,66 @@ const PagoDeudasPersonalEspecializadoForm = ({
 
   const totalAPagar = Object.values(montoEfectivoPorDeuda).reduce((acc, m) => acc + m, 0);
 
+  // Casilla del trabajador: marca o desmarca todos sus rubros; los trabajadores con marcado parcial (desde el detalle) no cambian si no se tocan
+  const cambiarMarcadosPorTrabajador = (nuevos) => {
+    const marcadosAhora = new Set(nuevos.map((t) => t.clave));
+    const marcadosAntes = new Set(trabajadoresMarcados.map((t) => t.clave));
+    const idsActuales = new Set(seleccionados.map((d) => d.id));
+    setSeleccionados(
+      deudas.filter((d) => {
+        const clave = claveTrabajador(d);
+        if (marcadosAhora.has(clave)) return true;
+        if (marcadosAntes.has(clave)) return false;
+        return idsActuales.has(d.id);
+      }),
+    );
+  };
+  // Casillas de los rubros de un trabajador (detalle desplegado)
+  const cambiarMarcadosDeTrabajador = (trabajador, nuevas) => {
+    const propias = new Set(nuevas.map((d) => d.id));
+    const ajenas = new Set(seleccionados.filter((d) => claveTrabajador(d) !== trabajador.clave).map((d) => d.id));
+    setSeleccionados(deudas.filter((d) => propias.has(d.id) || ajenas.has(d.id)));
+  };
+  const simboloDe = (trabajador) => trabajador.deudas[0]?.moneda?.simbolo;
+  const saldoDeTrabajador = (trabajador) => trabajador.deudas.reduce((acc, d) => acc + Number(d.saldoPendiente || 0), 0);
+  const aPagarDeTrabajador = (trabajador) => trabajador.deudas.filter(estaMarcado).reduce((acc, d) => acc + Number(montoEfectivoPorDeuda[d.id] || 0), 0);
+
   return (
     <>
       <form onSubmit={handleSubmit} className="p-fluid">
         {/* SECCIÓN 1: Deudas a pagar (con casillas; el footer suma solo las marcadas) */}
         <Panel header="📋 Deudas a Pagar" className="mb-3">
           <DataTable
-            value={deudas}
-            selection={seleccionados}
-            onSelectionChange={(e) => setSeleccionados(e.value)}
-            dataKey="id"
+            value={trabajadores}
+            selection={trabajadoresMarcados}
+            onSelectionChange={(e) => cambiarMarcadosPorTrabajador(e.value)}
+            dataKey="clave"
+            expandedRows={trabajadoresExpandidos}
+            onRowToggle={(e) => setTrabajadoresExpandidos(e.data)}
+            rowExpansionTemplate={(trabajador) => (
+              <DataTable
+                value={trabajador.deudas}
+                selection={seleccionados.filter((d) => claveTrabajador(d) === trabajador.clave)}
+                onSelectionChange={(e) => cambiarMarcadosDeTrabajador(trabajador, e.value)}
+                dataKey="id"
+                cellMemo={false}
+                size="small"
+                showGridlines
+              >
+                <Column selectionMode="multiple" headerStyle={{ width: "3rem" }} />
+                <Column header="Rubro (Tipo de Deuda)" body={(row) => row.tipoDeuda?.nombre} />
+                <Column header="F. Emisión" body={(row) => formatearFecha(row.fechaEmision)} />
+                <Column header="F. Vencimiento" body={(row) => formatearFecha(row.fechaVencimiento)} />
+                <Column
+                  header="S. Inicial"
+                  body={(row) => <Tag value={row.esSaldoInicial ? "SI" : "NO"} severity={row.esSaldoInicial ? "warning" : "secondary"} />}
+                  style={{ textAlign: "center" }}
+                />
+                <Column header="Saldo Pendiente" body={saldoTemplate} />
+                <Column header={`A Pagar (${simbolo})`} body={aPagarTemplate} style={{ minWidth: "10rem" }} />
+                <Column header="Queda" body={quedaTemplate} />
+              </DataTable>
+            )}
             // Las columnas "A Pagar" y "Queda" dependen del monto escrito abajo (no de la fila):
             // sin esto PrimeReact memoriza las celdas y no las vuelve a calcular al cambiar el monto
             cellMemo={false}
@@ -605,28 +674,28 @@ const PagoDeudasPersonalEspecializadoForm = ({
             stripedRows
             showGridlines
           >
+            <Column expander style={{ width: "3rem" }} />
             <Column selectionMode="multiple" headerStyle={{ width: "3rem" }} footer="" />
             <Column
               header="Personal"
-              body={(row) => <span className="font-bold">{row.personal?.nombreCompleto}</span>}
-              footer={`${seleccionados.length} de ${deudas.length} marcada(s)`}
+              body={(trabajador) => {
+                const marcadas = trabajador.deudas.filter(estaMarcado).length;
+                return (
+                  <span>
+                    <span className="font-bold">{trabajador.personal?.nombreCompleto}</span>
+                    {marcadas > 0 && marcadas < trabajador.deudas.length && <Tag severity="warning" value={`${marcadas} de ${trabajador.deudas.length} rubros`} className="ml-2" />}
+                  </span>
+                );
+              }}
+              footer={`${trabajadoresMarcados.length} de ${trabajadores.length} trabajador(es) marcado(s)`}
             />
-            <Column header="Tipo de Deuda" body={(row) => row.tipoDeuda?.nombre} />
-            <Column header="F. Emisión" body={(row) => formatearFecha(row.fechaEmision)} />
-            <Column header="F. Vencimiento" body={(row) => formatearFecha(row.fechaVencimiento)} />
             <Column
-              header="S. Inicial"
-              body={(row) => (
-                <Tag
-                  value={row.esSaldoInicial ? "SI" : "NO"}
-                  severity={row.esSaldoInicial ? "warning" : "secondary"}
-                />
+              header="Neto Pendiente"
+              body={(trabajador) => (
+                <div className="text-right">
+                  {simboloDe(trabajador)} {formatearNumero(saldoDeTrabajador(trabajador))}
+                </div>
               )}
-              style={{ textAlign: "center" }}
-            />
-            <Column
-              header="Saldo Pendiente"
-              body={saldoTemplate}
               footer={
                 <div className="text-right">
                   {simbolo} {formatearNumero(totalSaldos)}
@@ -634,16 +703,18 @@ const PagoDeudasPersonalEspecializadoForm = ({
               }
             />
             <Column
-              header={`A Pagar (${simbolo})`}
-              body={aPagarTemplate}
-              style={{ minWidth: "10rem" }}
+              header={`Neto a Pagar (${simbolo})`}
+              body={(trabajador) => (
+                <div className="text-right font-bold" style={{ color: "#2e7d32" }}>
+                  {aPagarDeTrabajador(trabajador) > 0 ? `${simboloDe(trabajador)} ${formatearNumero(aPagarDeTrabajador(trabajador))}` : "—"}
+                </div>
+              )}
               footer={
                 <div className="text-right" style={{ color: "#2e7d32" }}>
                   {simbolo} {formatearNumero(totalAPagar)}
                 </div>
               }
             />
-            <Column header="Queda" body={quedaTemplate} />
           </DataTable>
           {errorLote && <small className="p-error block mt-2">{errorLote}</small>}
           <small className="p-text-secondary block mt-2">

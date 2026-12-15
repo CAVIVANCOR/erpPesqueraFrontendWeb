@@ -834,7 +834,7 @@ const Planilla = ({ ruta }) => {
         style={{ fontSize: getResponsiveFontSize() }}
       >
         <Column expander style={{ width: "3rem" }} />
-        <Column field="descripcion" header="Planilla" sortable body={(p) => <strong>{p.descripcion}</strong>} />
+        <Column field="descripcion" header="Planilla" sortable body={(p) => (<span><strong>{p.descripcion}</strong>{p.tipoPlanilla === "GERENCIAL" && <Tag value="GERENCIAL" severity="warning" style={{ marginLeft: 8 }} />}{p.tipoPlanilla === "LIQUIDACION" && <Tag value="LIQUIDACION" severity="info" style={{ marginLeft: 8 }} />}</span>)} />
         <Column header="Empresa" body={(p) => p.empresa?.razonSocial} />
         <Column header="Periodo" body={(p) => `${formatearFecha(p.fechaInicio)} - ${formatearFecha(p.fechaFin)}`} style={{ width: 190 }} />
         <Column
