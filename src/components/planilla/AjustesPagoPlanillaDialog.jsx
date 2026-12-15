@@ -23,7 +23,7 @@ import { mensajeDeError } from "../../utils/mensajeError";
 const CODIGO_MAS = "AJUSTE_PAGO_DE_MAS";
 const CODIGO_MENOS = "AJUSTE_PAGO_DE_MENOS";
 // Mismo tope que valida el servidor (MAXIMO_AJUSTE_PAGO_PLANILLA)
-const MAXIMO_AJUSTE = 50;
+const MAXIMO_AJUSTE = 100;
 const redondear = (valor) => Math.round((Number(valor) + Number.EPSILON) * 100) / 100;
 const moneda = (valor) => Number(valor || 0).toLocaleString("es-PE", { style: "currency", currency: "PEN" });
 const signo = (valor) => (valor > 0 ? "+" : valor < 0 ? "-" : "");
