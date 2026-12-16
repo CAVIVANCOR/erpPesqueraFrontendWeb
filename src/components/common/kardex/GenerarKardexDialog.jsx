@@ -17,8 +17,7 @@ import { Dropdown } from "primereact/dropdown";
 import { Calendar } from "primereact/calendar";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
-import { Message } from "primereact/message";
-import { Divider } from "primereact/divider";
+import { Panel } from "primereact/panel";
 import { Toast } from "primereact/toast";
 import { getKardexConfig } from "./kardexConfig";
 import { useKardexConfig } from "./useKardexConfig";
@@ -34,6 +33,7 @@ export default function GenerarKardexDialog({
   serieDocumento,
   entidadComercial,
   entidadComercialId,
+  tipoAlmacenId,
   totalItems,
   empresaId,
   empresaEntidadComercialId,
@@ -67,7 +67,8 @@ export default function GenerarKardexDialog({
     entidadComercialId,
     empresaEntidadComercialId,
     almacenSeleccionado, // ⭐ Usar estado local
-    visible
+    visible,
+    tipoAlmacenId
   );
 
   // Estado del formulario
@@ -109,6 +110,8 @@ export default function GenerarKardexDialog({
         setLoadingUbicaciones(true);
         const ubicaciones = await getAllUbicacionesFisicas(formData.almacenId);
         setUbicacionesFisicas(ubicaciones || []);
+        // Con una sola ubicación se elige sola; con varias se obliga a elegir (nunca se conserva la de otro almacén)
+        setFormData((prev) => ({ ...prev, ubicacionFisicaId: ubicaciones?.length === 1 ? ubicaciones[0].id : null }));
       } catch (error) {
         console.error("Error al cargar ubicaciones físicas:", error);
         setUbicacionesFisicas([]);
@@ -146,18 +149,68 @@ export default function GenerarKardexDialog({
     }
   }, [visible, numeroDocumento, config.tipoMovimiento, fechaDocumento]);
 
-  // ⭐ PRESELECCIONAR estados cuando se cargan los datos
+  // Preselección de estados por DESCRIPCIÓN (no por id fijo): el estado de la mercadería siempre arranca en LIBERADO y la
+  // calidad en CALIDAD A. Se usa el id tal como lo devuelve la lista para que el Dropdown reconozca el valor (los ids
+  // llegan como texto y un 6 numérico no coincidiría con "6").
   useEffect(() => {
-    if (visible && estadosMercaderia.length > 0 && !formData.estadoId) {
-      setFormData(prev => ({ ...prev, estadoId: 6 })); // LIBERADO
-    }
-  }, [visible, estadosMercaderia, formData.estadoId]);
+    if (!visible || estadosMercaderia.length === 0 || estadosCalidad.length === 0) return;
+    const normalizar = (t) => String(t || "").trim().toUpperCase();
+    const liberado = estadosMercaderia.find((e) => normalizar(e.descripcion) === "LIBERADO");
+    const calidadA = estadosCalidad.find((e) => normalizar(e.descripcion) === "CALIDAD A");
+    setFormData((prev) => ({
+      ...prev,
+      estadoId: liberado ? liberado.id : prev.estadoId,
+      estadoCalidadId: calidadA ? calidadA.id : prev.estadoCalidadId,
+    }));
+  }, [visible, estadosMercaderia, estadosCalidad]);
 
+  // Autoselección: un único almacén, concepto o dirección se elige solo; un concepto que deja de aplicar al cambiar de almacén se limpia
   useEffect(() => {
-    if (visible && estadosCalidad.length > 0 && !formData.estadoCalidadId) {
-      setFormData(prev => ({ ...prev, estadoCalidadId: 10 })); // CALIDAD A
-    }
-  }, [visible, estadosCalidad, formData.estadoCalidadId]);
+    if (!visible) return;
+    setFormData((prev) => {
+      const siguiente = { ...prev };
+      if (!prev.almacenId && almacenes.length === 1) siguiente.almacenId = almacenes[0].id;
+      if (prev.conceptoMovAlmacenId && !conceptos.some((c) => Number(c.id) === Number(prev.conceptoMovAlmacenId))) siguiente.conceptoMovAlmacenId = null;
+      if (!siguiente.conceptoMovAlmacenId && conceptos.length === 1) siguiente.conceptoMovAlmacenId = conceptos[0].id;
+      if (prev.dirDestinoId && !direccionesDestino.some((d) => Number(d.id) === Number(prev.dirDestinoId))) siguiente.dirDestinoId = null;
+      if (!siguiente.dirOrigenId && direccionesOrigen.length === 1) siguiente.dirOrigenId = direccionesOrigen[0].id;
+      // En un ingreso el origen suele ser el proveedor: si tiene una sola dirección, se preselecciona (aunque la lista incluya las de mi empresa)
+      if (!siguiente.dirOrigenId && config.tipoMovimiento === "INGRESO") {
+        const delProveedor = direccionesOrigen.filter((d) => Number(d.entidadComercialId) === Number(entidadComercialId));
+        if (delProveedor.length === 1) siguiente.dirOrigenId = delProveedor[0].id;
+      }
+      if (!siguiente.dirDestinoId && direccionesDestino.length === 1) siguiente.dirDestinoId = direccionesDestino[0].id;
+      return siguiente;
+    });
+  }, [visible, almacenes, conceptos, direccionesOrigen, direccionesDestino, config.tipoMovimiento, entidadComercialId]);
+
+  // Preselección de la dirección destino por palabra clave: las plantas de recepción están creadas como direcciones de la
+  // empresa y el almacén lleva su nombre (p. ej. "ALMACEN MATERIA PRIMA PLANTA GERVASI" ► la dirección que menciona GERVASI).
+  // Solo se preselecciona si UNA dirección coincide más que las demás; la elección manual posterior del usuario se respeta,
+  // porque este efecto solo corre al cambiar de almacén o de lista de direcciones.
+  useEffect(() => {
+    if (!visible || config.tipoMovimiento !== "INGRESO" || !formData.almacenId || direccionesDestino.length === 0) return;
+    const almacen = almacenes.find((a) => Number(a.id) === Number(formData.almacenId));
+    if (!almacen) return;
+    const normalizar = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+    const genericas = new Set([
+      "ALMACEN", "ALMACENES", "MATERIA", "PRIMA", "PLANTA", "PRODUCTO", "PRODUCTOS", "TERMINADO", "FINAL", "PROCESO",
+      "SEDE", "CENTRAL", "CENTRO", "DE", "DEL", "LA", "EL", "LOS", "LAS", "Y", "EN", "A",
+      ...normalizar(almacen.tipoAlmacen?.nombre).split(/[^A-Z0-9]+/),
+    ]);
+    const claves = [...new Set(normalizar(`${almacen.nombre} ${almacen.centroAlmacen?.nombre || ""}`).split(/[^A-Z0-9]+/))].filter(
+      (t) => t && !genericas.has(t)
+    );
+    if (claves.length === 0) return;
+    const puntaje = direccionesDestino.map((d) => {
+      const texto = normalizar(`${d.direccion} ${d.direccionArmada || ""} ${d.referencia || ""}`);
+      return { id: d.id, puntos: claves.filter((c) => texto.includes(c)).length };
+    });
+    const mejor = Math.max(...puntaje.map((p) => p.puntos));
+    const ganadoras = puntaje.filter((p) => p.puntos === mejor);
+    if (mejor > 0 && ganadoras.length === 1) setFormData((prev) => ({ ...prev, dirDestinoId: ganadoras[0].id }));
+  }, [visible, formData.almacenId, almacenes, direccionesDestino, config.tipoMovimiento]);
+
   // Handlers
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -233,18 +286,16 @@ export default function GenerarKardexDialog({
     return <strong>{option.descripcionArmada || option.descripcion}</strong>;
   };
 
-  const direccionOptionTemplate = (option) => {
-    return (
-      <div>
-        <strong>{option.direccion}</strong>
-        {option.entidadComercial && (
-          <div style={{ fontSize: "0.85em", color: "#666" }}>
-            {option.entidadComercial.razonSocial}
-          </div>
-        )}
-      </div>
-    );
-  };
+  // Campo con rótulo, usado por todo el formulario para mantenerlo compacto y uniforme
+  const campo = (id, rotulo, requerido, control, ayuda) => (
+    <div>
+      <label htmlFor={id} style={{ display: "block", marginBottom: "0.35rem", fontWeight: "bold" }}>
+        {rotulo} {requerido && <span style={{ color: "red" }}>*</span>}
+      </label>
+      {control}
+      {ayuda && <small style={{ color: "#6c757d", display: "block", marginTop: "0.2rem" }}>{ayuda}</small>}
+    </div>
+  );
 
   const footer = (
     <div>
@@ -284,70 +335,23 @@ export default function GenerarKardexDialog({
       onHide={onHide}
       header={config.tituloDialog}
       footer={footer}
-      style={{ width: "700px", maxHeight: "90vh" }}
+      style={{ width: "1300px" }}
       modal
       closable={!externalLoading}
       blockScroll
     >
-      <div style={{ display: "grid", gap: "1.5rem" }}>
-        {/* Información del documento */}
-        <div
-          style={{
-            padding: "1rem",
-            backgroundColor: "#f8f9fa",
-            borderRadius: "8px",
-            border: "1px solid #dee2e6",
-          }}
-        >
-          <h4 style={{ margin: "0 0 0.5rem 0", color: "#495057" }}>
-            📋 Documento Origen
-          </h4>
-          <div style={{ fontSize: "0.95rem", color: "#6c757d" }}>
-            <div>
-              <strong>Documento:</strong> {numeroDocumento || "N/A"}
-            </div>
-            <div>
-              <strong>Serie:</strong> {serieDocumento || "N/A"}
-            </div>
-            <div>
-              <strong>Entidad:</strong> {entidadComercial || "N/A"}
-            </div>
-            <div>
-              <strong>Total items:</strong> {totalItems || 0}
-            </div>
-          </div>
-        </div>
-
-        {/* Tipo de operación */}
-        <Message
-          severity={config.colorOperacion}
-          text={`Tipo de Operación: ${config.tipoMovimiento} - ${config.efectoStock} el stock`}
-          style={{ width: "100%" }}
-        />
-
-        <Divider align="left">
-          <span style={{ fontWeight: "bold" }}>1. Datos Generales</span>
-        </Divider>
-
-        {/* Almacén */}
-        <div>
-          <label
-            htmlFor="almacen"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            {config.labelAlmacen} <span style={{ color: "red" }}>*</span>
-          </label>
+      <div style={{ display: "grid", gap: "1rem" }}>
+        {campo(
+          "almacen",
+          config.labelAlmacen,
+          true,
           <Dropdown
             id="almacen"
             value={formData.almacenId}
             options={almacenes}
             onChange={(e) => {
               handleChange("almacenId", e.value);
-              setAlmacenSeleccionado(e.value); // ⭐ Actualizar estado local
+              setAlmacenSeleccionado(e.value);
             }}
             optionLabel="nombre"
             optionValue="id"
@@ -357,22 +361,15 @@ export default function GenerarKardexDialog({
             style={{ width: "100%" }}
             itemTemplate={almacenOptionTemplate}
             disabled={loadingData || externalLoading}
-            emptyMessage="No hay almacenes disponibles"
-          />
-        </div>
+            emptyMessage={tipoAlmacenId ? "No hay almacenes activos del tipo de la serie del documento" : "No hay almacenes disponibles"}
+          />,
+          tipoAlmacenId ? "Solo almacenes del tipo de almacén de la serie del documento" : null
+        )}
 
-        {/* ⭐ NUEVO: Ubicación Física */}
-        <div>
-          <label
-            htmlFor="ubicacionFisica"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            Ubicación Física <span style={{ color: "red" }}>*</span>
-          </label>
+        {campo(
+          "ubicacionFisica",
+          "Ubicación Física",
+          true,
           <Dropdown
             id="ubicacionFisica"
             value={formData.ubicacionFisicaId}
@@ -380,41 +377,19 @@ export default function GenerarKardexDialog({
             onChange={(e) => handleChange("ubicacionFisicaId", e.value)}
             optionLabel="descripcion"
             optionValue="id"
-            placeholder={
-              !formData.almacenId
-                ? "Primero seleccione un almacén"
-                : "Seleccione una ubicación física"
-            }
+            placeholder={!formData.almacenId ? "Primero seleccione un almacén" : "Seleccione una ubicación física"}
             filter
-            showClear
             style={{ width: "100%" }}
             disabled={!formData.almacenId || loadingUbicaciones || loadingData || externalLoading}
-            emptyMessage={
-              !formData.almacenId
-                ? "Seleccione un almacén primero"
-                : "No hay ubicaciones físicas disponibles para este almacén"
-            }
+            emptyMessage={!formData.almacenId ? "Seleccione un almacén primero" : "No hay ubicaciones físicas disponibles para este almacén"}
             loading={loadingUbicaciones}
           />
-          {!formData.almacenId && (
-            <small style={{ color: "#6c757d", display: "block", marginTop: "0.25rem" }}>
-              Seleccione primero un almacén para ver las ubicaciones disponibles
-            </small>
-          )}
-        </div>
+        )}
 
-        {/* Concepto */}
-        <div>
-          <label
-            htmlFor="concepto"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            {config.labelConcepto} <span style={{ color: "red" }}>*</span>
-          </label>
+        {campo(
+          "concepto",
+          config.labelConcepto,
+          true,
           <Dropdown
             id="concepto"
             value={formData.conceptoMovAlmacenId}
@@ -425,30 +400,17 @@ export default function GenerarKardexDialog({
             placeholder={config.placeholderConcepto}
             filter
             filterBy="descripcionArmada"
-            showClear
             style={{ width: "100%" }}
             itemTemplate={conceptoOptionTemplate}
             disabled={loadingData || externalLoading}
             emptyMessage="No hay conceptos disponibles"
           />
-          <small style={{ color: "#6c757d", fontSize: "0.85rem" }}>
-            Filtrados por: {config.tipoConceptoId === 1 ? "COMPRA" : "VENTA"} +{" "}
-            {config.tipoMovimientoId === 1 ? "INGRESO" : "SALIDA"}
-          </small>
-        </div>
+        )}
 
-        {/* Fecha Documento */}
-        <div>
-          <label
-            htmlFor="fecha"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            Fecha del Movimiento <span style={{ color: "red" }}>*</span>
-          </label>
+        {campo(
+          "fecha",
+          "Fecha del Movimiento",
+          true,
           <Calendar
             id="fecha"
             value={formData.fechaDocumento}
@@ -458,363 +420,129 @@ export default function GenerarKardexDialog({
             style={{ width: "100%" }}
             disabled={externalLoading}
           />
-        </div>
+        )}
 
-        <Divider align="left">
-          <span style={{ fontWeight: "bold" }}>2. Direcciones</span>
-        </Divider>
-
-        {/* Dirección Origen */}
-        <div>
-          <label
-            htmlFor="dirOrigen"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            Dirección Origen <span style={{ color: "red" }}>*</span>
-          </label>
+        {campo(
+          "dirOrigen",
+          "Dirección Origen",
+          true,
           <Dropdown
             id="dirOrigen"
             value={formData.dirOrigenId}
             options={direccionesOrigen}
             onChange={(e) => handleChange("dirOrigenId", e.value)}
-            optionLabel="direccion"
+            optionLabel="etiqueta"
             optionValue="id"
-            placeholder={
-              config.tipoMovimiento === "INGRESO"
-                ? "Seleccione dirección del proveedor"
-                : "Seleccione dirección de mi empresa"
-            }
+            placeholder={config.tipoMovimiento === "INGRESO" ? "Seleccione dirección del proveedor o de mi empresa" : "Seleccione dirección de mi empresa"}
             filter
-            showClear
+            filterBy="etiqueta"
             style={{ width: "100%" }}
-            itemTemplate={direccionOptionTemplate}
             disabled={loadingData || externalLoading}
             emptyMessage="No hay direcciones disponibles"
-          />
-          <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-            {config.tipoMovimiento === "INGRESO"
-              ? "Desde donde provienen los bienes (proveedor)"
-              : "Desde donde salen los bienes (mi empresa)"}
-          </small>
-        </div>
+          />,
+          config.tipoMovimiento === "INGRESO" ? "Desde donde provienen los bienes (proveedor o mi empresa)" : "Desde donde salen los bienes (mi empresa)"
+        )}
 
-        {/* Dirección Destino */}
-        <div>
-          <label
-            htmlFor="dirDestino"
-            style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
-            }}
-          >
-            Dirección Destino (Opcional)
-          </label>
+        {campo(
+          "dirDestino",
+          "Dirección Destino (Opcional)",
+          false,
           <Dropdown
             id="dirDestino"
             value={formData.dirDestinoId}
             options={direccionesDestino}
             onChange={(e) => handleChange("dirDestinoId", e.value)}
-            optionLabel="direccion"
+            optionLabel="etiqueta"
             optionValue="id"
-            placeholder={
-              config.tipoMovimiento === "INGRESO"
-                ? "Seleccione dirección de mi empresa"
-                : "Seleccione dirección del cliente"
-            }
+            placeholder={config.tipoMovimiento === "INGRESO" ? "Seleccione dirección de recepción" : "Seleccione dirección del cliente"}
             filter
+            filterBy="etiqueta"
             showClear
             style={{ width: "100%" }}
-            itemTemplate={direccionOptionTemplate}
             disabled={loadingData || externalLoading}
             emptyMessage="No hay direcciones disponibles"
-          />
-          <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-            {config.tipoMovimiento === "INGRESO"
-              ? "Donde se recibirán los bienes (mi empresa)"
-              : "Donde se entregarán los bienes (cliente). Opcional para exportaciones."}
-          </small>
-        </div>
+          />,
+          config.tipoMovimiento === "INGRESO"
+            ? "Donde se recibirán los bienes (planta o almacén de mi empresa)"
+            : "Donde se entregarán los bienes (cliente). Opcional para exportaciones."
+        )}
 
-        {/* Botón para validar stock (solo para SALIDAS) */}
+        {/* Validación de stock (solo SALIDAS) */}
         {config.tipoMovimiento === "SALIDA" && detallesDocumento.length > 0 && (
-          <>
-            <Divider align="left">
-              <span style={{ fontWeight: "bold" }}>
-                3. Validación de Stock y Asignación de Lotes
-              </span>
-            </Divider>
-
-            <div
-              style={{
-                padding: "1rem",
-                backgroundColor: asignacionesLotes ? "#d4edda" : "#fff3cd",
-                borderRadius: "8px",
-                border: `1px solid ${asignacionesLotes ? "#28a745" : "#ffc107"}`,
-              }}
-            >
-              <div style={{ marginBottom: "1rem" }}>
-                <strong>
-                  {asignacionesLotes
-                    ? "✅ Stock validado y lotes asignados"
-                    : "⚠️ Validación de stock pendiente"}
-                </strong>
-              </div>
-
-              {asignacionesLotes && (
-                <div style={{ fontSize: "0.9rem", marginBottom: "1rem" }}>
-                  <div>
-                    <strong>Productos procesados:</strong>{" "}
-                    {asignacionesLotes.length}
-                  </div>
-                  <div>
-                    <strong>Completos:</strong>{" "}
-                    {
-                      asignacionesLotes.filter((a) => a.esValido).length
-                    }{" "}
-                    | <strong>Incompletos:</strong>{" "}
-                    {
-                      asignacionesLotes.filter((a) => !a.esValido).length
-                    }
-                  </div>
-                </div>
-              )}
-
-              <Button
-                label={
-                  asignacionesLotes
-                    ? "Modificar Asignaciones"
-                    : "Validar Stock y Asignar Lotes"
-                }
-                icon={asignacionesLotes ? "pi pi-pencil" : "pi pi-check-square"}
-                onClick={() => setMostrarValidador(true)}
-                className={
-                  asignacionesLotes ? "p-button-success" : "p-button-warning"
-                }
-                disabled={loadingData || externalLoading}
-                style={{ width: "100%" }}
-              />
-
-              <small
-                style={{
-                  display: "block",
-                  marginTop: "0.5rem",
-                  color: "#6c757d",
-                  fontSize: "0.85em",
-                }}
-              >
-                Valide el stock disponible y asigne cantidades por lote usando FIFO
-              </small>
-            </div>
-          </>
-        )}
-
-        {/* Sección de Datos de Detalles - SOLO para INGRESOS */}
-        {config.tipoMovimiento === "INGRESO" && (
-          <>
-            <Divider align="left">
-              <span style={{ fontWeight: "bold" }}>
-                3. Datos de Detalles (se copian a TODOS los ítems)
-              </span>
-            </Divider>
-
-            {/* Fecha de Ingreso */}
-            <div>
-              <label
-                htmlFor="fechaIngreso"
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
-                Fecha de Ingreso <span style={{ color: "red" }}>*</span>
-              </label>
-              <Calendar
-                id="fechaIngreso"
-                value={formData.fechaIngreso}
-                onChange={(e) => handleChange("fechaIngreso", e.value)}
-                dateFormat="dd/mm/yy"
-                showIcon
-                style={{ width: "100%" }}
-                disabled={externalLoading}
-              />
-              <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-                Se aplicará a todos los productos
-              </small>
-            </div>
-
-            {/* Fecha de Vencimiento */}
-            <div>
-              <label
-                htmlFor="fechaVencimiento"
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
-                Fecha de Vencimiento (Opcional)
-              </label>
-              <Calendar
-                id="fechaVencimiento"
-                value={formData.fechaVencimiento}
-                onChange={(e) => handleChange("fechaVencimiento", e.value)}
-                dateFormat="dd/mm/yy"
-                showIcon
-                showButtonBar
-                style={{ width: "100%" }}
-                disabled={externalLoading}
-              />
-              <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-                Se aplicará a todos los productos (puede dejarse vacío)
-              </small>
-            </div>
-
-            {/* Lote */}
-            <div>
-              <label
-                htmlFor="lote"
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
-                Lote (Opcional)
-              </label>
-              <InputText
-                id="lote"
-                value={formData.lote}
-                onChange={(e) => handleChange("lote", e.target.value.toUpperCase())}
-                style={{ width: "100%", textTransform: "uppercase" }}
-                placeholder="Ej: LOTE-2026-001"
-                disabled={externalLoading}
-              />
-              <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-                Se aplicará a todos los productos (puede dejarse vacío)
-              </small>
-            </div>
-
-            {/* Estado Mercadería */}
-            <div>
-              <label
-                htmlFor="estadoId"
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
-                Estado Mercadería <span style={{ color: "red" }}>*</span>
-              </label>
-              <Dropdown
-                id="estadoId"
-                value={formData.estadoId}
-                options={estadosMercaderia}
-                onChange={(e) => handleChange("estadoId", e.value)}
-                optionLabel="descripcion"
-                optionValue="id"
-                placeholder="Seleccione estado"
-                style={{ width: "100%" }}
-                disabled={loadingData || externalLoading}
-                emptyMessage="No hay estados disponibles"
-              />
-              <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-                Se aplicará a todos los productos (default: LIBERADO)
-              </small>
-            </div>
-
-            {/* Estado Calidad */}
-            <div>
-              <label
-                htmlFor="estadoCalidadId"
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
-                Estado Calidad <span style={{ color: "red" }}>*</span>
-              </label>
-              <Dropdown
-                id="estadoCalidadId"
-                value={formData.estadoCalidadId}
-                options={estadosCalidad}
-                onChange={(e) => handleChange("estadoCalidadId", e.value)}
-                optionLabel="descripcion"
-                optionValue="id"
-                placeholder="Seleccione calidad"
-                style={{ width: "100%" }}
-                disabled={loadingData || externalLoading}
-                emptyMessage="No hay estados de calidad disponibles"
-              />
-              <small style={{ color: "#6c757d", fontSize: "0.85em" }}>
-                Se aplicará a todos los productos (default: CALIDAD A)
-              </small>
-            </div>
-          </>
-        )}
-
-        <Divider align="left">
-          <span style={{ fontWeight: "bold" }}>
-            {config.tipoMovimiento === "INGRESO" ? "4" : "3"}. Observaciones
-          </span>
-        </Divider>
-
-        {/* Observaciones */}
-        <div>
-          <label
-            htmlFor="observaciones"
+          <div
             style={{
-              display: "block",
-              marginBottom: "0.5rem",
-              fontWeight: "bold",
+              padding: "0.8rem",
+              backgroundColor: asignacionesLotes ? "#d4edda" : "#fff3cd",
+              borderRadius: "8px",
+              border: `1px solid ${asignacionesLotes ? "#28a745" : "#ffc107"}`,
             }}
           >
-            Observaciones
-          </label>
-          <InputTextarea
-            id="observaciones"
-            value={formData.observaciones}
-            onChange={(e) => handleChange("observaciones", e.target.value)}
-            rows={3}
-            style={{ width: "100%", textTransform: "uppercase" }}
-            disabled={externalLoading}
-          />
-        </div>
+            <div style={{ marginBottom: "0.6rem" }}>
+              <strong>
+                {asignacionesLotes
+                  ? `✅ Stock validado: ${asignacionesLotes.length} producto(s), ${asignacionesLotes.filter((a) => !a.esValido).length} incompleto(s)`
+                  : "⚠️ Validación de stock pendiente (FIFO por lote)"}
+              </strong>
+            </div>
+            <Button
+              label={asignacionesLotes ? "Modificar Asignaciones" : "Validar Stock y Asignar Lotes"}
+              icon={asignacionesLotes ? "pi pi-pencil" : "pi pi-check-square"}
+              onClick={() => setMostrarValidador(true)}
+              className={asignacionesLotes ? "p-button-success" : "p-button-warning"}
+              disabled={loadingData || externalLoading}
+              style={{ width: "100%" }}
+            />
+          </div>
+        )}
 
-        {/* Nota informativa */}
-        <div
-          style={{
-            padding: "1rem",
-            backgroundColor: "#fff3cd",
-            borderRadius: "8px",
-            border: "1px solid #ffc107",
-          }}
-        >
-          <h4 style={{ margin: "0 0 0.5rem 0", color: "#856404" }}>
-            ℹ️ Información Importante
-          </h4>
-          <ul style={{ margin: 0, paddingLeft: "1.5rem", fontSize: "0.9rem", color: "#856404" }}>
-            <li>
-              Se creará un <strong>MovimientoAlmacen</strong> con serie <strong>{serieDocumento}</strong> (misma que el documento origen)
-            </li>
-            <li>
-              Los valores de fechas, lote y estados se <strong>copiarán a TODOS los productos</strong>
-            </li>
-            <li>
-              Podrás <strong>editar individualmente</strong> cada producto después de crear el movimiento
-            </li>
-            <li>
-              Deberás <strong>CERRAR</strong> el movimiento y luego <strong>GENERAR KARDEX</strong>
-            </li>
-          </ul>
-        </div>
+        {/* Opciones secundarias: ya traen valores por defecto, solo se abren para cambiarlos */}
+        <Panel header="Opciones adicionales (fechas, lote, estados, observaciones)" toggleable collapsed>
+          <div style={{ display: "grid", gap: "1rem" }}>
+            {config.tipoMovimiento === "INGRESO" && (
+              <>
+                {campo(
+                  "fechaIngreso",
+                  "Fecha de Ingreso",
+                  true,
+                  <Calendar id="fechaIngreso" value={formData.fechaIngreso} onChange={(e) => handleChange("fechaIngreso", e.value)} dateFormat="dd/mm/yy" showIcon style={{ width: "100%" }} disabled={externalLoading} />,
+                  "Se aplica a todos los productos"
+                )}
+                {campo(
+                  "fechaVencimiento",
+                  "Fecha de Vencimiento (Opcional)",
+                  false,
+                  <Calendar id="fechaVencimiento" value={formData.fechaVencimiento} onChange={(e) => handleChange("fechaVencimiento", e.value)} dateFormat="dd/mm/yy" showIcon showButtonBar style={{ width: "100%" }} disabled={externalLoading} />
+                )}
+                {campo(
+                  "lote",
+                  "Lote (Opcional)",
+                  false,
+                  <InputText id="lote" value={formData.lote} onChange={(e) => handleChange("lote", e.target.value.toUpperCase())} style={{ width: "100%", textTransform: "uppercase" }} placeholder="Ej: LOTE-2026-001" disabled={externalLoading} />
+                )}
+                {campo(
+                  "estadoId",
+                  "Estado Mercadería",
+                  true,
+                  <Dropdown id="estadoId" value={formData.estadoId} options={estadosMercaderia} onChange={(e) => handleChange("estadoId", e.value)} optionLabel="descripcion" optionValue="id" placeholder="Seleccione estado" style={{ width: "100%" }} disabled={loadingData || externalLoading} emptyMessage="No hay estados disponibles" />,
+                  "Por defecto LIBERADO"
+                )}
+                {campo(
+                  "estadoCalidadId",
+                  "Estado Calidad",
+                  true,
+                  <Dropdown id="estadoCalidadId" value={formData.estadoCalidadId} options={estadosCalidad} onChange={(e) => handleChange("estadoCalidadId", e.value)} optionLabel="descripcion" optionValue="id" placeholder="Seleccione calidad" style={{ width: "100%" }} disabled={loadingData || externalLoading} emptyMessage="No hay estados de calidad disponibles" />,
+                  "Por defecto CALIDAD A"
+                )}
+              </>
+            )}
+            {campo(
+              "observaciones",
+              "Observaciones",
+              false,
+              <InputTextarea id="observaciones" value={formData.observaciones} onChange={(e) => handleChange("observaciones", e.target.value)} rows={2} style={{ width: "100%", textTransform: "uppercase" }} disabled={externalLoading} />
+            )}
+          </div>
+        </Panel>
       </div>
 
       {/* Toast para notificaciones */}

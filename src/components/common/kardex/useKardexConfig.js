@@ -17,7 +17,8 @@ export const useKardexConfig = (
   entidadComercialId, // Proveedor o Cliente
   empresaEntidadComercialId, // Mi empresa
   almacenId, // ⭐ NUEVO: ID del almacén seleccionado
-  enabled = true
+  enabled = true,
+  tipoAlmacenIdSerie = null // Tipo de almacén de la serie del documento: limita los almacenes ofrecidos
 ) => {
   const [almacenes, setAlmacenes] = useState([]);
   const [conceptos, setConceptos] = useState([]);
@@ -34,7 +35,11 @@ export const useKardexConfig = (
       try {
         // 1. Cargar almacenes (sin parámetro empresaId, se filtra después si es necesario)
         const almacenesData = await getAlmacenes();
-        setAlmacenes(almacenesData || []);
+        // La serie del documento define el tipo de almacén (p. ej. MATERIA PRIMA): solo se ofrecen almacenes de ese tipo
+        const almacenesDelTipo = (almacenesData || []).filter(
+          (a) => a.activo !== false && (!tipoAlmacenIdSerie || Number(a.tipoAlmacenId) === Number(tipoAlmacenIdSerie))
+        );
+        setAlmacenes(almacenesDelTipo);
         // 2. Cargar conceptos (FILTRADO: tipoConceptoId + tipoMovimientoId + almacén)
         const conceptosData = await getConceptosMovAlmacen();
         let conceptosFiltrados = (conceptosData || []).filter(
@@ -66,36 +71,28 @@ export const useKardexConfig = (
         // 4. Cargar estados de calidad (tipoProvieneDeId = 10: PRODUCTOS CALIDAD)
         const estadosCalidadData = await getEstadosMultiFuncionPorTipoProviene(10);
         setEstadosCalidad(estadosCalidadData || []);
-        // 5. Cargar direcciones según tipo de movimiento
+        // 5. Cargar direcciones según tipo de movimiento. Cada dirección se rotula "RAZON SOCIAL - DIRECCION"
+        const cargarDirecciones = async (...entidadesIds) => {
+          const ids = [...new Set(entidadesIds.filter(Boolean).map(Number))];
+          const listas = await Promise.all(ids.map((id) => obtenerDireccionesPorEntidad(id)));
+          const vistas = new Set();
+          return listas
+            .flat()
+            .filter((d) => d && d.activo !== false && !vistas.has(Number(d.id)) && vistas.add(Number(d.id)))
+            .map((d) => ({
+              ...d,
+              etiqueta: `${d.entidadComercial?.razonSocial || ""} - ${d.direccionArmada || d.direccion}`,
+            }));
+        };
         if (tipoMovimiento === "INGRESO") {
-          // INGRESO: Origen = Proveedor, Destino = Mi Empresa
-          if (entidadComercialId) {
-            const direccionesProveedorData = await obtenerDireccionesPorEntidad(
-              entidadComercialId
-            );
-            setDireccionesOrigen(direccionesProveedorData || []);
-          }
-          if (empresaEntidadComercialId) {
-            const direccionesEmpresaData = await obtenerDireccionesPorEntidad(
-              empresaEntidadComercialId
-            );
-            setDireccionesDestino(direccionesEmpresaData || []);
-          }
+          // INGRESO: Origen = proveedor o nuestra empresa; Destino = nuestra empresa (las plantas y almacenes
+          // a donde se envía la mercadería están registrados como direcciones de la entidad de la empresa)
+          setDireccionesOrigen(await cargarDirecciones(entidadComercialId, empresaEntidadComercialId));
+          setDireccionesDestino(await cargarDirecciones(empresaEntidadComercialId));
         } else if (tipoMovimiento === "SALIDA") {
           // SALIDA: Origen = Mi Empresa, Destino = Cliente
-          if (empresaEntidadComercialId) {
-            const direccionesEmpresaData = await obtenerDireccionesPorEntidad(
-              empresaEntidadComercialId
-            );
-            setDireccionesOrigen(direccionesEmpresaData || []);
-          }
-
-          if (entidadComercialId) {
-            const direccionesClienteData = await obtenerDireccionesPorEntidad(
-              entidadComercialId
-            );
-            setDireccionesDestino(direccionesClienteData || []);
-          }
+          setDireccionesOrigen(await cargarDirecciones(empresaEntidadComercialId));
+          setDireccionesDestino(await cargarDirecciones(entidadComercialId));
         }
       } catch (error) {
         console.error("Error al cargar datos para kardex:", error);
@@ -120,6 +117,7 @@ export const useKardexConfig = (
     empresaEntidadComercialId,
     almacenId,
     enabled,
+    tipoAlmacenIdSerie,
   ]);
 
   return {

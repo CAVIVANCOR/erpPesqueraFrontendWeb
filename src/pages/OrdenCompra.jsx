@@ -3691,6 +3691,7 @@ export default function OrdenCompra({ ruta }) {
           serieDocumento={kardexDocumentoActual.serieDoc?.serie}
           entidadComercial={kardexDocumentoActual.proveedor?.razonSocial}
           entidadComercialId={kardexDocumentoActual.proveedorId}
+          tipoAlmacenId={kardexDocumentoActual.serieDoc?.tipoAlmacenId}
           totalItems={kardexDocumentoActual.detalles?.length || 0}
           empresaId={kardexDocumentoActual.empresaId}
           empresaEntidadComercialId={kardexDocumentoActual.empresa?.entidadComercialId}
