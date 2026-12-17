@@ -1,427 +1,172 @@
+// generarRegistroVentasPDF.js
+// REGISTRO DE VENTAS E INGRESOS - FORMATO 14.1 (libro oficial que se entrega a SUNAT), en PDF horizontal. Misma estructura que el libro impreso:
+// encabezado del contribuyente en cada página con su número (PAG. n), cabecera de columnas en tres niveles, una fila por comprobante,
+// TOTAL GENERAL y TOTAL I.G.V. por tasa. Los datos salen de registroVentasOficial.js (los mismos que usa el Excel).
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import { formatearFecha, formatearNumero } from "../../../utils/utils";
+import { limpiar } from "../ComprobanteElectronicoPDF";
+import { armarRegistroVentasOficial, montoLibro } from "./registroVentasOficial";
+
+const A4_HORIZONTAL = [841.89, 595.28];
+const MARGEN = 10;
+const NEGRO = rgb(0, 0, 0);
+const ALTO_FILA = 9.2;
+const TAMANO = 5.6;
+const TAMANO_CABECERA = 4.6;
+const ALTO_NIVEL = 12;
+
+// Ancho relativo de las 22 columnas (A..V); se escalan al ancho útil de la página
+const RELATIVOS = [38, 31, 31, 15, 24, 28, 14, 44, 140, 54, 52, 38, 38, 42, 28, 54, 28, 32, 14, 24, 30, 24];
+
+// Celdas de la cabecera: columna inicial, columna final (inclusive), nivel inicial, nivel final (0..2) y texto
+const CABECERA = [
+  [0, 0, 0, 2, "NÚMERO CORRELATIVO DEL REGISTRO O CÓDIGO ÚNICO DE LA OPERACIÓN"],
+  [1, 1, 0, 2, "FECHA DE EMISIÓN DEL COMPROBANTE DE PAGO O DOCUMENTO"],
+  [2, 2, 0, 2, "FECHA DE VMTO Y/O PAGO"],
+  [3, 5, 0, 0, "COMPROBANTE DE PAGO O DOCUMENTO"],
+  [3, 3, 1, 2, "TIPO"],
+  [4, 4, 1, 2, "SERIE O NRO. DE MAQ. REGIST."],
+  [5, 5, 1, 2, "NÚMERO"],
+  [6, 8, 0, 0, "INFORMACIÓN DEL CLIENTE"],
+  [6, 7, 1, 1, "DOC.IDENTIDAD"],
+  [6, 6, 2, 2, "TIPO"],
+  [7, 7, 2, 2, "NÚMERO"],
+  [8, 8, 1, 2, "APELLIDOS Y NOMBRES O RAZÓN SOCIAL"],
+  [9, 9, 0, 2, "VALOR FACTURADO DE LA EXPORTACIÓN"],
+  [10, 10, 0, 2, "BASE IMPONIBLE DE LA OPERACIÓN GRAVADA"],
+  [11, 12, 0, 0, "IMPORTE TOTAL DE LA OPERACIÓN"],
+  [11, 11, 1, 2, "EXONERADA"],
+  [12, 12, 1, 2, "INAFECTA"],
+  [13, 13, 0, 2, "IGV Y/O IPM"],
+  [14, 14, 0, 2, "OTROS TRIBUTOS"],
+  [15, 15, 0, 2, "IMPORTE TOTAL"],
+  [16, 16, 0, 2, "TIPO DE CAMBIO"],
+  [17, 20, 0, 0, "REFERENCIA DEL COMPROBANTE DE PAGO O DOCUMENTO ORIGINAL QUE SE MODIFICA"],
+  [17, 17, 1, 2, "FECHA"],
+  [18, 18, 1, 2, "TIPO"],
+  [19, 19, 1, 2, "SERIE"],
+  [20, 20, 1, 2, "NÚMERO"],
+  [21, 21, 0, 2, "PORC. IGV"],
+];
 
 export async function generarRegistroVentasPDF(data) {
   const { empresa, periodo, preFacturas } = data;
+  const libro = armarRegistroVentasOficial(preFacturas, periodo);
 
   const pdfDoc = await PDFDocument.create();
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontNormal = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fuente = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const negrita = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-  const margin = 8;
-  const pageWidth = 841.89;  // A4 Horizontal
-  const pageHeight = 595.28;
-  const usableWidth = pageWidth - 2 * margin;
-  
-  let currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
-  let yPos = pageHeight - margin;
+  const [anchoPagina, altoPagina] = A4_HORIZONTAL;
+  const anchoUtil = anchoPagina - MARGEN * 2;
+  const escala = anchoUtil / RELATIVOS.reduce((s, w) => s + w, 0);
+  const anchos = RELATIVOS.map((w) => w * escala);
+  const xCol = anchos.reduce((acc, w, i) => [...acc, acc[i] + w], [MARGEN]);
 
-  // Colores
-  const headerColor = rgb(0.27, 0.45, 0.77); // Azul
-  const evenRowColor = rgb(0.95, 0.95, 0.95); // Gris claro
-  const gridColor = rgb(0.5, 0.5, 0.5);
+  let pagina;
+  let y;
+  let numeroPagina = 0;
 
-  // Calcular total de páginas
-  const totalPages = Math.ceil(preFacturas.length / Math.floor((pageHeight - 100) / 9));
-
-  // TÍTULO
-  const titulo = "REGISTRO DE VENTAS E INGRESOS - FORMATO 14.1";
-  const tituloWidth = fontBold.widthOfTextAtSize(titulo, 10);
-  currentPage.drawRectangle({
-    x: 0,
-    y: yPos - 14,
-    width: pageWidth,
-    height: 16,
-    color: headerColor,
-  });
-  currentPage.drawText(titulo, {
-    x: (pageWidth - tituloWidth) / 2,
-    y: yPos - 10,
-    size: 10,
-    font: fontBold,
-    color: rgb(1, 1, 1),
-  });
-  yPos -= 20;
-
-  // PAGINACIÓN en primera página
-  const paginacion1 = `Pág. 1 de ${totalPages}`;
-  const paginacionWidth1 = fontNormal.widthOfTextAtSize(paginacion1, 7);
-  currentPage.drawText(paginacion1, {
-    x: pageWidth - margin - paginacionWidth1,
-    y: yPos,
-    size: 7,
-    font: fontNormal,
-  });
-
-  // EMPRESA
-  currentPage.drawText(`RUC: ${empresa.ruc || ""} - ${empresa.razonSocial || ""}`, {
-    x: margin,
-    y: yPos,
-    size: 7,
-    font: fontBold,
-  });
-  yPos -= 12;
-
-  // PERIODO
-  currentPage.drawText(`Periodo: ${periodo.nombrePeriodo || ""}`, {
-    x: margin,
-    y: yPos,
-    size: 6,
-    font: fontNormal,
-  });
-  yPos -= 14;
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // CABECERA PDF - REGISTRO DE VENTAS SUNAT (Formato 14.1)
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 29 columnas (agregada "Inafecto" para evitar duplicación con Exportación):
-  // - Export.: Valor Exportación (código 40 + operación 02XX)
-  // - Base Grav.: Base Imponible Gravada (códigos 10-17)
-  // - Desc.: Descuento Base Imponible
-  // - IGV: Impuesto General a las Ventas (solo gravados)
-  // - D.IGV: Descuento IGV
-  // - Exon.: Exonerado (códigos 20-21, NUNCA exportación)
-  // - Inaf.: Inafecto (códigos 30-36)
-  // ═══════════════════════════════════════════════════════════════════════════
-  const headers = [
-    "Periodo", "Correlativo", "F.Emis", "F.Venc", "F.Cont", "T.Doc",
-    "Serie", "Número", "N.Final", "T.Doc\nCli", "Nro Doc\nCliente", "Razón Social",
-    "Export.", "Base\nGrav.", "Desc.", "IGV", "D.IGV", "Exon.", "Inaf.",
-    "Total", "Mon", "T.C.", "F.D.Mod", "T.D.M", "S.D.M", "N.D.M",
-    "Contr", "Det", "Est"
-  ];
-  
-  // Anchos balanceados para 825px (29 columnas - agregada "Inafecto")
-  const colWidths = [
-    25, 38, 28, 28, 28, 18,  // Periodo, Correlativo, F.Emis, F.Venc, F.Cont, T.Doc
-    24, 28, 24, 18, 40, 110,  // Serie, Número, N.Final, T.Doc Cli, Nro Doc Cli, Razón Social
-    30, 34, 22, 34, 22, 30, 30,  // Export, Base Grav, Desc, IGV, D.IGV, Exon, Inaf (ajustado)
-    36, 18, 24, 28, 18, 24, 28,  // Total, Mon, T.C., F.D.Mod, T.D.M, S.D.M, N.D.M
-    28, 18, 20  // Contr, Det, Est
-  ];
-  
-  let xPos = margin;
-  const headerHeight = 18;
-
-  // Fondo de cabecera
-  currentPage.drawRectangle({
-    x: margin,
-    y: yPos - headerHeight,
-    width: usableWidth,
-    height: headerHeight,
-    color: headerColor,
-  });
-
-  // Headers
-  headers.forEach((header, i) => {
-    currentPage.drawLine({
-      start: { x: xPos, y: yPos },
-      end: { x: xPos, y: yPos - headerHeight },
-      thickness: 0.5,
-      color: rgb(1, 1, 1),
-    });
-
-    const lines = header.split('\n');
-    const startY = yPos - 7 - ((lines.length - 1) * 2.5);
-    lines.forEach((line, lineIndex) => {
-      const textWidth = fontBold.widthOfTextAtSize(line, 5.5);
-      currentPage.drawText(line, {
-        x: xPos + (colWidths[i] - textWidth) / 2,
-        y: startY - (lineIndex * 5.5),
-        size: 5.5,
-        font: fontBold,
-        color: rgb(1, 1, 1),
-      });
-    });
-    
-    xPos += colWidths[i];
-  });
-
-  currentPage.drawLine({
-    start: { x: xPos, y: yPos },
-    end: { x: xPos, y: yPos - headerHeight },
-    thickness: 0.5,
-    color: rgb(1, 1, 1),
-  });
-
-  currentPage.drawLine({
-    start: { x: margin, y: yPos },
-    end: { x: xPos, y: yPos },
-    thickness: 0.5,
-    color: rgb(1, 1, 1),
-  });
-  currentPage.drawLine({
-    start: { x: margin, y: yPos - headerHeight },
-    end: { x: xPos, y: yPos - headerHeight },
-    thickness: 0.5,
-    color: rgb(1, 1, 1),
-  });
-
-  yPos -= headerHeight;
-
-  // DATOS
-  let rowIndex = 0;
-  let correlativo = 1;
-  let pageNumber = 1;
-  
-  // Función para dibujar encabezado de página
-  const drawPageHeader = (page, pageNum) => {
-    let headerY = pageHeight - margin;
-    
-    // Paginación en esquina superior derecha
-    const paginacion = `Pág. ${pageNum} de ${totalPages}`;
-    const paginacionWidth = fontNormal.widthOfTextAtSize(paginacion, 7);
-    page.drawText(paginacion, {
-      x: pageWidth - margin - paginacionWidth,
-      y: headerY,
-      size: 7,
-      font: fontNormal,
-    });
-    headerY -= 12;
-    
-    // Empresa
-    page.drawText(`RUC: ${empresa.ruc || ""} - ${empresa.razonSocial || ""}`, {
-      x: margin,
-      y: headerY,
-      size: 7,
-      font: fontBold,
-    });
-    headerY -= 12;
-    
-    // Periodo
-    page.drawText(`Periodo: ${periodo.nombrePeriodo || ""}`, {
-      x: margin,
-      y: headerY,
-      size: 6,
-      font: fontNormal,
-    });
-    headerY -= 14;
-    
-    // Cabecera de columnas
-    const localHeaderHeight = 18;
-    page.drawRectangle({
-      x: margin,
-      y: headerY - localHeaderHeight,
-      width: usableWidth,
-      height: localHeaderHeight,
-      color: headerColor,
-    });
-    
-    let localXPos = margin;
-    headers.forEach((header, i) => {
-      page.drawLine({
-        start: { x: localXPos, y: headerY },
-        end: { x: localXPos, y: headerY - localHeaderHeight },
-        thickness: 0.5,
-        color: rgb(1, 1, 1),
-      });
-      
-      const lines = header.split('\n');
-      const startY = headerY - 7 - ((lines.length - 1) * 2.5);
-      lines.forEach((line, lineIndex) => {
-        const textWidth = fontBold.widthOfTextAtSize(line, 5.5);
-        page.drawText(line, {
-          x: localXPos + (colWidths[i] - textWidth) / 2,
-          y: startY - (lineIndex * 5.5),
-          size: 5.5,
-          font: fontBold,
-          color: rgb(1, 1, 1),
-        });
-      });
-      
-      localXPos += colWidths[i];
-    });
-    
-    page.drawLine({
-      start: { x: localXPos, y: headerY },
-      end: { x: localXPos, y: headerY - localHeaderHeight },
-      thickness: 0.5,
-      color: rgb(1, 1, 1),
-    });
-    
-    page.drawLine({
-      start: { x: margin, y: headerY },
-      end: { x: localXPos, y: headerY },
-      thickness: 0.5,
-      color: rgb(1, 1, 1),
-    });
-    page.drawLine({
-      start: { x: margin, y: headerY - localHeaderHeight },
-      end: { x: localXPos, y: headerY - localHeaderHeight },
-      thickness: 0.5,
-      color: rgb(1, 1, 1),
-    });
-    
-    return headerY - localHeaderHeight;
+  const texto = (valor, x, yy, { size = TAMANO, font = fuente, alinear = "izq", ancho = 0 } = {}) => {
+    const t = limpiar(valor);
+    const w = font.widthOfTextAtSize(t, size);
+    const xx = alinear === "der" ? x + ancho - w : alinear === "centro" ? x + (ancho - w) / 2 : x;
+    pagina.drawText(t, { x: xx, y: yy, size, font, color: NEGRO });
   };
-  
-  preFacturas.forEach(pf => {
-    const rowHeight = 9;
-    
-    if (yPos < 30) {
-      currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
-      pageNumber++;
-      yPos = drawPageHeader(currentPage, pageNumber);
-      rowIndex = 0;
+  // Recorta el texto con puntos suspensivos si no cabe en la columna
+  const ajustar = (valor, ancho, size = TAMANO, font = fuente) => {
+    let t = limpiar(valor);
+    if (font.widthOfTextAtSize(t, size) <= ancho) return t;
+    while (t.length > 1 && font.widthOfTextAtSize(`${t}.`, size) > ancho) t = t.slice(0, -1);
+    return `${t}.`;
+  };
+  // Parte el texto de la cabecera en renglones que quepan en el ancho de su celda
+  const renglones = (valor, ancho) => {
+    const palabras = limpiar(valor).split(" ");
+    const lineas = [];
+    let actual = "";
+    for (const palabra of palabras) {
+      const prueba = actual ? `${actual} ${palabra}` : palabra;
+      if (negrita.widthOfTextAtSize(prueba, TAMANO_CABECERA) <= ancho - 2 || !actual) actual = prueba;
+      else {
+        lineas.push(actual);
+        actual = palabra;
+      }
     }
+    if (actual) lineas.push(actual);
+    return lineas;
+  };
 
-    if (rowIndex % 2 === 0) {
-      currentPage.drawRectangle({
-        x: margin,
-        y: yPos - rowHeight,
-        width: usableWidth,
-        height: rowHeight,
-        color: evenRowColor,
-      });
+  const dibujarCabeceraPagina = () => {
+    pagina = pdfDoc.addPage(A4_HORIZONTAL);
+    numeroPagina += 1;
+    y = altoPagina - MARGEN - 6;
+    texto("Formato 14.1- Registro de Ventas e Ingresos", MARGEN, y, { size: 8, font: negrita });
+    texto(`PAG.   ${numeroPagina}`, anchoPagina - MARGEN - 60, y, { size: 8, font: negrita });
+    y -= 11;
+    texto("Periodo:", MARGEN, y, { size: 7, font: negrita });
+    texto(libro.nombrePeriodo, MARGEN + 55, y, { size: 7, font: negrita });
+    texto("CTLIBR14", anchoPagina - MARGEN - 60, y, { size: 7, font: negrita });
+    y -= 10;
+    texto("RUC:", MARGEN, y, { size: 7, font: negrita });
+    texto(empresa.ruc || "", MARGEN + 55, y, { size: 7, font: negrita });
+    y -= 10;
+    texto("Razón Social:", MARGEN, y, { size: 7, font: negrita });
+    texto(empresa.razonSocial || "", MARGEN + 55, y, { size: 7, font: negrita });
+    y -= 10;
+    texto("Expresado en:", MARGEN, y, { size: 7, font: negrita });
+    texto("SOLES", MARGEN + 55, y, { size: 7, font: negrita });
+    y -= 10;
+
+    // Cabecera de columnas en tres niveles
+    const yTope = y;
+    for (const [c0, c1, n0, n1, titulo] of CABECERA) {
+      const x = xCol[c0];
+      const ancho = xCol[c1 + 1] - x;
+      const yArriba = yTope - n0 * ALTO_NIVEL;
+      const alto = (n1 - n0 + 1) * ALTO_NIVEL;
+      pagina.drawRectangle({ x, y: yArriba - alto, width: ancho, height: alto, borderColor: NEGRO, borderWidth: 0.4 });
+      const lineas = renglones(titulo, ancho);
+      const altoTexto = lineas.length * (TAMANO_CABECERA + 0.8);
+      let yy = yArriba - (alto - altoTexto) / 2 - TAMANO_CABECERA;
+      for (const linea of lineas) {
+        texto(linea, x, yy, { size: TAMANO_CABECERA, font: negrita, alinear: "centro", ancho });
+        yy -= TAMANO_CABECERA + 0.8;
+      }
     }
+    y = yTope - ALTO_NIVEL * 3 - 8;
+  };
 
-    // Fecha de emisión SUNAT = fechaFacturacion (comprobante emitido), no fechaDocumento (PreFactura interna)
-    const fechaDoc = pf.fechaFacturacion ? new Date(pf.fechaFacturacion) : null;
-    const fechaCont = pf.fechaContable ? new Date(pf.fechaContable) : null;
-    const periodo = fechaCont ? `${fechaCont.getFullYear()}${String(fechaCont.getMonth() + 1).padStart(2, '0')}00` : "";
-    const correlativoStr = `M${String(correlativo).padStart(9, '0')}`;
-    const fechaEmision = fechaDoc ? formatearFecha(pf.fechaFacturacion) : "";
-    const fechaVenc = pf.fechaVencimiento ? formatearFecha(pf.fechaVencimiento) : "";
-    const fechaContable = fechaCont ? formatearFecha(pf.fechaContable) : "";
-    
-    const tipoDocCodigo = pf.tipoDocumentoFinal?.codigoSunat || "";
-    const serie = pf.numSerieDocFinal || "";
-    const numero = pf.numCorreDocFinal || "";
-    const tipoDocCliente = pf.cliente?.tipoDocumento?.codSunat || "";
-    const nroDocCliente = pf.cliente?.numeroDocumento || "";
-    const razonSocial = (pf.cliente?.razonSocial || "").substring(0, 28);
-    
-    // Usar campos *PEN calculados por el backend (ya vienen convertidos)
-    let subtotalPEN = Number(pf.subtotalPEN || pf.subtotal || 0);
-    let totalDescuentosPEN = Number(pf.totalDescuentosPEN || pf.totalDescuentos || 0);
-    let totalIGVPEN = Number(pf.totalIGVPEN || pf.totalIGV || 0);
-    let totalPEN = Number(pf.totalPEN || pf.total || 0);
-    
-    // Si es Nota de Crédito (07), los montos deben ser negativos
-    if (tipoDocCodigo === "07") {
-      subtotalPEN = Math.abs(subtotalPEN) * -1;
-      totalDescuentosPEN = Math.abs(totalDescuentosPEN) * -1;
-      totalIGVPEN = Math.abs(totalIGVPEN) * -1;
-      totalPEN = Math.abs(totalPEN) * -1;
-    }
-    
-    // ═══════════════════════════════════════════════════════════════════════════
-    // CLASIFICACIÓN TRIBUTARIA PARA REGISTRO DE VENTAS SUNAT (Formato 14.1)
-    // ═══════════════════════════════════════════════════════════════════════════
-    // Se utilizan DOS campos para clasificar correctamente las operaciones:
-    // 1. tipoOperacionSunat: Define el tipo de operación (PRIORIDAD para Exportación)
-    // 2. tipoAfectacionIGV: Define el tratamiento del IGV (catálogo 07 SUNAT)
-    //
-    // REGLAS DE CLASIFICACIÓN (según normativa SUNAT):
-    // - EXPORTACIÓN: Determinada por Tipo Operación 02XX (independiente de afectación)
-    // - GRAVADO (10-17): Base Imponible + IGV (solo ventas internas)
-    // - EXONERADO (20-21): Solo si NO es exportación (evitar duplicación)
-    // - INAFECTO (30-36): Solo ventas internas
-    //
-    // IMPORTANTE: La columna EXPORTACIÓN se determina ÚNICAMENTE por el
-    // Tipo de Operación SUNAT (02XX), no por el Tipo de Afectación IGV.
-    // ═══════════════════════════════════════════════════════════════════════════
+  const celdasDe = (f) => [
+    f.cuo, f.fechaEmision, f.fechaVencimiento, f.tipoDoc, f.serie, f.numero, f.tipoDocCliente, f.nroDocCliente, f.razonSocial,
+    montoLibro(f.exportacion), montoLibro(f.baseGravada), montoLibro(f.exonerada), montoLibro(f.inafecta), montoLibro(f.igv), montoLibro(f.otrosTributos), montoLibro(f.total),
+    f.tipoCambio ? Number(f.tipoCambio).toFixed(4) : "", f.referencia.fecha || "", f.referencia.tipo, f.referencia.serie, f.referencia.numero, montoLibro(f.porcentajeIgv),
+  ];
+  // Columnas de importes (alineadas a la derecha)
+  const ALINEA_DER = new Set([9, 10, 11, 12, 13, 14, 15, 16, 21]);
 
-    const codigoAfectacionIGV = pf.tipoAfectacionIGV?.codigo || "";
-    const codigoOperacionSunat = pf.tipoOperacionSunat?.codigo || "";
-
-    // EXPORTACIÓN: Determinada por Tipo de Operación SUNAT (códigos 02XX)
-    // Incluye: 0200 (Bienes), 0201-0208 (Servicios)
-    const esExportacion = codigoOperacionSunat.startsWith("02");
-    const valorExportacion = esExportacion ? formatearNumero(totalPEN, 2) : "0.00";
-
-    // BASE IMPONIBLE GRAVADA: Códigos 10-17 (operaciones gravadas con IGV)
-    // Solo aplica para ventas internas (NO exportaciones)
-    const esGravado = ["10", "11", "12", "13", "14", "15", "16", "17"].includes(codigoAfectacionIGV);
-    const baseGravada = esGravado && !esExportacion ? formatearNumero(subtotalPEN, 2) : "0.00";
-
-    // EXONERADO: Códigos 20 (exonerado oneroso) o 21 (exonerado gratuito)
-    // NUNCA debe incluir exportaciones (para evitar duplicación)
-    const esExonerado = ["20", "21"].includes(codigoAfectacionIGV) && !esExportacion;
-    const exonerado = esExonerado ? formatearNumero(subtotalPEN, 2) : "0.00";
-
-    // INAFECTO: Códigos 30-36 (operaciones inafectas)
-    // Solo aplica para ventas internas (NO exportaciones)
-    const esInafecto = ["30", "31", "32", "33", "34", "35", "36"].includes(codigoAfectacionIGV);
-    const inafecto = esInafecto && !esExportacion ? formatearNumero(subtotalPEN, 2) : "0.00";
-
-    // Otros campos del reporte
-    const descuento = formatearNumero(totalDescuentosPEN, 2);
-    const igv = esGravado && !esExportacion ? formatearNumero(totalIGVPEN, 2) : "0.00"; // IGV solo para gravados internos
-    const total = formatearNumero(totalPEN, 2);
-    const moneda = pf.moneda?.codigoSunat || "PEN";
-    // TC efectivo: NC/ND usan TC del doc afectado, FAC/BV el propio (calculado en backend)
-    const tipoCambio = Number(pf.tipoCambioAplicado || pf.tipoCambio || 1).toFixed(3);
-    
-    const esNCND = ["07", "08"].includes(tipoDocCodigo);
-    const fechaDocMod = esNCND && pf.fechaDcmtoAfectoNCND ? formatearFecha(pf.fechaDcmtoAfectoNCND) : "";
-    const tipoDocMod = esNCND && pf.dcmtoAfectoNCND ? pf.dcmtoAfectoNCND.tipoDocumentoFinal?.codigoSunat || "" : "";
-    const serieDocMod = esNCND && pf.dcmtoAfectoNCND ? pf.dcmtoAfectoNCND.numSerieDocFinal || "" : "";
-    const nroDocMod = esNCND && pf.dcmtoAfectoNCND ? pf.dcmtoAfectoNCND.numCorreDocFinal || "" : "";
-    
-    const contratoId = pf.contratoServicioId || "";
-    const detraccion = pf.aplicaDetraccion ? "1" : "";
-    const estadoId = Number(pf.estadoId);
-    const estadoSunat = [95, 96, 97, 98].includes(estadoId) ? "1" : ([47, 99].includes(estadoId) ? "2" : "");
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // ARRAY DE VALORES PARA PDF - REGISTRO DE VENTAS SUNAT (Formato 14.1)
-    // ═══════════════════════════════════════════════════════════════════════════
-    // Orden de columnas tributarias:
-    // - Valor Exportación (40 + 02XX)
-    // - Base Imponible Gravada (10-17)
-    // - Descuento Base Imponible
-    // - IGV (solo gravados)
-    // - Descuento IGV
-    // - Exonerado (20-21, NO exportación)
-    // - Inafecto (30-36)
-    // ═══════════════════════════════════════════════════════════════════════════
-    const values = [
-      periodo, correlativoStr, fechaEmision, fechaVenc, fechaContable, tipoDocCodigo,
-      serie, numero, numero,
-      tipoDocCliente, nroDocCliente, razonSocial,
-      valorExportacion, baseGravada, descuento, igv, "0.00", exonerado, inafecto,
-      total, moneda, tipoCambio, fechaDocMod, tipoDocMod, serieDocMod, nroDocMod,
-      contratoId, detraccion, estadoSunat
-    ];
-
-    xPos = margin;
-    values.forEach((value, i) => {
-      currentPage.drawLine({
-        start: { x: xPos, y: yPos },
-        end: { x: xPos, y: yPos - rowHeight },
-        thickness: 0.3,
-        color: gridColor,
-      });
-
-      currentPage.drawText(String(value), {
-        x: xPos + 1,
-        y: yPos - 6.5,
-        size: 5,
-        font: fontNormal,
-      });
-      xPos += colWidths[i];
+  dibujarCabeceraPagina();
+  for (const f of libro.filas) {
+    if (y - ALTO_FILA < MARGEN + 4) dibujarCabeceraPagina();
+    celdasDe(f).forEach((valor, i) => {
+      const der = ALINEA_DER.has(i);
+      texto(ajustar(valor, anchos[i] - 3), xCol[i] + (der ? 0 : 1.5), y, { alinear: der ? "der" : "izq", ancho: anchos[i] - 1.5 });
     });
+    y -= ALTO_FILA;
+  }
 
-    currentPage.drawLine({
-      start: { x: xPos, y: yPos },
-      end: { x: xPos, y: yPos - rowHeight },
-      thickness: 0.3,
-      color: gridColor,
-    });
+  // Totales: TOTAL GENERAL y TOTAL I.G.V. por tasa (si no caben, pasan a una página nueva con su cabecera)
+  const alto = (2 + libro.porTasa.length) * ALTO_FILA + 14;
+  if (y - alto < MARGEN) dibujarCabeceraPagina();
+  y -= 6;
+  const total = (etiqueta, valores) => {
+    texto(etiqueta, xCol[8], y, { font: negrita, size: 6, alinear: "der", ancho: anchos[8] - 4 });
+    Object.entries(valores).forEach(([col, valor]) => texto(montoLibro(valor), xCol[col], y, { font: negrita, size: 6, alinear: "der", ancho: anchos[col] - 1.5 }));
+    y -= ALTO_FILA + 1;
+  };
+  const t = libro.totales;
+  total("TOTAL GENERAL :", { 9: t.exportacion, 10: t.baseGravada, 11: t.exonerada, 12: t.inafecta, 13: t.igv, 14: t.otrosTributos, 15: t.total });
+  y -= 4;
+  for (const g of libro.porTasa) total(`TOTAL I.G.V. ${g.tasa}`, { 10: g.baseGravada, 13: g.igv, 15: g.total });
 
-    currentPage.drawLine({
-      start: { x: margin, y: yPos - rowHeight },
-      end: { x: xPos, y: yPos - rowHeight },
-      thickness: 0.3,
-      color: gridColor,
-    });
-
-    yPos -= rowHeight;
-    rowIndex++;
-    correlativo++;
-  });
-
-  const pdfBytes = await pdfDoc.save();
-  return new Blob([pdfBytes], { type: "application/pdf" });
+  return new Blob([await pdfDoc.save()], { type: "application/pdf" });
 }

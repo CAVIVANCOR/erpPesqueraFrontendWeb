@@ -25,6 +25,8 @@ export default function LiquidacionesEmbarcacionCard({ novedadPescaConsumoId, no
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [embarcacionAbierta, setEmbarcacionAbierta] = useState(null);
+  // Embarcación para la que se abre una liquidación parcial nueva (se liquida por partes, sin esperar el fin de la novedad)
+  const [parcialNuevaEmbarcacion, setParcialNuevaEmbarcacion] = useState(null);
   // Reporte de la novedad en curso: su definición y los datos ya cargados del servidor
   const [reporte, setReporte] = useState(null);
   const [formato, setFormato] = useState(false);
@@ -68,12 +70,13 @@ export default function LiquidacionesEmbarcacionCard({ novedadPescaConsumoId, no
       <Message
         severity="info"
         style={{ width: "100%", justifyContent: "flex-start", marginBottom: 10 }}
-        text="Cada embarcación se liquida por separado: cubetas × kg por cubeta, precios, egresos de la entrega a rendir, petróleo consumido y katana. Todos los valores se pueden editar y el resultado puede salir negativo."
+        text="Puede liquidar por partes (botón Parcial: las faenas y gastos que marque, para ver su rentabilidad) y al final cerrar la liquidación de cada embarcación, que suma todas las parciales y agrega la katana. Cada embarcación se liquida por separado: cubetas × kg por cubeta, precios, egresos de la entrega a rendir, petróleo consumido y katana. Todos los valores se pueden editar y el resultado puede salir negativo."
       />
       <DataTable value={filas} loading={cargando} size="small" showGridlines dataKey="embarcacionId" emptyMessage="La novedad aún no tiene faenas con embarcación">
         <Column field="embarcacion" header="Embarcación" body={(f) => <strong>{f.embarcacion}</strong>} />
         <Column field="patron" header="Patrón" />
         <Column field="motorista" header="Motorista" />
+        <Column header="Parciales" body={(f) => <span>{f.parciales?.length || 0} <small style={{ color: "#666" }}>({f.faenasPendientes} faena(s) por liquidar)</small></span>} style={{ width: 170 }} />
         <Column header="TM" body={(f) => dinero(f.toneladas, 3)} style={{ textAlign: "right", width: 90 }} />
         <Column header="Utilidad" body={(f) => <span style={rojoSiNegativo(f.utilidad)}>{dinero(f.utilidad)}</span>} style={{ textAlign: "right", width: 120 }} />
         <Column header="Total a pagar" body={(f) => <span style={rojoSiNegativo(f.totalFinal)}>{dinero(f.totalFinal)}</span>} style={{ textAlign: "right", width: 120 }} />
@@ -89,8 +92,31 @@ export default function LiquidacionesEmbarcacionCard({ novedadPescaConsumoId, no
           )}
           style={{ width: 230 }}
         />
-        <Column header="Acciones" body={(f) => <Button type="button" label="Liquidar" icon="pi pi-calculator" size="small" onClick={() => setEmbarcacionAbierta(f.embarcacionId)} />} style={{ width: 120 }} />
+        <Column
+          header="Acciones"
+          body={(f) => (
+            <div style={{ display: "flex", gap: 4 }}>
+              <Button type="button" label="Parcial" icon="pi pi-plus" size="small" severity="help" outlined disabled={readOnly || !f.faenasPendientes} tooltip={f.faenasPendientes ? "Liquida por partes las faenas que marque y muestra su rentabilidad" : "Todas las faenas ya están en liquidaciones parciales"} tooltipOptions={{ position: "top" }} onClick={() => setParcialNuevaEmbarcacion(f.embarcacionId)} />
+              <Button type="button" label="Liquidar" icon="pi pi-calculator" size="small" onClick={() => setEmbarcacionAbierta(f.embarcacionId)} />
+            </div>
+          )}
+          style={{ width: 230 }}
+        />
       </DataTable>
+
+      <LiquidacionEmbarcacionDialog
+        visible={Boolean(parcialNuevaEmbarcacion)}
+        onHide={() => {
+          setParcialNuevaEmbarcacion(null);
+          cargar();
+        }}
+        novedadId={novedadPescaConsumoId}
+        embarcacionId={parcialNuevaEmbarcacion}
+        nuevaParcial
+        toast={toast}
+        readOnly={readOnly}
+        onGuardado={cargar}
+      />
 
       <h4 style={{ margin: "14px 0 6px" }}>Reportes de la novedad</h4>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 8 }}>

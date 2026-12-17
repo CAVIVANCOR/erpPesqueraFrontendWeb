@@ -18,6 +18,8 @@ const BORDE = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style
 
 export async function generarLiquidacionEmbarcacionExcel(calculo) {
   const { ingresos, petroleo, gastos, adelantos, resumen, parametros } = calculo;
+  // Liquidación parcial: se liquida por partes (sin katana ni número); la final las suma y agrega la katana
+  const esParcial = Boolean(calculo.liquidacion?.esParcial);
   const libro = new ExcelJS.Workbook();
   const hoja = libro.addWorksheet("Liquidacion");
   hoja.views = [{ showGridLines: false }];
@@ -50,11 +52,11 @@ export async function generarLiquidacionEmbarcacionExcel(calculo) {
 
   hoja.mergeCells(fila, 1, fila, 7);
   const cab = hoja.getCell(fila, 1);
-  cab.value = `LIQUIDACION DE PESCA TRIPULANTES CONSUMO ${anioLiquidacion(calculo)}`;
+  cab.value = `LIQUIDACION${esParcial ? ` PARCIAL ${calculo.liquidacion.orden}` : ""} DE PESCA TRIPULANTES CONSUMO ${anioLiquidacion(calculo)}`;
   cab.font = { bold: true, size: 13 };
   cab.alignment = { horizontal: "center" };
   fila += 1;
-  escribir(["LIQ. N°", calculo.liquidacion?.numeroLiquidacion || "-"], { negrita: true });
+  escribir(esParcial ? ["PARCIAL N°", calculo.liquidacion.orden] : ["LIQ. N°", calculo.liquidacion?.numeroLiquidacion || "-"], { negrita: true });
   escribir(["EMPRESA", calculo.novedad?.empresa?.razonSocial || ""]);
   escribir(["EMBARCACION", calculo.embarcacion?.nombre || ""], { negrita: true });
   escribir(["FECHA", `MES ${mesLiquidacion(calculo)} ${anioLiquidacion(calculo)}`]);
@@ -96,10 +98,34 @@ export async function generarLiquidacionEmbarcacionExcel(calculo) {
   resumenFila(`PATRON (${ingresos.totalKg} kg x ${parametros.precioxKgCalculoComisionPatron})`, resumen.patron, CELESTE);
   resumenFila("NETO ABONAR PATRON", resumen.patron, CELESTE, true);
   resumenFila("TOTAL POR PAGAR", resumen.totalPorPagar, AMARILLO, true);
-  resumenFila("KATANA", resumen.katana.total);
-  resumenFila("TOTAL", resumen.totalFinal, VERDE, true);
+  if (!esParcial) {
+    resumenFila("KATANA", resumen.katana.total);
+    resumenFila("TOTAL", resumen.totalFinal, VERDE, true);
+  }
   fila += 1;
 
+  // Rentabilidad por faena: ingresos menos petróleo de cada faena (para decidir si cada faena fue rentable)
+  if (calculo.faenas?.length) {
+    titulo("RENTABILIDAD POR FAENA");
+    escribir(["FAENA", "LIQUIDACION", "FECHA", "KG", "INGRESOS", "PETROLEO", "UTILIDAD"], { negrita: true, fondo: CELESTE, borde: true });
+    for (const f of calculo.faenas) {
+      escribir([f.faenaId, f.parcialOrden ? `PARCIAL ${f.parcialOrden}` : esParcial ? "ESTA PARCIAL" : "FINAL", fechaCorta(f.fecha), f.kg, f.ingresos, f.totalPetroleo, f.utilidad], { borde: true, formatos: [null, null, null, FORMATO_KG, FORMATO_DINERO, FORMATO_DINERO, FORMATO_DINERO] });
+    }
+    fila += 1;
+  }
+
+  // Liquidaciones parciales que suma la liquidación final
+  if (!esParcial && calculo.parciales?.length) {
+    titulo("LIQUIDACIONES PARCIALES INCLUIDAS");
+    escribir(["LIQUIDACION", "FECHA", "FAENAS", "INGRESOS", "EGRESOS", "UTILIDAD", "POR PAGAR"], { negrita: true, fondo: CELESTE, borde: true });
+    const filaParcial = (nombre, fecha, faenas, r) => escribir([nombre, fecha, faenas, r.totalIngresos, r.totalEgresos, r.utilidad, r.totalPorPagar], { borde: true, formatos: [null, null, null, FORMATO_DINERO, FORMATO_DINERO, FORMATO_DINERO, FORMATO_DINERO] });
+    for (const p of calculo.parciales) filaParcial(`PARCIAL ${p.orden}`, fechaCorta(p.fechaLiquidacion), `${p.faenaIds.length} faena(s)`, p.resumen);
+    if (calculo.resto) filaParcial("RESTO", "", `${calculo.resto.faenaIds.length} faena(s)`, calculo.resto.resumen);
+    filaParcial("TOTAL", "", "", resumen);
+    fila += 1;
+  }
+
+  if (!esParcial) {
   titulo("KATANA TRIPULANTES");
   const k = resumen.katana;
   escribir(["TN TOTALES", "KG OTORGADOS", "PRECIO / KG", "TOTAL"], { negrita: true, fondo: CELESTE, borde: true });
@@ -112,6 +138,8 @@ export async function generarLiquidacionEmbarcacionExcel(calculo) {
     for (const f of faenasKatana) {
       escribir([`${f.faenaId} - ${fechaCorta(f.fecha)}`, f.kgKatana, f.precioKatana, f.totalKatana], { borde: true, formatos: [null, "#,##0.000", FORMATO_DINERO, FORMATO_DINERO] });
     }
+  }
+
   }
 
   if (calculo.advertencias?.length) {

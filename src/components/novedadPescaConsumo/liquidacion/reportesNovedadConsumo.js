@@ -197,9 +197,61 @@ const armarConsolidado = (d, r) => ({
   ],
 });
 
+/**
+ * Reporte global de las liquidaciones PARCIALES: por embarcación, cada parcial, lo que falta por liquidar en la final y el total (que es la
+ * liquidación final); y la rentabilidad de cada faena (ingresos menos petróleo) para ver cuáles fueron rentables.
+ */
+const armarParciales = (r) => {
+  const columnasLiq = [
+    { titulo: "EMBARCACION", ancho: 2 },
+    { titulo: "LIQUIDACION", ancho: 1.6 },
+    { titulo: "FECHA", ancho: 1.2 },
+    { titulo: "FAENAS", ancho: 2 },
+    { titulo: "INGRESOS", ancho: 1.5, alinear: "der" },
+    { titulo: "EGRESOS", ancho: 1.5, alinear: "der" },
+    { titulo: "UTILIDAD", ancho: 1.5, alinear: "der" },
+    { titulo: "BASE TRIP.", ancho: 1.4, alinear: "der" },
+    { titulo: "MOTORISTA", ancho: 1.3, alinear: "der" },
+    { titulo: "PATRON", ancho: 1.3, alinear: "der" },
+    { titulo: "POR PAGAR", ancho: 1.5, alinear: "der" },
+  ];
+  const fila = (embarcacion, nombre, fecha, faenas, x) => [
+    embarcacion, nombre, fecha, faenas, dinero(x.totalIngresos), dinero(x.totalEgresos), dinero(x.utilidad), dinero(x.baseTripulantes), dinero(x.motorista), dinero(x.patron), dinero(x.totalPorPagar),
+  ];
+  const filas = [];
+  for (const l of r.liquidaciones) {
+    for (const p of l.parciales || []) filas.push(fila(l.embarcacion.nombre, `PARCIAL ${p.orden}`, fechaCorta(p.fechaLiquidacion), p.faenaIds.join(", "), p.resumen));
+    if (l.resto?.faenaIds.length || l.resto?.cantidadMovimientos) filas.push(fila(l.embarcacion.nombre, "RESTO (FINAL)", "", l.resto.faenaIds.join(", "), l.resto.resumen));
+    filas.push(fila(l.embarcacion.nombre, "TOTAL EMBARCACION", "", "", l.resumen));
+  }
+  const faenas = r.liquidaciones.flatMap((l) => (l.faenas || []).map((f) => ({ ...f, embarcacion: l.embarcacion.nombre })));
+  return {
+    ...base(r.novedad, "LIQUIDACIONES PARCIALES Y RENTABILIDAD POR FAENA"),
+    secciones: [
+      { titulo: "Liquidaciones parciales y total por embarcación (la suma es la liquidación final; la katana se agrega solo en la final)", columnas: columnasLiq, filas },
+      {
+        titulo: "Rentabilidad por faena (ingresos menos petróleo)",
+        columnas: [
+          { titulo: "EMBARCACION", ancho: 2 },
+          { titulo: "FAENA", ancho: 1 },
+          { titulo: "FECHA", ancho: 1.2 },
+          { titulo: "LIQUIDACION", ancho: 1.6 },
+          { titulo: "KG", ancho: 1.3, alinear: "der" },
+          { titulo: "INGRESOS", ancho: 1.5, alinear: "der" },
+          { titulo: "PETROLEO", ancho: 1.5, alinear: "der" },
+          { titulo: "UTILIDAD", ancho: 1.5, alinear: "der" },
+        ],
+        filas: faenas.map((f) => [f.embarcacion, String(f.faenaId), fechaCorta(f.fecha), f.parcialOrden ? `PARCIAL ${f.parcialOrden}` : "FINAL", dinero(f.kg, 1), dinero(f.ingresos), dinero(f.totalPetroleo), dinero(f.utilidad)]),
+        totales: ["TOTAL", "", "", "", dinero(sumar(faenas, "kg"), 1), dinero(sumar(faenas, "ingresos")), dinero(sumar(faenas, "totalPetroleo")), dinero(sumar(faenas, "utilidad"))],
+      },
+    ],
+  };
+};
+
 /** Reportes de la tarjeta de la novedad. `cargar(novedadId)` trae los datos del servidor y devuelve la definición para los generadores. */
 export const REPORTES_NOVEDAD_CONSUMO = [
   { id: "resumen", label: "Resumen de Liquidaciones", icon: "pi pi-table", severity: "info", tooltip: "Todas las embarcaciones de la novedad lado a lado", cargar: async (id) => armarResumen(await getResumenLiquidacionesNovedad(id)) },
+  { id: "parciales", label: "Liquidaciones Parciales", icon: "pi pi-list", severity: "contrast", tooltip: "Cada liquidación parcial por embarcación, lo que falta liquidar y la rentabilidad de cada faena", cargar: async (id) => armarParciales(await getResumenLiquidacionesNovedad(id)) },
   { id: "pesca", label: "Reporte de Pesca", icon: "pi pi-chart-bar", severity: "success", tooltip: "Calas y descargas de la novedad", cargar: async (id) => armarReportePesca(await getDatosReportesNovedad(id)) },
   { id: "distribucion", label: "Distribución", icon: "pi pi-chart-pie", severity: "help", tooltip: "Ingresos, egresos y reparto por embarcación", cargar: async (id) => armarDistribucion(await getResumenLiquidacionesNovedad(id)) },
   { id: "comisionesPMM", label: "Comisiones Patrón y Motorista", icon: "pi pi-star", severity: "warning", tooltip: "Comisión del patrón y del motorista de cada embarcación", cargar: async (id) => armarComisionesPMM(await getResumenLiquidacionesNovedad(id)) },

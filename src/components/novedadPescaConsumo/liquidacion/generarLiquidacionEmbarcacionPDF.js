@@ -28,6 +28,8 @@ export async function generarLiquidacionEmbarcacionPDF(calculo) {
   const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const logo = await incrustarLogo(pdfDoc, calculo.novedad?.empresa);
   const { ingresos, petroleo, gastos, adelantos, resumen, parametros } = calculo;
+  // Liquidación parcial: se liquida por partes (sin katana ni número); la final las suma y agrega la katana
+  const esParcial = Boolean(calculo.liquidacion?.esParcial);
 
   let page = pdfDoc.addPage(A4);
   let y = A4[1] - M;
@@ -67,9 +69,9 @@ export async function generarLiquidacionEmbarcacionPDF(calculo) {
     page.drawImage(logo, { x: M, y: y - d.height * escala, width: d.width * escala, height: d.height * escala });
   }
   caja(M + 100, y, ANCHO - 100, 16, BANDA, false);
-  texto(`LIQUIDACION DE PESCA TRIPULANTES CONSUMO ${anioLiquidacion(calculo)}`, M + 100, y - 11.5, { size: 10, negrita: true, alinear: "centro", ancho: ANCHO - 100 });
+  texto(`LIQUIDACION${esParcial ? ` PARCIAL ${calculo.liquidacion.orden}` : ""} DE PESCA TRIPULANTES CONSUMO ${anioLiquidacion(calculo)}`, M + 100, y - 11.5, { size: 10, negrita: true, alinear: "centro", ancho: ANCHO - 100 });
   y -= 24;
-  texto(`LIQ. N° ${calculo.liquidacion?.numeroLiquidacion || "-"}`, M, y - 8, { size: 9, negrita: true, color: AZUL, alinear: "der", ancho: ANCHO });
+  texto(esParcial ? `PARCIAL N° ${calculo.liquidacion.orden}` : `LIQ. N° ${calculo.liquidacion?.numeroLiquidacion || "-"}`, M, y - 8, { size: 9, negrita: true, color: AZUL, alinear: "der", ancho: ANCHO });
   y -= 22;
 
   const dato = (etiqueta, valor, { rojo = false } = {}) => {
@@ -175,11 +177,71 @@ export async function generarLiquidacionEmbarcacionPDF(calculo) {
   filaResumen("NETO ABONAR PATRON", resumen.patron, { negrita: true, relleno: CELESTE });
   y -= 8;
   filaResumen("TOTAL POR PAGAR", resumen.totalPorPagar, { negrita: true, relleno: AMARILLO });
-  filaResumen("KATANA", resumen.katana.total);
-  filaResumen("TOTAL", resumen.totalFinal, { negrita: true, relleno: VERDE });
+  if (!esParcial) {
+    filaResumen("KATANA", resumen.katana.total);
+    filaResumen("TOTAL", resumen.totalFinal, { negrita: true, relleno: VERDE });
+  }
   y -= 10;
 
-  // ── KATANA ──
+  // ── Tabla de ancho libre para el detalle por faena y por liquidación parcial ──
+  const tabla = (columnas, filas, { totales = null } = {}) => {
+    const dibujar = (celdas, { negrita = false, relleno = null } = {}) => {
+      asegurar(15);
+      if (relleno) caja(M, y + 2, ANCHO, 13, relleno, false);
+      let x = M;
+      columnas.forEach((c, i) => {
+        texto(celdas[i], x + 3, y - 7, { size: 8, negrita, alinear: c.a, ancho: c.w - 6 });
+        x += c.w;
+      });
+      y -= 13;
+    };
+    dibujar(columnas.map((c) => c.t), { negrita: true, relleno: CELESTE });
+    filas.forEach((f) => dibujar(f));
+    if (totales) dibujar(totales, { negrita: true, relleno: BANDA });
+    y -= 8;
+  };
+
+  // ── RENTABILIDAD POR FAENA: ingresos menos petróleo de cada faena (para decidir si cada faena fue rentable) ──
+  if (calculo.faenas?.length) {
+    banda("RENTABILIDAD POR FAENA");
+    const total = (campo) => calculo.faenas.reduce((suma, f) => suma + Number(f[campo] || 0), 0);
+    tabla(
+      [
+        { t: "FAENA", w: 45, a: "izq" },
+        { t: "FECHA", w: 55, a: "izq" },
+        { t: "LIQUIDACION", w: 80, a: "izq" },
+        { t: "KG", w: 75, a: "der" },
+        { t: "INGRESOS", w: 90, a: "der" },
+        { t: "PETROLEO", w: 85, a: "der" },
+        { t: "UTILIDAD", w: 85, a: "der" },
+      ],
+      calculo.faenas.map((f) => [String(f.faenaId), fechaCorta(f.fecha), f.parcialOrden ? `PARCIAL ${f.parcialOrden}` : esParcial ? "ESTA PARCIAL" : "FINAL", dinero(f.kg, 1), dinero(f.ingresos), dinero(f.totalPetroleo), dinero(f.utilidad)]),
+      { totales: ["TOTAL", "", "", dinero(total("kg"), 1), dinero(total("ingresos")), dinero(total("totalPetroleo")), dinero(total("utilidad"))] },
+    );
+  }
+
+  // ── LIQUIDACIONES PARCIALES que suma la liquidación final ──
+  if (!esParcial && calculo.parciales?.length) {
+    banda("LIQUIDACIONES PARCIALES INCLUIDAS");
+    const filasParciales = calculo.parciales.map((p) => [`PARCIAL ${p.orden}`, fechaCorta(p.fechaLiquidacion), `${p.faenaIds.length} faena(s)`, dinero(p.resumen.totalIngresos), dinero(p.resumen.totalEgresos), dinero(p.resumen.utilidad), dinero(p.resumen.totalPorPagar)]);
+    if (calculo.resto) filasParciales.push(["RESTO", "", `${calculo.resto.faenaIds.length} faena(s)`, dinero(calculo.resto.resumen.totalIngresos), dinero(calculo.resto.resumen.totalEgresos), dinero(calculo.resto.resumen.utilidad), dinero(calculo.resto.resumen.totalPorPagar)]);
+    tabla(
+      [
+        { t: "LIQUIDACION", w: 75, a: "izq" },
+        { t: "FECHA", w: 55, a: "izq" },
+        { t: "FAENAS", w: 75, a: "izq" },
+        { t: "INGRESOS", w: 90, a: "der" },
+        { t: "EGRESOS", w: 85, a: "der" },
+        { t: "UTILIDAD", w: 70, a: "der" },
+        { t: "POR PAGAR", w: 65, a: "der" },
+      ],
+      filasParciales,
+      { totales: ["TOTAL", "", "", dinero(resumen.totalIngresos), dinero(resumen.totalEgresos), dinero(resumen.utilidad), dinero(resumen.totalPorPagar)] },
+    );
+  }
+
+  // ── KATANA (premio final de la embarcación: solo en la liquidación final) ──
+  if (!esParcial) {
   banda("KATANA TRIPULANTES");
   asegurar(60);
   const k = resumen.katana;
@@ -208,6 +270,7 @@ export async function generarLiquidacionEmbarcacionPDF(calculo) {
       filaKatana([`${f.faenaId} - ${fechaCorta(f.fecha)}`, dinero(f.kgKatana, 3), dinero(f.precioKatana), dinero(f.totalKatana)]);
     }
     y -= 8;
+  }
   }
 
   if (calculo.advertencias?.length) {
