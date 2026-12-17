@@ -198,6 +198,18 @@ export async function generarLiquidacionEmbarcacionPDF(calculo) {
   texto(k.rango ? `Rango de katana aplicado: de ${dinero(k.rango.inicial, 0)} a ${dinero(k.rango.final, 0)} TN` : "Las TN de la embarcación no caen en ningún rango de katana: no se otorga.", M, y - 8, { size: 8, color: GRIS });
   y -= 18;
 
+  // Detalle de la katana por faena: los kg del rango se reparten según lo descargado en cada faena y cada una se valoriza a su precio
+  const faenasKatana = (calculo.faenas || []).filter((f) => f.kgKatana > 0);
+  if (faenasKatana.length > 0) {
+    asegurar(30);
+    filaKatana(["FAENA (FECHA)", "KG DE KATANA", "PRECIO / KG", "TOTAL"], true, CELESTE);
+    for (const f of faenasKatana) {
+      asegurar(14);
+      filaKatana([`${f.faenaId} - ${fechaCorta(f.fecha)}`, dinero(f.kgKatana, 3), dinero(f.precioKatana), dinero(f.totalKatana)]);
+    }
+    y -= 8;
+  }
+
   if (calculo.advertencias?.length) {
     asegurar(14 + calculo.advertencias.length * 10);
     texto("OBSERVACIONES DEL CÁLCULO", M, y, { size: 8, negrita: true, color: ROJO });

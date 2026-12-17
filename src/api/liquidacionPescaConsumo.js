@@ -20,7 +20,7 @@ export const getResumenLiquidacionesNovedad = (novedadId) => get(`/novedad/${nov
 export const getDatosReportesNovedad = (novedadId) => get(`/novedad/${novedadId}/datos-reportes`);
 /** Liquidación de una embarcación (guardada o con los valores por defecto). */
 export const getLiquidacionEmbarcacion = (novedadId, embarcacionId) => get(`/novedad/${novedadId}/embarcacion/${embarcacionId}`);
-/** Recalcula con los valores en edición, sin guardar. Body: { numeroLiquidacion, fechaLiquidacion, observaciones, parametros, lineas }. */
+/** Recalcula con los valores en edición, sin guardar. Body: { numeroLiquidacion, fechaLiquidacion, observaciones, parametros, lineas, faenas: [{ faenaId, precioGalonPetroleo, precioKatanaPorKg }] }. */
 export const calcularLiquidacionEmbarcacion = async (novedadId, embarcacionId, edicion) =>
   (await axios.post(`${API_URL}/novedad/${novedadId}/embarcacion/${embarcacionId}/calcular`, edicion, { headers: headers() })).data;
 export const guardarLiquidacionEmbarcacion = async (novedadId, embarcacionId, datos) =>

@@ -105,6 +105,14 @@ export async function generarLiquidacionEmbarcacionExcel(calculo) {
   escribir(["TN TOTALES", "KG OTORGADOS", "PRECIO / KG", "TOTAL"], { negrita: true, fondo: CELESTE, borde: true });
   escribir([k.tnTotal, k.kg, k.precioPorKg, k.total], { borde: true, formatos: ["#,##0.000", FORMATO_ENTERO, FORMATO_DINERO, FORMATO_DINERO] });
   escribir([k.rango ? `Rango aplicado: de ${k.rango.inicial} a ${k.rango.final} TN` : "Sin rango de katana para estas TN"]);
+  // Detalle por faena: los kg del rango se reparten según lo descargado en cada faena y cada una se valoriza a su precio
+  const faenasKatana = (calculo.faenas || []).filter((f) => f.kgKatana > 0);
+  if (faenasKatana.length > 0) {
+    escribir(["FAENA (FECHA)", "KG DE KATANA", "PRECIO / KG", "TOTAL"], { negrita: true, fondo: CELESTE, borde: true });
+    for (const f of faenasKatana) {
+      escribir([`${f.faenaId} - ${fechaCorta(f.fecha)}`, f.kgKatana, f.precioKatana, f.totalKatana], { borde: true, formatos: [null, "#,##0.000", FORMATO_DINERO, FORMATO_DINERO] });
+    }
+  }
 
   if (calculo.advertencias?.length) {
     fila += 1;

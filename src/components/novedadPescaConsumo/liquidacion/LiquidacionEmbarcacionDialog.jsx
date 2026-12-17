@@ -28,8 +28,8 @@ const PARAMETROS = [
   { clave: "cantPersonalCalcComisionMotorista", etiqueta: "Cantidad de personal (motorista)", decimales: 2 },
   { clave: "cantDivisoriaCalcComisionMotorista", etiqueta: "Divisor del motorista", decimales: 2 },
   { clave: "precioxKgCalculoComisionPatron", etiqueta: "Precio por kg del patrón (S/)", decimales: 2 },
-  { clave: "precioKatanaPorKg", etiqueta: "Precio por kg de la katana (S/)", decimales: 2 },
-  { clave: "precioGalonPetroleo", etiqueta: "Precio del galón de petróleo (S/)", decimales: 2, vacio: "El de cada faena" },
+  { clave: "precioKatanaPorKg", etiqueta: "Precio por kg de la katana para TODAS las faenas (S/)", decimales: 2 },
+  { clave: "precioGalonPetroleo", etiqueta: "Precio del galón para TODAS las faenas (S/)", decimales: 2, vacio: "El de cada faena" },
 ];
 const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 4, fontSize: "0.85rem" };
 const rojoSiNegativo = (valor) => ({ color: Number(valor) < 0 ? "#c0392b" : undefined, fontWeight: "bold" });
@@ -44,6 +44,8 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
   // Solo lo que el usuario editó: lo demás sigue el valor por defecto (descarga, faena o novedad)
   const [parametrosEdit, setParametrosEdit] = useState({});
   const [lineasEdit, setLineasEdit] = useState({});
+  // Precios por faena (petróleo y katana) que el usuario editó: { faenaId: { precioGalonPetroleo, precioKatanaPorKg } }
+  const [faenasEdit, setFaenasEdit] = useState({});
   const [sucio, setSucio] = useState(false);
   const [formato, setFormato] = useState(false);
   const [verPdf, setVerPdf] = useState(false);
@@ -58,6 +60,7 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
     observaciones,
     parametros: parametrosEdit,
     lineas: Object.entries(lineasEdit).map(([descargaId, valores]) => ({ descargaId, ...valores })),
+    faenas: Object.entries(faenasEdit).map(([faenaId, valores]) => ({ faenaId, ...valores })),
   });
 
   const aplicarCalculo = (c) => {
@@ -71,6 +74,13 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
         c.ingresos.lineas
           .filter((l) => Object.values(l.editado).some(Boolean))
           .map((l) => [String(l.descargaId), Object.fromEntries(Object.entries(l.editado).filter(([, e]) => e).map(([campo]) => [campo, l[campo]]))]),
+      ),
+    );
+    setFaenasEdit(
+      Object.fromEntries(
+        (c.faenas || [])
+          .filter((f) => Object.values(f.editado).some(Boolean))
+          .map((f) => [String(f.faenaId), Object.fromEntries(Object.entries(f.editado).filter(([, e]) => e).map(([campo]) => [campo, campo === "precioGalonPetroleo" ? f.precioGalon : f.precioKatana]))]),
       ),
     );
     setSucio(false);
@@ -99,7 +109,7 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
       }
     }, 450);
     return () => clearTimeout(espera);
-  }, [parametrosEdit, lineasEdit, numero, fecha]);
+  }, [parametrosEdit, lineasEdit, faenasEdit, numero, fecha]);
 
   const editarParametro = (clave, valor) => {
     setSucio(true);
@@ -118,6 +128,25 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
       else linea[campo] = valor;
       const siguiente = { ...previo, [descargaId]: linea };
       if (Object.keys(linea).length === 0) delete siguiente[descargaId];
+      return siguiente;
+    });
+  };
+  const editarFaena = (faenaId, campo, valor) => {
+    setSucio(true);
+    setFaenasEdit((previo) => {
+      const faena = { ...(previo[faenaId] || {}) };
+      if (valor === null || valor === undefined) delete faena[campo];
+      else faena[campo] = valor;
+      const siguiente = { ...previo, [faenaId]: faena };
+      if (Object.keys(faena).length === 0) delete siguiente[faenaId];
+      return siguiente;
+    });
+  };
+  const restaurarFaena = (faenaId) => {
+    setSucio(true);
+    setFaenasEdit((previo) => {
+      const siguiente = { ...previo };
+      delete siguiente[faenaId];
       return siguiente;
     });
   };
@@ -173,6 +202,19 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
       min={0}
       disabled={readOnly}
       inputStyle={{ width: "100%", textAlign: "right", background: lineasEdit[String(l.descargaId)]?.[campo] !== undefined ? "#fff9c4" : undefined }}
+      style={{ width: "100%" }}
+    />
+  );
+
+  const celdaPrecioFaena = (f, campo, valorActual) => (
+    <InputNumber
+      value={faenasEdit[String(f.faenaId)]?.[campo] ?? valorActual}
+      onValueChange={(e) => editarFaena(String(f.faenaId), campo, e.value)}
+      minFractionDigits={0}
+      maxFractionDigits={2}
+      min={0}
+      disabled={readOnly}
+      inputStyle={{ width: "100%", textAlign: "right", background: faenasEdit[String(f.faenaId)]?.[campo] !== undefined ? "#fff9c4" : undefined }}
       style={{ width: "100%" }}
     />
   );
@@ -239,12 +281,28 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
           </div>
 
           <h4 style={{ margin: "12px 0 6px" }}>Egresos</h4>
-          <DataTable value={calculo.petroleo.lineas} size="small" showGridlines emptyMessage="Sin consumo de petróleo en las faenas (se registra en cada faena)" header={<strong>Petróleo consumido (cada faena; su consumo se edita en la faena)</strong>}>
-            <Column header="Fecha" body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} />
-            <Column field="faenaId" header="Faena" style={{ width: 80 }} />
-            <Column header="Galones" body={(l) => dinero(l.galones)} style={{ textAlign: "right" }} />
-            <Column header="Precio del galón" body={(l) => dinero(l.precioGalon)} style={{ textAlign: "right" }} />
-            <Column header="Total" body={(l) => dinero(l.total)} style={{ textAlign: "right" }} />
+          <DataTable
+            value={calculo.faenas || []}
+            size="small"
+            showGridlines
+            dataKey="faenaId"
+            emptyMessage="La embarcación no tiene faenas en esta novedad"
+            header={<strong>Precios por faena: petróleo consumido y katana (el consumo se edita en la faena; el precio, aquí)</strong>}
+          >
+            <Column header="Fecha" body={(f) => fechaCorta(f.fecha)} style={{ width: 80 }} />
+            <Column field="faenaId" header="Faena" style={{ width: 70 }} />
+            <Column header="Kg descargados" body={(f) => dinero(f.kg, 1)} style={{ textAlign: "right", width: 110 }} />
+            <Column header="Galones" body={(f) => dinero(f.galones)} style={{ textAlign: "right", width: 90 }} />
+            <Column header="Precio del galón" body={(f) => celdaPrecioFaena(f, "precioGalonPetroleo", f.precioGalon)} style={{ width: 120 }} />
+            <Column header="Petróleo (S/)" body={(f) => dinero(f.totalPetroleo)} style={{ textAlign: "right", width: 110 }} />
+            <Column header="Kg de katana" body={(f) => dinero(f.kgKatana, 3)} style={{ textAlign: "right", width: 110 }} />
+            <Column header="Precio kg katana" body={(f) => celdaPrecioFaena(f, "precioKatanaPorKg", f.precioKatana)} style={{ width: 120 }} />
+            <Column header="Katana (S/)" body={(f) => dinero(f.totalKatana)} style={{ textAlign: "right", width: 110 }} />
+            <Column
+              header=""
+              body={(f) => (faenasEdit[String(f.faenaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip={`Volver a los precios por defecto de la faena (galón ${dinero(f.precioGalonDefecto)}; katana ${dinero(f.precioKatanaDefecto)})`} onClick={() => restaurarFaena(String(f.faenaId))} /> : null)}
+              style={{ width: 50 }}
+            />
           </DataTable>
           <DataTable value={calculo.gastos.lineas} size="small" showGridlines style={{ marginTop: 8 }} emptyMessage="Sin gastos marcados para la liquidación de tripulantes en las entregas a rendir" header={<strong>Gastos de la entrega a rendir (marcados y validados por Tesorería)</strong>}>
             <Column header="Fecha" body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} />
