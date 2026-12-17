@@ -49,6 +49,12 @@ const PARAMETROS = [
 ];
 const etiqueta = { display: "block", fontWeight: "bold", marginBottom: 4, fontSize: "0.85rem" };
 const rojoSiNegativo = (valor) => ({ color: Number(valor) < 0 ? "#c0392b" : undefined, fontWeight: "bold" });
+// Columnas numéricas: título, cuerpo y subtotal alineados a la derecha
+const NUM = { alignHeader: "right", bodyStyle: { textAlign: "right" }, footerStyle: { textAlign: "right" } };
+const suma = (lista, campo) => (lista || []).reduce((total, fila) => total + Number(fila[campo] || 0), 0);
+const subtotal = (valor, decimales = 2) => <strong style={rojoSiNegativo(valor)}>{dinero(valor, decimales)}</strong>;
+// Aspecto común de todas las tablas de la liquidación: cuadrícula, filas alternas y orden por columna
+const TABLA = { size: "small", showGridlines: true, stripedRows: true, removableSort: true };
 
 export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadId, embarcacionId, parcialId = null, nuevaParcial = false, toast, readOnly = false, onGuardado }) {
   const esParcial = Boolean(parcialId) || nuevaParcial;
@@ -70,6 +76,8 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
   const [faenasSel, setFaenasSel] = useState([]);
   const [movsSel, setMovsSel] = useState([]);
   const [parcialAbierta, setParcialAbierta] = useState(null);
+  // Se incrementa al vaciar un campo: fuerza a mostrar de nuevo el valor por defecto (un input controlado no se redibuja si su valor no cambió)
+  const [reinicios, setReinicios] = useState(0);
   const [sucio, setSucio] = useState(false);
   const [formato, setFormato] = useState(false);
   const [verPdf, setVerPdf] = useState(false);
@@ -159,6 +167,13 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
     return () => clearTimeout(espera);
   }, [parametrosEdit, lineasEdit, faenasEdit, faenasSel, movsSel, numero, fecha]);
 
+  // Al salir de un campo vacío se vuelve al valor por defecto y se muestra (no queda en blanco con un valor oculto detrás)
+  const alSalir = (evento, hayEdicion, restaurar) => {
+    if (hayEdicion && (evento.target.value === "" || evento.target.value === null)) {
+      restaurar();
+      setReinicios((r) => r + 1);
+    }
+  };
   const editarParametro = (clave, valor) => {
     setSucio(true);
     setParametrosEdit((previo) => {
@@ -287,36 +302,46 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
   const nombreBase = calculo ? nombreArchivo(esParcial ? "liquidacion_parcial_consumo" : "liquidacion_consumo", calculo.embarcacion.nombre, esParcial ? calculo.liquidacion.orden : calculo.liquidacion.numeroLiquidacion) : "liquidacion_consumo";
   // En la final, lo que ya liquidó una parcial se muestra pero se edita en esa parcial
   const duenioParcial = (fila) => (!esParcial && fila.liquidacionId ? <Tag value={`Parcial ${fila.parcialOrden}`} severity="info" /> : null);
-  const celdaEditable = (l, campo, decimales) =>
-    !esParcial && l.liquidacionId ? (
-      <span style={{ display: "block", textAlign: "right" }}>{dinero(l[campo], decimales)}</span>
-    ) : (
+  // Celda editable de una descarga: muestra siempre el valor vigente (el editado o el de la descarga). Vaciarla vuelve al valor de la descarga.
+  const celdaEditable = (l, campo, decimales) => {
+    if (!esParcial && l.liquidacionId) return <span style={{ display: "block", textAlign: "right" }}>{dinero(l[campo], decimales)}</span>;
+    const editado = lineasEdit[String(l.descargaId)]?.[campo];
+    return (
       <InputNumber
-        value={lineasEdit[String(l.descargaId)]?.[campo] ?? l[campo]}
-        onValueChange={(e) => editarLinea(String(l.descargaId), campo, e.value)}
+        key={`${l.descargaId}-${campo}-${reinicios}`}
+        value={editado ?? l[campo]}
+        onValueChange={(e) => e.value !== null && e.value !== undefined && editarLinea(String(l.descargaId), campo, e.value)}
+        onBlur={(e) => alSalir(e, editado !== undefined, () => editarLinea(String(l.descargaId), campo, null))}
         minFractionDigits={0}
         maxFractionDigits={decimales}
         min={0}
         disabled={readOnly}
-        inputStyle={{ width: "100%", textAlign: "right", background: lineasEdit[String(l.descargaId)]?.[campo] !== undefined ? "#fff9c4" : undefined }}
+        tooltip={editado !== undefined ? `Editado. Valor de la descarga: ${dinero(l.defecto?.[campo], decimales)}` : "Valor de la descarga (puede cambiarlo)"}
+        tooltipOptions={{ position: "top" }}
+        inputStyle={{ width: "100%", textAlign: "right", background: editado !== undefined ? "#fff9c4" : undefined }}
         style={{ width: "100%" }}
       />
     );
-  const celdaPrecioFaena = (f, campo, valorActual, editable = true) =>
-    !editable ? (
-      <span style={{ display: "block", textAlign: "right" }}>{dinero(valorActual)}</span>
-    ) : (
+  };
+  // Precio por faena (galón o katana): igual que la celda anterior, vaciarlo vuelve al precio por defecto de la faena
+  const celdaPrecioFaena = (f, campo, valorActual, editable = true) => {
+    if (!editable) return <span style={{ display: "block", textAlign: "right" }}>{dinero(valorActual)}</span>;
+    const editado = faenasEdit[String(f.faenaId)]?.[campo];
+    return (
       <InputNumber
-        value={faenasEdit[String(f.faenaId)]?.[campo] ?? valorActual}
-        onValueChange={(e) => editarFaena(String(f.faenaId), campo, e.value)}
+        key={`${f.faenaId}-${campo}-${reinicios}`}
+        value={editado ?? valorActual}
+        onValueChange={(e) => e.value !== null && e.value !== undefined && editarFaena(String(f.faenaId), campo, e.value)}
+        onBlur={(e) => alSalir(e, editado !== undefined, () => editarFaena(String(f.faenaId), campo, null))}
         minFractionDigits={0}
         maxFractionDigits={2}
         min={0}
         disabled={readOnly}
-        inputStyle={{ width: "100%", textAlign: "right", background: faenasEdit[String(f.faenaId)]?.[campo] !== undefined ? "#fff9c4" : undefined }}
+        inputStyle={{ width: "100%", textAlign: "right", background: editado !== undefined ? "#fff9c4" : undefined }}
         style={{ width: "100%" }}
       />
     );
+  };
 
   const titulo = calculo
     ? esParcial
@@ -342,8 +367,7 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
             <div className="field col-12 md:col-6">
               <DataTable
                 value={disponibles.faenas}
-                size="small"
-                showGridlines
+                {...TABLA}
                 dataKey="id"
                 selectionMode="checkbox"
                 selection={disponibles.faenas.filter((f) => faenasSel.includes(String(f.id)))}
@@ -352,18 +376,17 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
                 header={<strong>Faenas que entran en esta liquidación</strong>}
               >
                 <Column selectionMode="multiple" style={{ width: 40 }} />
-                <Column field="id" header="Faena" style={{ width: 70 }} />
-                <Column header="Fecha" body={(f) => fechaCorta(f.fecha)} style={{ width: 80 }} />
-                <Column field="especie" header="Especie" />
-                <Column header="TM" body={(f) => dinero(f.toneladas, 3)} style={{ textAlign: "right", width: 80 }} />
-                <Column header="Galones" body={(f) => dinero(f.galones)} style={{ textAlign: "right", width: 80 }} />
+                <Column field="id" header="Faena" sortable style={{ width: 80 }} />
+                <Column field="fecha" header="Fecha" sortable body={(f) => fechaCorta(f.fecha)} style={{ width: 90 }} footer={<strong>TOTAL</strong>} />
+                <Column field="especie" header="Especie" sortable />
+                <Column field="toneladas" header="TM" sortable body={(f) => dinero(f.toneladas, 3)} style={{ width: 100 }} {...NUM} footer={subtotal(suma(disponibles.faenas, "toneladas"), 3)} />
+                <Column field="galones" header="Galones" sortable body={(f) => dinero(f.galones)} style={{ width: 100 }} {...NUM} footer={subtotal(suma(disponibles.faenas, "galones"))} />
               </DataTable>
             </div>
             <div className="field col-12 md:col-6">
               <DataTable
                 value={disponibles.movimientos}
-                size="small"
-                showGridlines
+                {...TABLA}
                 dataKey="id"
                 selectionMode="checkbox"
                 selection={disponibles.movimientos.filter((m) => movsSel.includes(String(m.id)))}
@@ -372,10 +395,10 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
                 header={<strong>Gastos y adelantos que entran en esta liquidación</strong>}
               >
                 <Column selectionMode="multiple" style={{ width: 40 }} />
-                <Column header="Fecha" body={(m) => fechaCorta(m.fecha)} style={{ width: 80 }} />
-                <Column header="Tipo" body={(m) => <Tag value={m.esAdelanto ? "ADELANTO" : "GASTO"} severity={m.esAdelanto ? "warning" : "info"} />} style={{ width: 100 }} />
-                <Column field="concepto" header="Concepto" />
-                <Column header="Monto (S/)" body={(m) => dinero(m.monto)} style={{ textAlign: "right", width: 100 }} />
+                <Column field="fecha" header="Fecha" sortable body={(m) => fechaCorta(m.fecha)} style={{ width: 90 }} footer={<strong>TOTAL</strong>} />
+                <Column field="esAdelanto" header="Tipo" sortable body={(m) => <Tag value={m.esAdelanto ? "ADELANTO" : "GASTO"} severity={m.esAdelanto ? "warning" : "info"} />} style={{ width: 110 }} />
+                <Column field="concepto" header="Concepto" sortable />
+                <Column field="monto" header="Monto (S/)" sortable body={(m) => dinero(m.monto)} style={{ width: 120 }} {...NUM} footer={subtotal(suma(disponibles.movimientos, "monto"))} />
               </DataTable>
             </div>
           </div>
@@ -405,15 +428,15 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
           {!esParcial && (
             <>
               <h4 style={{ margin: "8px 0" }}>Liquidaciones parciales <small style={{ color: "#666", fontWeight: "normal" }}>(se suman en esta liquidación final)</small></h4>
-              <DataTable value={calculo.parciales || []} size="small" showGridlines dataKey="id" emptyMessage="Aún no hay liquidaciones parciales: puede liquidar por partes las faenas que marque y ver su rentabilidad antes de cerrar la novedad">
-                <Column header="Parcial" body={(p) => <strong>{p.orden}</strong>} style={{ width: 70 }} />
-                <Column header="Fecha" body={(p) => fechaCompleta(p.fechaLiquidacion)} style={{ width: 100 }} />
+              <DataTable value={calculo.parciales || []} {...TABLA} dataKey="id" emptyMessage="Aún no hay liquidaciones parciales: puede liquidar por partes las faenas que marque y ver su rentabilidad antes de cerrar la novedad">
+                <Column field="orden" header="Parcial" sortable body={(p) => <strong>{p.orden}</strong>} style={{ width: 80 }} footer={<strong>TOTAL</strong>} />
+                <Column field="fechaLiquidacion" header="Fecha" sortable body={(p) => fechaCompleta(p.fechaLiquidacion)} style={{ width: 110 }} />
                 <Column header="Faenas" body={(p) => p.faenaIds.join(", ")} />
-                <Column header="TM" body={(p) => dinero(p.toneladas, 3)} style={{ textAlign: "right", width: 90 }} />
-                <Column header="Ingresos" body={(p) => dinero(p.resumen.totalIngresos)} style={{ textAlign: "right", width: 110 }} />
-                <Column header="Egresos" body={(p) => dinero(p.resumen.totalEgresos)} style={{ textAlign: "right", width: 110 }} />
-                <Column header="Utilidad" body={(p) => <span style={rojoSiNegativo(p.resumen.utilidad)}>{dinero(p.resumen.utilidad)}</span>} style={{ textAlign: "right", width: 110 }} />
-                <Column header="Por pagar" body={(p) => <span style={rojoSiNegativo(p.resumen.totalPorPagar)}>{dinero(p.resumen.totalPorPagar)}</span>} style={{ textAlign: "right", width: 110 }} />
+                <Column field="toneladas" header="TM" sortable body={(p) => dinero(p.toneladas, 3)} style={{ width: 100 }} {...NUM} footer={subtotal(suma(calculo.parciales, "toneladas"), 3)} />
+                <Column field="resumen.totalIngresos" header="Ingresos" sortable body={(p) => dinero(p.resumen.totalIngresos)} style={{ width: 120 }} {...NUM} footer={subtotal((calculo.parciales || []).reduce((t, p) => t + p.resumen.totalIngresos, 0))} />
+                <Column field="resumen.totalEgresos" header="Egresos" sortable body={(p) => dinero(p.resumen.totalEgresos)} style={{ width: 120 }} {...NUM} footer={subtotal((calculo.parciales || []).reduce((t, p) => t + p.resumen.totalEgresos, 0))} />
+                <Column field="resumen.utilidad" header="Utilidad" sortable body={(p) => <span style={rojoSiNegativo(p.resumen.utilidad)}>{dinero(p.resumen.utilidad)}</span>} style={{ width: 120 }} {...NUM} footer={subtotal((calculo.parciales || []).reduce((t, p) => t + p.resumen.utilidad, 0))} />
+                <Column field="resumen.totalPorPagar" header="Por pagar" sortable body={(p) => <span style={rojoSiNegativo(p.resumen.totalPorPagar)}>{dinero(p.resumen.totalPorPagar)}</span>} style={{ width: 120 }} {...NUM} footer={subtotal((calculo.parciales || []).reduce((t, p) => t + p.resumen.totalPorPagar, 0))} />
                 <Column header="" body={(p) => <Button type="button" label="Abrir" icon="pi pi-folder-open" size="small" text onClick={() => setParcialAbierta({ id: p.id })} />} style={{ width: 90 }} />
               </DataTable>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, flexWrap: "wrap", gap: 6 }}>
@@ -431,8 +454,10 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
               <div key={p.clave} className="field col-12 md:col-4">
                 <label style={etiqueta}>{p.etiqueta}</label>
                 <InputNumber
+                  key={`${p.clave}-${reinicios}`}
                   value={parametrosEdit[p.clave] ?? calculo.parametros[p.clave]}
-                  onValueChange={(e) => editarParametro(p.clave, e.value)}
+                  onValueChange={(e) => e.value !== null && e.value !== undefined && editarParametro(p.clave, e.value)}
+                  onBlur={(e) => alSalir(e, parametrosEdit[p.clave] !== undefined, () => editarParametro(p.clave, null))}
                   minFractionDigits={0}
                   maxFractionDigits={p.decimales}
                   min={0}
@@ -441,72 +466,72 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
                   disabled={readOnly}
                   inputStyle={{ background: parametrosEdit[p.clave] !== undefined ? "#fff9c4" : undefined }}
                 />
-                {parametrosEdit[p.clave] !== undefined && <small style={{ cursor: "pointer", color: "#1976d2" }} onClick={() => editarParametro(p.clave, null)}>Volver al valor por defecto{calculo.defectoParametros[p.clave] != null ? ` (${dinero(calculo.defectoParametros[p.clave])})` : ""}</small>}
+                {parametrosEdit[p.clave] !== undefined && <small style={{ cursor: "pointer", color: "#1976d2" }} onClick={() => { editarParametro(p.clave, null); setReinicios((r) => r + 1); }}>Volver al valor por defecto{calculo.defectoParametros[p.clave] != null ? ` (${dinero(calculo.defectoParametros[p.clave])})` : ""}</small>}
               </div>
             ))}
           </div>
 
           <h4 style={{ margin: "8px 0" }}>Ingresos: cubetas × kg por cubeta = peso (el que se usa en todo el cálculo)</h4>
-          <DataTable value={calculo.ingresos.lineas} size="small" showGridlines dataKey="descargaId" emptyMessage="La embarcación no tiene descargas en esta novedad">
-            <Column header="Fecha" body={(l) => fechaCorta(l.fecha)} style={{ width: 80 }} />
-            {!esParcial && <Column header="Liquidación" body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 90 }} />}
-            <Column field="especie" header="Especie" />
-            <Column header="Cubetas" body={(l) => celdaEditable(l, "nroCubetas", 2)} style={{ width: 110 }} />
-            <Column header="Kg por cubeta" body={(l) => celdaEditable(l, "kgPorCubeta", 3)} style={{ width: 120 }} />
-            <Column header="Kg" body={(l) => dinero(l.kg, 1)} style={{ width: 100, textAlign: "right" }} />
-            <Column header="TM" body={(l) => dinero(l.tm, 3)} style={{ width: 80, textAlign: "right" }} />
-            <Column header="Precio por kg" body={(l) => celdaEditable(l, "precioPorKg", 2)} style={{ width: 110 }} />
-            <Column header="Total" body={(l) => dinero(l.total)} style={{ width: 110, textAlign: "right" }} />
+          <DataTable value={calculo.ingresos.lineas} {...TABLA} dataKey="descargaId" emptyMessage="La embarcación no tiene descargas en esta novedad">
+            <Column field="fecha" header="Fecha" sortable body={(l) => fechaCorta(l.fecha)} style={{ width: 80 }} footer={<strong>TOTAL</strong>} />
+            {!esParcial && <Column field="parcialOrden" header="Liquidación" sortable body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 100 }} />}
+            <Column field="especie" header="Especie" sortable />
+            <Column field="nroCubetas" header="Cubetas" sortable body={(l) => celdaEditable(l, "nroCubetas", 2)} style={{ width: 120 }} {...NUM} footer={subtotal(calculo.ingresos.totalCubetas, 2)} />
+            <Column field="kgPorCubeta" header="Kg por cubeta" sortable body={(l) => celdaEditable(l, "kgPorCubeta", 3)} style={{ width: 130 }} {...NUM} />
+            <Column field="kg" header="Kg" sortable body={(l) => dinero(l.kg, 1)} style={{ width: 110 }} {...NUM} footer={subtotal(calculo.ingresos.totalKg, 1)} />
+            <Column field="tm" header="TM" sortable body={(l) => dinero(l.tm, 3)} style={{ width: 90 }} {...NUM} footer={subtotal(calculo.ingresos.totalTm, 3)} />
+            <Column field="precioPorKg" header="Precio por kg" sortable body={(l) => celdaEditable(l, "precioPorKg", 2)} style={{ width: 120 }} {...NUM} footer={subtotal(calculo.ingresos.totalKg > 0 ? calculo.ingresos.total / calculo.ingresos.totalKg : 0)} />
+            <Column field="total" header="Total (S/)" sortable body={(l) => dinero(l.total)} style={{ width: 120 }} {...NUM} footer={subtotal(calculo.ingresos.total)} />
             <Column
               header=""
-              body={(l) => (lineasEdit[String(l.descargaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip="Volver a los valores de la descarga" onClick={() => restaurarLinea(String(l.descargaId))} /> : null)}
+              body={(l) => (lineasEdit[String(l.descargaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip="Volver a los valores de la descarga" onClick={() => { restaurarLinea(String(l.descargaId)); setReinicios((x) => x + 1); }} /> : null)}
               style={{ width: 50 }}
             />
           </DataTable>
-          <div style={{ textAlign: "right", marginTop: 4, fontWeight: "bold" }}>
-            {dinero(calculo.ingresos.totalCubetas, 0)} cubetas · {dinero(calculo.ingresos.totalKg, 1)} kg · {dinero(calculo.ingresos.totalTm, 3)} TM · Total ingresos S/ {dinero(r.totalIngresos)}
-          </div>
+          <small style={{ color: "#666" }}>
+            Los kg salen de cubetas × kg por cubeta. Si vacía un campo vuelve al valor de la descarga (el que muestra la tabla); en amarillo, lo que usted cambió. El precio del pie es el promedio por kg.
+          </small>
 
           <h4 style={{ margin: "12px 0 6px" }}>Egresos</h4>
           <DataTable
             value={calculo.faenas || []}
-            size="small"
-            showGridlines
+            {...TABLA}
             dataKey="faenaId"
             emptyMessage="La embarcación no tiene faenas en esta novedad"
             header={<strong>{esParcial ? "Rentabilidad y precio del petróleo por faena (el consumo se edita en la faena; el precio, aquí)" : "Precios por faena: petróleo consumido y katana (el consumo se edita en la faena; el precio, aquí)"}</strong>}
           >
-            <Column header="Fecha" body={(f) => fechaCorta(f.fecha)} style={{ width: 80 }} />
-            <Column field="faenaId" header="Faena" style={{ width: 70 }} />
-            {!esParcial && <Column header="Liquidación" body={(f) => duenioParcial(f) || <Tag value="Final" severity="success" />} style={{ width: 90 }} />}
-            <Column header="Kg descargados" body={(f) => dinero(f.kg, 1)} style={{ textAlign: "right", width: 110 }} />
-            <Column header="Ingresos" body={(f) => dinero(f.ingresos)} style={{ textAlign: "right", width: 100 }} />
-            <Column header="Galones" body={(f) => dinero(f.galones)} style={{ textAlign: "right", width: 80 }} />
-            <Column header="Precio del galón" body={(f) => celdaPrecioFaena(f, "precioGalonPetroleo", f.precioGalon, esParcial || !f.liquidacionId)} style={{ width: 120 }} />
-            <Column header="Petróleo (S/)" body={(f) => dinero(f.totalPetroleo)} style={{ textAlign: "right", width: 100 }} />
-            <Column header="Utilidad faena" body={(f) => <span style={rojoSiNegativo(f.utilidad)}>{dinero(f.utilidad)}</span>} style={{ textAlign: "right", width: 110 }} />
-            {!esParcial && <Column header="Kg de katana" body={(f) => dinero(f.kgKatana, 3)} style={{ textAlign: "right", width: 100 }} />}
-            {!esParcial && <Column header="Precio kg katana" body={(f) => celdaPrecioFaena(f, "precioKatanaPorKg", f.precioKatana)} style={{ width: 120 }} />}
-            {!esParcial && <Column header="Katana (S/)" body={(f) => dinero(f.totalKatana)} style={{ textAlign: "right", width: 100 }} />}
+            <Column field="fecha" header="Fecha" sortable body={(f) => fechaCorta(f.fecha)} style={{ width: 80 }} footer={<strong>TOTAL</strong>} />
+            <Column field="faenaId" header="Faena" sortable style={{ width: 70 }} />
+            {!esParcial && <Column field="parcialOrden" header="Liquidación" sortable body={(f) => duenioParcial(f) || <Tag value="Final" severity="success" />} style={{ width: 100 }} />}
+            <Column field="kg" header="Kg descargados" sortable body={(f) => dinero(f.kg, 1)} style={{ width: 120 }} {...NUM} footer={subtotal(suma(calculo.faenas, "kg"), 1)} />
+            <Column field="ingresos" header="Ingresos" sortable body={(f) => dinero(f.ingresos)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "ingresos"))} />
+            <Column field="galones" header="Galones" sortable body={(f) => dinero(f.galones)} style={{ width: 90 }} {...NUM} footer={subtotal(suma(calculo.faenas, "galones"))} />
+            <Column field="precioGalon" header="Precio del galón" sortable body={(f) => celdaPrecioFaena(f, "precioGalonPetroleo", f.precioGalon, esParcial || !f.liquidacionId)} style={{ width: 130 }} {...NUM} />
+            <Column field="totalPetroleo" header="Petróleo (S/)" sortable body={(f) => dinero(f.totalPetroleo)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "totalPetroleo"))} />
+            <Column field="utilidad" header="Utilidad faena" sortable body={(f) => <span style={rojoSiNegativo(f.utilidad)}>{dinero(f.utilidad)}</span>} style={{ width: 120 }} {...NUM} footer={subtotal(suma(calculo.faenas, "utilidad"))} />
+            {!esParcial && <Column field="kgKatana" header="Kg de katana" sortable body={(f) => dinero(f.kgKatana, 3)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "kgKatana"), 3)} />}
+            {!esParcial && <Column field="precioKatana" header="Precio kg katana" sortable body={(f) => celdaPrecioFaena(f, "precioKatanaPorKg", f.precioKatana)} style={{ width: 130 }} {...NUM} />}
+            {!esParcial && <Column field="totalKatana" header="Katana (S/)" sortable body={(f) => dinero(f.totalKatana)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "totalKatana"))} />}
             <Column
               header=""
-              body={(f) => (faenasEdit[String(f.faenaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip={`Volver a los precios por defecto de la faena (galón ${dinero(f.precioGalonDefecto)}${esParcial ? "" : `; katana ${dinero(f.precioKatanaDefecto)}`})`} onClick={() => restaurarFaena(String(f.faenaId))} /> : null)}
+              body={(f) => (faenasEdit[String(f.faenaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip={`Volver a los precios por defecto de la faena (galón ${dinero(f.precioGalonDefecto)}${esParcial ? "" : `; katana ${dinero(f.precioKatanaDefecto)}`})`} onClick={() => { restaurarFaena(String(f.faenaId)); setReinicios((x) => x + 1); }} /> : null)}
               style={{ width: 50 }}
             />
           </DataTable>
-          <DataTable value={calculo.gastos.lineas} size="small" showGridlines style={{ marginTop: 8 }} emptyMessage="Sin gastos marcados para la liquidación de tripulantes en las entregas a rendir" header={<strong>Gastos de la entrega a rendir (marcados y validados por Tesorería)</strong>}>
-            <Column header="Fecha" body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} />
-            {!esParcial && <Column header="Liquidación" body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 90 }} />}
-            <Column field="grupo" header="Grupo" style={{ width: 180 }} />
-            <Column field="concepto" header="Concepto" />
-            <Column header="Monto (S/)" body={(l) => dinero(l.monto)} style={{ textAlign: "right", width: 120 }} />
+          <DataTable value={calculo.gastos.lineas} {...TABLA} style={{ marginTop: 8 }} emptyMessage="Sin gastos marcados para la liquidación de tripulantes en las entregas a rendir" header={<strong>Gastos de la entrega a rendir (marcados y validados por Tesorería)</strong>}>
+            <Column field="fecha" header="Fecha" sortable body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} footer={<strong>TOTAL</strong>} />
+            {!esParcial && <Column field="parcialOrden" header="Liquidación" sortable body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 100 }} />}
+            <Column field="grupo" header="Grupo" sortable style={{ width: 180 }} />
+            <Column field="concepto" header="Concepto" sortable />
+            <Column field="monto" header="Monto (S/)" sortable body={(l) => dinero(l.monto)} style={{ width: 130 }} {...NUM} footer={subtotal(calculo.gastos.total)} />
           </DataTable>
-          <DataTable value={calculo.adelantos.lineas} size="small" showGridlines style={{ marginTop: 8 }} emptyMessage="Sin adelantos a tripulantes" header={<strong>Adelantos a tripulantes</strong>}>
-            <Column header="Fecha" body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} />
-            {!esParcial && <Column header="Liquidación" body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 90 }} />}
-            <Column field="concepto" header="Concepto" />
-            <Column header="Monto (S/)" body={(l) => dinero(l.monto)} style={{ textAlign: "right", width: 120 }} />
+          <DataTable value={calculo.adelantos.lineas} {...TABLA} style={{ marginTop: 8 }} emptyMessage="Sin adelantos a tripulantes" header={<strong>Adelantos a tripulantes</strong>}>
+            <Column field="fecha" header="Fecha" sortable body={(l) => fechaCorta(l.fecha)} style={{ width: 90 }} footer={<strong>TOTAL</strong>} />
+            {!esParcial && <Column field="parcialOrden" header="Liquidación" sortable body={(l) => duenioParcial(l) || <Tag value="Final" severity="success" />} style={{ width: 100 }} />}
+            <Column field="concepto" header="Concepto" sortable />
+            <Column field="monto" header="Monto (S/)" sortable body={(l) => dinero(l.monto)} style={{ width: 130 }} {...NUM} footer={subtotal(calculo.adelantos.total)} />
           </DataTable>
+
 
           <h4 style={{ margin: "12px 0 6px" }}>{esParcial ? "Resumen de la liquidación parcial (rentabilidad)" : "Resumen (suma de las parciales, más lo que falte, más la katana)"}</h4>
           <table style={{ width: "100%", maxWidth: 640, borderCollapse: "collapse" }}>

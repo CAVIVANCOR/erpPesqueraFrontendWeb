@@ -17,6 +17,8 @@ import { Button } from "primereact/button";
 import { Dialog } from "primereact/dialog";
 import { Toast } from "primereact/toast";
 import { Toolbar } from "primereact/toolbar";
+import { Dropdown } from "primereact/dropdown";
+import { Calendar } from "primereact/calendar";
 import { Tag } from "primereact/tag";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { useForm } from "react-hook-form";
@@ -109,6 +111,18 @@ const DetalleFaenasConsumoCard = forwardRef(
     const [detallesEspecieData, setDetallesEspecieData] = useState({}); // Especies por cala
     const [descargasData, setDescargasData] = useState({}); // Descargas por faena
     const [dataVersion, setDataVersion] = useState(0); // Versión para forzar re-render
+    // Filtros de las faenas de la novedad (se combinan entre sí); null = sin filtrar por ese campo
+    const FILTROS_VACIOS = {
+      embarcacionId: null,
+      bolicheRedId: null,
+      bahiaId: null,
+      patronId: null,
+      motoristaId: null,
+      puertoSalidaId: null,
+      descarga: null,
+      rangoFechas: null,
+    };
+    const [filtros, setFiltros] = useState(FILTROS_VACIOS);
     // Refs
     const toast = useRef(null);
 
@@ -1256,6 +1270,51 @@ const DetalleFaenasConsumoCard = forwardRef(
       dataVersion,
     ]);
 
+    // Opciones de cada filtro: solo los valores que las faenas de la novedad realmente tienen (nombre tomado de las listas del formulario)
+    const opcionesFiltro = useMemo(() => {
+      const desde = (campo, lista, respaldo) => {
+        const ids = [...new Set(faenas.map((f) => f[campo]).filter((v) => v !== null && v !== undefined))];
+        return ids
+          .map((id) => ({ value: Number(id), label: lista.find((o) => Number(o.value) === Number(id))?.label || respaldo(id) }))
+          .sort((a, b) => String(a.label).localeCompare(String(b.label)));
+      };
+      return {
+        embarcacionId: desde("embarcacionId", embarcaciones, (id) => `Embarcación ${id}`),
+        bolicheRedId: desde("bolicheRedId", boliches, (id) => `Boliche ${id}`),
+        bahiaId: desde("bahiaId", bahiasComerciales, (id) => `Bahía ${id}`),
+        patronId: desde("patronId", patrones, (id) => `Patrón ${id}`),
+        motoristaId: desde("motoristaId", motoristas, (id) => `Motorista ${id}`),
+        puertoSalidaId: desde("puertoSalidaId", puertosData.map((pt) => ({ value: pt.id, label: pt.nombre })), (id) => `Puerto ${id}`),
+      };
+    }, [faenas, embarcaciones, boliches, bahiasComerciales, patrones, motoristas, puertosData]);
+
+    const faenasFiltradas = useMemo(() => {
+      const dia = (fecha) => {
+        const d = new Date(fecha);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      };
+      const [desde, hasta] = filtros.rangoFechas || [];
+      return faenas.filter((f) => {
+        for (const campo of ["embarcacionId", "bolicheRedId", "bahiaId", "patronId", "motoristaId", "puertoSalidaId"]) {
+          if (filtros[campo] !== null && Number(f[campo]) !== Number(filtros[campo])) return false;
+        }
+        if (filtros.descarga) {
+          const tieneDescarga = (descargasData[f.id] || []).length > 0;
+          if (filtros.descarga === "CON" && !tieneDescarga) return false;
+          if (filtros.descarga === "SIN" && tieneDescarga) return false;
+        }
+        // Fecha de zarpe dentro del rango elegido (con solo la fecha inicial, desde ese día en adelante)
+        if (desde) {
+          if (!f.fechaSalida) return false;
+          const d = dia(f.fechaSalida);
+          if (d < dia(desde)) return false;
+          if (hasta && d > dia(hasta)) return false;
+        }
+        return true;
+      });
+    }, [faenas, filtros, descargasData]);
+    const hayFiltros = Object.values(filtros).some((v) => v !== null);
+
     // Si la novedad no está iniciada, mostrar mensaje
     if (!novedadPescaConsumoIniciada) {
       return (
@@ -1277,9 +1336,66 @@ const DetalleFaenasConsumoCard = forwardRef(
     return (
       <>
         <Card className="mb-4">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end", marginBottom: 10 }}>
+            {[
+              ["embarcacionId", "Embarcación"],
+              ["bolicheRedId", "Boliche"],
+              ["bahiaId", "Bahía"],
+              ["patronId", "Patrón"],
+              ["motoristaId", "Motorista"],
+              ["puertoSalidaId", "Puerto zarpe"],
+            ].map(([campo, etiqueta]) => (
+              <div key={campo} style={{ flex: "1 1 170px", minWidth: 150 }}>
+                <label style={{ display: "block", fontWeight: "bold", fontSize: "0.8rem", marginBottom: 2 }}>{etiqueta}</label>
+                <Dropdown
+                  value={filtros[campo]}
+                  options={opcionesFiltro[campo]}
+                  onChange={(e) => setFiltros((previo) => ({ ...previo, [campo]: e.value ?? null }))}
+                  placeholder="Todos"
+                  showClear
+                  filter
+                  emptyMessage="Sin opciones"
+                  style={{ width: "100%" }}
+                />
+              </div>
+            ))}
+            <div style={{ flex: "1 1 190px", minWidth: 170 }}>
+              <label style={{ display: "block", fontWeight: "bold", fontSize: "0.8rem", marginBottom: 2 }}>Fecha de zarpe</label>
+              <Calendar
+                value={filtros.rangoFechas}
+                onChange={(e) => setFiltros((previo) => ({ ...previo, rangoFechas: e.value && e.value[0] ? e.value : null }))}
+                selectionMode="range"
+                readOnlyInput
+                dateFormat="dd/mm/yy"
+                placeholder="Todas"
+                showIcon
+                showButtonBar
+                style={{ width: "100%" }}
+              />
+            </div>
+            <div style={{ flex: "1 1 150px", minWidth: 140 }}>
+              <label style={{ display: "block", fontWeight: "bold", fontSize: "0.8rem", marginBottom: 2 }}>Descarga</label>
+              <Dropdown
+                value={filtros.descarga}
+                options={[
+                  { label: "Con descarga", value: "CON" },
+                  { label: "Sin descarga", value: "SIN" },
+                ]}
+                onChange={(e) => setFiltros((previo) => ({ ...previo, descarga: e.value ?? null }))}
+                placeholder="Todas"
+                showClear
+                style={{ width: "100%" }}
+              />
+            </div>
+            <Button label="Limpiar filtros" icon="pi pi-filter-slash" size="small" outlined severity="secondary" disabled={!hayFiltros} onClick={() => setFiltros(FILTROS_VACIOS)} />
+          </div>
+          <div style={{ fontSize: "0.85rem", color: "#555", marginBottom: 6 }}>
+            Mostrando <strong>{faenasFiltradas.length}</strong> de <strong>{faenas.length}</strong> faenas
+            {hayFiltros ? " (con filtros aplicados)" : ""}
+          </div>
           <DataTable
             key={dataVersion}
-            value={faenas}
+            value={faenasFiltradas}
             loading={loading}
             paginator
             rows={50}
@@ -1287,7 +1403,7 @@ const DetalleFaenasConsumoCard = forwardRef(
             className="datatable-responsive"
             paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
             currentPageReportTemplate="Mostrando {first} a {last} de {totalRecords} registros"
-            emptyMessage="No hay faenas registradas"
+            emptyMessage={hayFiltros ? "Ninguna faena coincide con los filtros aplicados" : "No hay faenas registradas"}
             size="small"
             onRowClick={(e) => handleEditarFaena(e.data, e.originalEvent)}
             style={{ cursor: "pointer", fontSize: getResponsiveFontSize() }}
