@@ -1938,13 +1938,12 @@ const PreFactura = ({ ruta }) => {
       cargarPreFacturas();
     } catch (error) {
 
-      const mensajeError = error.response?.data?.error || error.message || "Error desconocido";
-
+      // El servidor explica la causa exacta (permiso, nota de crédito aplicada, cobros, etc.): se muestra tal cual y no el texto genérico de axios
       toast.current?.show({
         severity: "error",
-        summary: "Error al Eliminar",
-        detail: `No se pudo eliminar la Pre-Factura.\n\n${mensajeError}\n\nTodos los cambios fueron revertidos (transacción atómica).`,
-        life: 6000,
+        summary: "No se pudo eliminar la Pre-Factura",
+        detail: `${mensajeDeError(error, "No se pudo eliminar la Pre-Factura")}\n\nNo se modificó ningún dato: la eliminación es atómica, se hace completa o no se hace.`,
+        life: 12000,
       });
     }
   };
