@@ -456,7 +456,7 @@ const OperacionPrestamoForm = ({
 
   const validarFormulario = () => {
     const mostrarError = (detail) => {
-      toast?.current?.show({ severity: "error", summary: "Error", detail, life: 3000 });
+      toast?.current?.show({ severity: "error", summary: "Error", detail, life: 9000 });
       return false;
     };
 
@@ -499,7 +499,10 @@ const OperacionPrestamoForm = ({
           const tope = maximoDe(f, modo);
           if (aCentimos(monto) > aCentimos(tope)) {
             const que = modo === "CAPITAL" ? "su capital pendiente" : modo === "INTERES" ? "su interés pendiente" : "su saldo pendiente";
-            return mostrarError(`El monto de la cuota ${f.cuota?.numeroCuota} supera ${que} (${simbolo} ${formatearNumero(tope)})`);
+            const etiquetaModo = modo === "CAPITAL" ? "Solo capital" : modo === "INTERES" ? "Solo interés" : "Capital e interés";
+            return mostrarError(
+              `El monto de la cuota ${f.cuota?.numeroCuota} (${simbolo} ${formatearNumero(monto)}) supera ${que} (${simbolo} ${formatearNumero(tope)}) porque la cuota está en "Aplicar a: ${etiquetaModo}". Para pagar capital e interés a la vez elija "Capital e interés" en esa columna.`,
+            );
           }
         }
       }
