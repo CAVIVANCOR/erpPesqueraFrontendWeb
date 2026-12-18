@@ -833,6 +833,9 @@ const OperacionPrestamoForm = ({
             </DataTable>
           ) : (
             <DataTable
+              // Se recrea cuando el sistema cambia lo marcado, los montos o las moras (versionCampos), no al teclear: la tabla no redibujaba
+              // las celdas de monto y mora y quedaban mostrando 0.00 o valores viejos mientras los totales del pie sí eran los vigentes
+              key={`cuotas-${versionCampos}-${seleccionados.map((f) => f.id).join("-")}`}
               value={filas}
               selection={seleccionados}
               onSelectionChange={(e) => setSeleccionados(e.value)}
@@ -910,6 +913,11 @@ const OperacionPrestamoForm = ({
                 }
               />
             </DataTable>
+          )}
+          {!esDesembolso && !esFactoring && seleccionados.length === 0 && filas.length > 0 && (
+            <small className="block mt-2" style={{ color: "#c62828" }}>
+              No hay cuotas marcadas: el total a pagar es 0.00. Marque la cuota con la casilla de la izquierda para incluirla en el pago.
+            </small>
           )}
           {errorLote && <small className="p-error block mt-2">{errorLote}</small>}
           {!esDesembolso && interesDiferido && seleccionados.some((f) => modoDe(f) === "INTERES") && (

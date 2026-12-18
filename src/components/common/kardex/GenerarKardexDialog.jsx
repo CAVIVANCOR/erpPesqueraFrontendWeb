@@ -18,6 +18,7 @@ import { Calendar } from "primereact/calendar";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { Panel } from "primereact/panel";
+import { Checkbox } from "primereact/checkbox";
 import { Message } from "primereact/message";
 import { Toast } from "primereact/toast";
 import { getKardexConfig } from "./kardexConfig";
@@ -50,6 +51,8 @@ export default function GenerarKardexDialog({
   // Cargar datos necesarios (almacenes, conceptos, estados, direcciones)
   // Estado local para almacenId seleccionado
   const [almacenSeleccionado, setAlmacenSeleccionado] = useState(null);
+  // La serie del documento limita los almacenes a su tipo; el usuario puede ampliar a todos (p. ej. compra de insumos con una serie de otro tipo de almacén)
+  const [verTodosAlmacenes, setVerTodosAlmacenes] = useState(false);
   // Estado para ubicaciones físicas
   const [ubicacionesFisicas, setUbicacionesFisicas] = useState([]);
   const [loadingUbicaciones, setLoadingUbicaciones] = useState(false);
@@ -71,7 +74,7 @@ export default function GenerarKardexDialog({
     empresaEntidadComercialId,
     almacenSeleccionado, // ⭐ Usar estado local
     visible,
-    tipoAlmacenId
+    verTodosAlmacenes ? null : tipoAlmacenId
   );
 
   // Estado del formulario
@@ -145,6 +148,7 @@ export default function GenerarKardexDialog({
   // Resetear formulario al abrir
   useEffect(() => {
     if (visible) {
+      setVerTodosAlmacenes(false);
       setFormData({
         almacenId: null,
         conceptoMovAlmacenId: null,
@@ -403,9 +407,27 @@ export default function GenerarKardexDialog({
             style={{ width: "100%" }}
             itemTemplate={almacenOptionTemplate}
             disabled={loadingData || externalLoading}
-            emptyMessage={tipoAlmacenId ? "No hay almacenes activos del tipo de la serie del documento" : "No hay almacenes disponibles"}
+            emptyMessage={tipoAlmacenId && !verTodosAlmacenes ? "No hay almacenes activos del tipo de la serie del documento: marque \"Ver almacenes de todos los tipos\"" : "No hay almacenes disponibles"}
           />,
-          tipoAlmacenId ? "Solo almacenes del tipo de almacén de la serie del documento" : null
+          tipoAlmacenId && !verTodosAlmacenes ? "Solo almacenes del tipo de almacén de la serie del documento" : null
+        )}
+        {tipoAlmacenId && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: -8 }}>
+            <Checkbox
+              inputId="verTodosAlmacenes"
+              checked={verTodosAlmacenes}
+              onChange={(e) => {
+                setVerTodosAlmacenes(e.checked);
+                // El almacén elegido puede no existir en la lista nueva: se vuelve a elegir
+                handleChange("almacenId", null);
+                setAlmacenSeleccionado(null);
+              }}
+              disabled={externalLoading}
+            />
+            <label htmlFor="verTodosAlmacenes" style={{ fontSize: "0.85rem", cursor: "pointer" }}>
+              Ver almacenes de todos los tipos (insumos, suministros, etc.)
+            </label>
+          </div>
         )}
 
         {campo(
