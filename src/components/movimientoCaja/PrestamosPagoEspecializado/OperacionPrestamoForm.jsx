@@ -96,6 +96,8 @@ const OperacionPrestamoForm = ({
   // Montos editables por cuota: lo que se paga de la cuota y la mora de esta operación
   const [montos, setMontos] = useState({});
   const [moras, setMoras] = useState({});
+  // Se incrementa cada vez que el sistema (no el usuario) cambia montos o moras: obliga a los campos numéricos a mostrar el valor vigente
+  const [versionCampos, setVersionCampos] = useState(0);
   // "Aplicar a" por cuota: AUTO (capital e interés en el orden de siempre), CAPITAL (solo capital) o INTERES (solo interés)
   const [aplicaciones, setAplicaciones] = useState({});
   // Interés total que cargó el banco (un solo importe por varias facturas): se reparte entre las cuotas marcadas "Solo interés"
@@ -179,6 +181,7 @@ const OperacionPrestamoForm = ({
   const cambiarModo = (f, modo) => {
     setAplicaciones((prev) => ({ ...prev, [f.id]: modo }));
     setMontos((prev) => ({ ...prev, [f.id]: propuestoDe(f, modo) }));
+    setVersionCampos((v) => v + 1);
   };
   // Reparte el interés total del banco entre las cuotas "Solo interés" en proporción a su interés aproximado (o a su capital si no hay aproximado)
   const repartirInteresBanco = () => {
@@ -195,6 +198,7 @@ const OperacionPrestamoForm = ({
       nuevos[f.id] = parte;
     });
     setMontos((prev) => ({ ...prev, ...nuevos }));
+    setVersionCampos((v) => v + 1);
   };
 
   // Capital que financia el banco de una factura: el de su cuota (editable al desembolsar); sin cuotas amarradas, el saldo completo
@@ -214,6 +218,9 @@ const OperacionPrestamoForm = ({
       0,
     );
   }, [esDesembolso, esFactoring, facturasElegidas, capitales, montoDescuento, interesDescontado, base, seleccionados, montos, moras]);
+  // Desglose del total a pagar: lo que se paga de las cuotas y la mora (sugerida por los días de atraso; el banco cobra el monto real)
+  const totalMontosCuotas = useMemo(() => seleccionados.reduce((acc, f) => acc + Number(montos[f.id] || 0), 0), [seleccionados, montos]);
+  const totalMoras = useMemo(() => seleccionados.reduce((acc, f) => acc + Number(moras[f.id] || 0), 0), [seleccionados, moras]);
   const totalSaldos = useMemo(
     () => seleccionados.reduce((acc, f) => acc + Number(f.saldoPendiente || 0), 0),
     [seleccionados],
@@ -337,6 +344,7 @@ const OperacionPrestamoForm = ({
     });
     setAplicaciones(aplicacionesIniciales);
     setMontos(montosIniciales);
+    setVersionCampos((v) => v + 1);
 
     const primera = filas[0];
     if (primera?.prestamo?.cuentaCorrienteId) {
@@ -366,6 +374,7 @@ const OperacionPrestamoForm = ({
       });
       return nuevas;
     });
+    setVersionCampos((v) => v + 1);
   }, [seleccionados, fecha, esDesembolso]);
 
   // Glosa automática (misma regla que el backend) mientras el usuario no la edite:
@@ -677,6 +686,7 @@ const OperacionPrestamoForm = ({
     const tope = maximoDe(row, modoDe(row));
     return (
       <InputNumber
+        key={`monto-${row.id}-${versionCampos}`}
         value={montos[row.id] ?? 0}
         onValueChange={(e) =>
           setMontos((prev) => ({ ...prev, [row.id]: Math.min(Number(e.value || 0), tope) }))
@@ -709,6 +719,7 @@ const OperacionPrestamoForm = ({
     if (!estaMarcado(row)) return <div className="text-right text-500">—</div>;
     return (
       <InputNumber
+        key={`mora-${row.id}-${versionCampos}`}
         value={moras[row.id] ?? 0}
         onValueChange={(e) => {
           morasEditadas.current.add(row.id);
@@ -874,14 +885,27 @@ const OperacionPrestamoForm = ({
                 }
               />
               <Column header="Aplicar a" body={aplicarATemplate} style={{ minWidth: "12rem" }} />
-              <Column header="Monto a Pagar" body={montoPagarTemplate} style={{ minWidth: "10rem" }} />
-              <Column header="Mora" body={moraTemplate} style={{ minWidth: "8rem" }} />
+              <Column
+                header="Monto a Pagar"
+                body={montoPagarTemplate}
+                style={{ minWidth: "10rem" }}
+                footer={<div className="text-right font-bold">{simbolo} {formatearNumero(totalMontosCuotas)}</div>}
+              />
+              <Column
+                header="Mora"
+                body={moraTemplate}
+                style={{ minWidth: "8rem" }}
+                footer={<div className="text-right font-bold">{simbolo} {formatearNumero(totalMoras)}</div>}
+              />
               <Column
                 header="Queda"
                 body={quedaTemplate}
                 footer={
                   <div className="text-right font-bold" style={{ color: "#c62828" }}>
                     TOTAL A PAGAR: {simbolo} {formatearNumero(totalPrincipal)}
+                    <div style={{ fontSize: "0.75rem", fontWeight: "normal" }}>
+                      = cuotas {formatearNumero(totalMontosCuotas)} + mora {formatearNumero(totalMoras)}
+                    </div>
                   </div>
                 }
               />

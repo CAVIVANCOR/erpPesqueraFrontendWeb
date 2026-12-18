@@ -397,11 +397,33 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
                 <Column selectionMode="multiple" style={{ width: 40 }} />
                 <Column field="fecha" header="Fecha" sortable body={(m) => fechaCorta(m.fecha)} style={{ width: 90 }} footer={<strong>TOTAL</strong>} />
                 <Column field="esAdelanto" header="Tipo" sortable body={(m) => <Tag value={m.esAdelanto ? "ADELANTO" : "GASTO"} severity={m.esAdelanto ? "warning" : "info"} />} style={{ width: 110 }} />
+                <Column
+                  field="sinOrigen"
+                  header="Origen"
+                  sortable
+                  body={(m) =>
+                    m.sinOrigen ? (
+                      <Tag value={`SIN ORIGEN DE PESCA (${m.origenActual})`} severity="warning" tooltip={`Al guardar pasa a Pesca de Consumo, a esta novedad y al activo de ${disponibles.embarcacion || "la embarcación"}${m.activoActual ? ` (hoy: ${m.activoActual})` : ""}`} />
+                    ) : m.reasignado ? (
+                      <Tag value="REASIGNADO A ESTA NOVEDAD" severity="info" tooltip="Era un gasto urgente; quitándolo de esta parcial vuelve a su origen anterior" />
+                    ) : (
+                      <Tag value="PESCA DE CONSUMO" severity="success" />
+                    )
+                  }
+                  style={{ width: 190 }}
+                />
                 <Column field="concepto" header="Concepto" sortable />
                 <Column field="monto" header="Monto (S/)" sortable body={(m) => dinero(m.monto)} style={{ width: 120 }} {...NUM} footer={subtotal(suma(disponibles.movimientos, "monto"))} />
               </DataTable>
             </div>
           </div>
+          {disponibles.movimientos.some((m) => m.sinOrigen && movsSel.includes(String(m.id))) && (
+            <Message
+              severity="warn"
+              style={{ width: "100%", justifyContent: "flex-start", marginTop: 8 }}
+              text={`Marcó ${disponibles.movimientos.filter((m) => m.sinOrigen && movsSel.includes(String(m.id))).length} gasto(s) urgente(s) sin origen de pesca. Al guardar pasarán a Pesca de Consumo, a esta novedad y al activo de ${disponibles.embarcacion || "la embarcación"}; también se actualiza ese activo en su orden de compra y en las líneas de su asiento que lo tenían. El movimiento de caja no cambia. Si los quita de esta parcial o la elimina, vuelven a su origen y activo anteriores.`}
+            />
+          )}
         </>
       )}
       {esParcial && !cargando && !calculo && <Message severity="warn" style={{ width: "100%", justifyContent: "flex-start", marginTop: 8 }} text="Marque al menos una faena para calcular la liquidación parcial." />}
