@@ -137,10 +137,10 @@ export async function generarOrdenDesdeRequerimiento(requerimientoCompraId) {
   return res.data;
 }
 
-export async function regenerarKardexOrdenCompra(id) {
+export async function regenerarKardexOrdenCompra(id, datos = {}) {
   const res = await axios.post(
     `${API_URL}/${id}/regenerar-kardex`,
-    {},
+    datos,
     { headers: getAuthHeaders() }
   );
   return res.data;

@@ -169,6 +169,8 @@ export default function OrdenCompra({ ruta }) {
   const [activoSeleccionado, setActivoSeleccionado] = useState(null); // ⭐ AGREGADO: Filtro por activo afecto
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(null);
   const [showKardexDialog, setShowKardexDialog] = useState(false);
+  // Al regenerar: lo elegido al generar el movimiento actual (almacén, direcciones, concepto, guía...) para que el diálogo lo muestre ya lleno
+  const [kardexDatosIniciales, setKardexDatosIniciales] = useState(null);
   const [kardexDocumentoActual, setKardexDocumentoActual] = useState(null);
   const [showConsultaStock, setShowConsultaStock] = useState(false);
   const [showPDFViewer, setShowPDFViewer] = useState(false);
@@ -1479,7 +1481,7 @@ export default function OrdenCompra({ ruta }) {
       if (ordenActual.movIngresoAlmacenId) {
         // Ya tiene kardex - Mostrar confirmación de regeneración
         confirmDialog({
-          message: "¿Desea regenerar el kardex con los datos actuales de la orden?\n\nEsto actualizará el movimiento de almacén y recalculará los saldos.",
+          message: "Se eliminará el movimiento de almacén actual (con su kardex y saldos) y se generará uno nuevo con los datos que elija a continuación: almacén, concepto, direcciones, guía y demás. Las direcciones elegidas también se guardarán en la compra.\n\n¿Desea continuar?",
           header: "Regenerar Kardex",
           icon: "pi pi-exclamation-triangle",
           acceptLabel: "Sí, regenerar",
@@ -1487,7 +1489,7 @@ export default function OrdenCompra({ ruta }) {
           acceptClassName: "p-button-warning",
           style: { width: '450px' },
           accept: async () => {
-            await handleProcesarRegeneracionKardex(ordenActual.id);
+            await abrirRegeneracionKardex(ordenActual);
           },
           reject: () => {
             toast.current.show({
@@ -1625,6 +1627,41 @@ export default function OrdenCompra({ ruta }) {
     }
   };
 
+  // Regenerar: primero se muestra el diálogo con lo elegido antes; el movimiento actual solo se elimina al confirmar el diálogo
+  const abrirRegeneracionKardex = async (orden) => {
+    try {
+      setLoading(true);
+      const { getMovimientoAlmacenPorId } = await import("../api/movimientoAlmacen");
+      const movimiento = await getMovimientoAlmacenPorId(orden.movIngresoAlmacenId);
+      const detalle = movimiento?.detalles?.[0];
+      setKardexDatosIniciales({
+        almacenId: detalle?.ubicacionFisicaDestino?.almacenId ?? null,
+        ubicacionFisicaId: detalle?.ubicacionFisicaDestinoId ?? null,
+        conceptoMovAlmacenId: movimiento?.conceptoMovAlmacenId ?? null,
+        dirOrigenId: movimiento?.dirOrigenId ?? null,
+        dirDestinoId: movimiento?.dirDestinoId ?? orden.direccionRecepcionAlmacenId ?? null,
+        fechaDocumento: movimiento?.fechaDocumento ?? null,
+        fechaIngreso: detalle?.fechaIngreso ?? null,
+        fechaVencimiento: detalle?.fechaVencimiento ?? null,
+        lote: detalle?.lote || "",
+        numGuiaSunat: movimiento?.numGuiaSunat || "",
+        fechaGuiaSunat: movimiento?.fechaGuiaSunat ?? null,
+        observaciones: movimiento?.observaciones || "",
+      });
+      setShowKardexDialog(true);
+    } catch (error) {
+      setKardexDocumentoActual(null);
+      toast.current.show({
+        severity: "error",
+        summary: "No se pudo abrir la regeneración del kardex",
+        detail: mensajeDeError(error, "No se pudo leer el movimiento de almacén actual de la orden"),
+        life: 9000,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleProcesarRegeneracionKardex = async (ordenId) => {
     try {
       setLoading(true);
@@ -1651,8 +1688,8 @@ export default function OrdenCompra({ ruta }) {
       toast.current.show({
         severity: "error",
         summary: "Error",
-        detail: error.message || "Error al regenerar el kardex",
-        life: 5000,
+        detail: mensajeDeError(error, "No se pudo regenerar el kardex"),
+        life: 9000,
       });
     } finally {
       setLoading(false);
@@ -1670,7 +1707,8 @@ export default function OrdenCompra({ ruta }) {
 
       if (esRegeneracion) {
         // Regenerar kardex
-        const resultado = await regenerarKardexOrdenCompra(ordenId);
+        // Elimina el movimiento actual y crea el nuevo con lo elegido en el diálogo (todo o nada)
+        const resultado = await regenerarKardexOrdenCompra(ordenId, datosKardex);
         movimientoId = resultado?.movimientoId || kardexDocumentoActual.movIngresoAlmacenId;
       } else {
         // Generar movimiento por primera vez
@@ -1682,7 +1720,7 @@ export default function OrdenCompra({ ruta }) {
         severity: "success",
         summary: esRegeneracion ? "Kardex Regenerado" : "Kardex Generado",
         detail: esRegeneracion
-          ? "Movimiento actualizado correctamente con los datos actuales de la orden"
+          ? "Se eliminó el movimiento anterior y se generó uno nuevo con los datos elegidos; la dirección de recepción de la compra quedó actualizada"
           : `Movimiento de almacén creado correctamente. ID: ${movimientoId}`,
         life: 5000,
       });
@@ -1690,6 +1728,7 @@ export default function OrdenCompra({ ruta }) {
       // Cerrar diálogo de kardex
       setShowKardexDialog(false);
       setKardexDocumentoActual(null);
+      setKardexDatosIniciales(null);
 
       // Recargar datos de la OrdenCompra actual en el formulario
       if (ordenId) {
@@ -1702,11 +1741,7 @@ export default function OrdenCompra({ ruta }) {
     } catch (error) {
       console.error("Error al generar movimiento:", error);
 
-      const mensajeError =
-        error.response?.data?.mensaje ||
-        error.response?.data?.message ||
-        error.message ||
-        "Error al generar el movimiento de almacén";
+      const mensajeError = mensajeDeError(error, "No se pudo generar el movimiento de almacén");
 
       toast.current.show({
         severity: "error",
@@ -3685,7 +3720,10 @@ export default function OrdenCompra({ ruta }) {
           onHide={() => {
             setShowKardexDialog(false);
             setKardexDocumentoActual(null);
+            setKardexDatosIniciales(null);
           }}
+          regeneracion={Boolean(kardexDocumentoActual.movIngresoAlmacenId)}
+          datosIniciales={kardexDatosIniciales}
           tipoDocumento="ordenCompra"
           documentoId={kardexDocumentoActual.id}
           numeroDocumento={kardexDocumentoActual.numeroDocumento}

@@ -18,6 +18,7 @@ import { Calendar } from "primereact/calendar";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { Panel } from "primereact/panel";
+import { Message } from "primereact/message";
 import { Toast } from "primereact/toast";
 import { getKardexConfig } from "./kardexConfig";
 import { useKardexConfig } from "./useKardexConfig";
@@ -34,6 +35,8 @@ export default function GenerarKardexDialog({
   entidadComercial,
   entidadComercialId,
   tipoAlmacenId,
+  regeneracion = false,
+  datosIniciales = null,
   totalItems,
   empresaId,
   empresaEntidadComercialId,
@@ -113,7 +116,15 @@ export default function GenerarKardexDialog({
         const ubicaciones = await getAllUbicacionesFisicas(formData.almacenId);
         setUbicacionesFisicas(ubicaciones || []);
         // Con una sola ubicación se elige sola; con varias se obliga a elegir (nunca se conserva la de otro almacén)
-        setFormData((prev) => ({ ...prev, ubicacionFisicaId: ubicaciones?.length === 1 ? ubicaciones[0].id : null }));
+        setFormData((prev) => ({
+          ...prev,
+          ubicacionFisicaId:
+            ubicaciones?.length === 1
+              ? ubicaciones[0].id
+              : ubicaciones?.some((u) => String(u.id) === String(prev.ubicacionFisicaId))
+                ? prev.ubicacionFisicaId
+                : null,
+        }));
       } catch (error) {
         console.error("Error al cargar ubicaciones físicas:", error);
         setUbicacionesFisicas([]);
@@ -149,9 +160,26 @@ export default function GenerarKardexDialog({
         estadoCalidadId: 10, // CALIDAD A
         ubicacionFisicaId: null,
         observaciones: `${config.tipoMovimiento === "INGRESO" ? "Ingreso" : "Salida"} por ${numeroDocumento || "documento"}`,
+        // Regeneración: lo elegido al generar el movimiento actual (los ids que ya no existan en las listas se limpian solos)
+        ...(datosIniciales
+          ? {
+              almacenId: datosIniciales.almacenId ?? null,
+              ubicacionFisicaId: datosIniciales.ubicacionFisicaId ?? null,
+              conceptoMovAlmacenId: datosIniciales.conceptoMovAlmacenId ?? null,
+              dirOrigenId: datosIniciales.dirOrigenId ?? null,
+              dirDestinoId: datosIniciales.dirDestinoId ?? null,
+              fechaDocumento: datosIniciales.fechaDocumento ? new Date(datosIniciales.fechaDocumento) : new Date(),
+              fechaIngreso: datosIniciales.fechaIngreso ? new Date(datosIniciales.fechaIngreso) : new Date(),
+              fechaVencimiento: datosIniciales.fechaVencimiento ? new Date(datosIniciales.fechaVencimiento) : null,
+              lote: datosIniciales.lote || "",
+              numGuiaSunat: datosIniciales.numGuiaSunat || "",
+              fechaGuiaSunat: datosIniciales.fechaGuiaSunat ? new Date(datosIniciales.fechaGuiaSunat) : null,
+              observaciones: datosIniciales.observaciones || `Ingreso por ${numeroDocumento || "documento"}`,
+            }
+          : {}),
       });
     }
-  }, [visible, numeroDocumento, config.tipoMovimiento, fechaDocumento]);
+  }, [visible, numeroDocumento, config.tipoMovimiento, fechaDocumento, datosIniciales]);
 
   // Preselección de estados por DESCRIPCIÓN (no por id fijo): el estado de la mercadería siempre arranca en LIBERADO y la
   // calidad en CALIDAD A. Se usa el id tal como lo devuelve la lista para que el Dropdown reconozca el valor (los ids
@@ -314,7 +342,7 @@ export default function GenerarKardexDialog({
         disabled={externalLoading}
       />
       <Button
-        label="Crear Movimiento"
+        label={regeneracion ? "Regenerar Movimiento" : "Crear Movimiento"}
         icon="pi pi-check"
         onClick={handleGenerar}
         className="p-button-success"
@@ -348,6 +376,13 @@ export default function GenerarKardexDialog({
       blockScroll
     >
       <div style={{ display: "grid", gap: "1rem" }}>
+        {regeneracion && (
+          <Message
+            severity="warn"
+            style={{ width: "100%", justifyContent: "flex-start" }}
+            text="Regeneración: al confirmar se elimina el movimiento de almacén actual (con su kardex y saldos) y se crea uno nuevo con estos datos. La dirección de destino elegida también queda como dirección de recepción de la compra. Si algo falla, no se cambia nada."
+          />
+        )}
         {campo(
           "almacen",
           config.labelAlmacen,
