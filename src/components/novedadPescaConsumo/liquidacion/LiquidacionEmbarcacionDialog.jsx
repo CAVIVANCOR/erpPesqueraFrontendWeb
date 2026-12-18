@@ -114,8 +114,10 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
         (c.faenas || [])
           .map((f) => {
             // El petróleo de una faena que está en una parcial se edita en esa parcial; en la final solo se conserva su katana
-            const editado = { ...f.editado, precioGalonPetroleo: f.editado.precioGalonPetroleo && (c.liquidacion.esParcial || !f.liquidacionId) };
-            const valores = Object.fromEntries(Object.entries(editado).filter(([, e]) => e).map(([campo]) => [campo, campo === "precioGalonPetroleo" ? f.precioGalon : f.precioKatana]));
+            const propia = c.liquidacion.esParcial || !f.liquidacionId;
+            const editado = { ...f.editado, galonesPetroleo: f.editado.galonesPetroleo && propia, precioGalonPetroleo: f.editado.precioGalonPetroleo && propia };
+            const valorDe = { galonesPetroleo: f.galones, precioGalonPetroleo: f.precioGalon, precioKatanaPorKg: f.precioKatana };
+            const valores = Object.fromEntries(Object.entries(editado).filter(([, e]) => e).map(([campo]) => [campo, valorDe[campo]]));
             return [String(f.faenaId), valores];
           })
           .filter(([, valores]) => Object.keys(valores).length > 0),
@@ -324,7 +326,7 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
     );
   };
   // Precio por faena (galón o katana): igual que la celda anterior, vaciarlo vuelve al precio por defecto de la faena
-  const celdaPrecioFaena = (f, campo, valorActual, editable = true) => {
+  const celdaPrecioFaena = (f, campo, valorActual, editable = true, ayuda = null) => {
     if (!editable) return <span style={{ display: "block", textAlign: "right" }}>{dinero(valorActual)}</span>;
     const editado = faenasEdit[String(f.faenaId)]?.[campo];
     return (
@@ -337,6 +339,8 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
         maxFractionDigits={2}
         min={0}
         disabled={readOnly}
+        tooltip={ayuda || undefined}
+        tooltipOptions={{ position: "top" }}
         inputStyle={{ width: "100%", textAlign: "right", background: editado !== undefined ? "#fff9c4" : undefined }}
         style={{ width: "100%" }}
       />
@@ -520,14 +524,22 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
             {...TABLA}
             dataKey="faenaId"
             emptyMessage="La embarcación no tiene faenas en esta novedad"
-            header={<strong>{esParcial ? "Rentabilidad y precio del petróleo por faena (el consumo se edita en la faena; el precio, aquí)" : "Precios por faena: petróleo consumido y katana (el consumo se edita en la faena; el precio, aquí)"}</strong>}
+            header={<strong>{esParcial ? "Rentabilidad por faena: ingrese aquí los galones consumidos y su precio" : "Por faena: galones consumidos, precio del petróleo y katana (ingréselos aquí)"}</strong>}
           >
             <Column field="fecha" header="Fecha" sortable body={(f) => fechaCorta(f.fecha)} style={{ width: 80 }} footer={<strong>TOTAL</strong>} />
             <Column field="faenaId" header="Faena" sortable style={{ width: 70 }} />
             {!esParcial && <Column field="parcialOrden" header="Liquidación" sortable body={(f) => duenioParcial(f) || <Tag value="Final" severity="success" />} style={{ width: 100 }} />}
             <Column field="kg" header="Kg descargados" sortable body={(f) => dinero(f.kg, 1)} style={{ width: 120 }} {...NUM} footer={subtotal(suma(calculo.faenas, "kg"), 1)} />
             <Column field="ingresos" header="Ingresos" sortable body={(f) => dinero(f.ingresos)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "ingresos"))} />
-            <Column field="galones" header="Galones" sortable body={(f) => dinero(f.galones)} style={{ width: 90 }} {...NUM} footer={subtotal(suma(calculo.faenas, "galones"))} />
+            <Column
+              field="galones"
+              header="Galones consumidos"
+              sortable
+              body={(f) => celdaPrecioFaena(f, "galonesPetroleo", f.galones, esParcial || !f.liquidacionId, `Ingrese los galones consumidos. Referencia aproximada de la descarga: abastecido ${dinero(f.referenciaAbastecido)} · calculado por millas ${dinero(f.referenciaCalculado)}`)}
+              style={{ width: 130 }}
+              {...NUM}
+              footer={subtotal(suma(calculo.faenas, "galones"))}
+            />
             <Column field="precioGalon" header="Precio del galón" sortable body={(f) => celdaPrecioFaena(f, "precioGalonPetroleo", f.precioGalon, esParcial || !f.liquidacionId)} style={{ width: 130 }} {...NUM} />
             <Column field="totalPetroleo" header="Petróleo (S/)" sortable body={(f) => dinero(f.totalPetroleo)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "totalPetroleo"))} />
             <Column field="utilidad" header="Utilidad faena" sortable body={(f) => <span style={rojoSiNegativo(f.utilidad)}>{dinero(f.utilidad)}</span>} style={{ width: 120 }} {...NUM} footer={subtotal(suma(calculo.faenas, "utilidad"))} />
@@ -536,7 +548,7 @@ export default function LiquidacionEmbarcacionDialog({ visible, onHide, novedadI
             {!esParcial && <Column field="totalKatana" header="Katana (S/)" sortable body={(f) => dinero(f.totalKatana)} style={{ width: 110 }} {...NUM} footer={subtotal(suma(calculo.faenas, "totalKatana"))} />}
             <Column
               header=""
-              body={(f) => (faenasEdit[String(f.faenaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip={`Volver a los precios por defecto de la faena (galón ${dinero(f.precioGalonDefecto)}${esParcial ? "" : `; katana ${dinero(f.precioKatanaDefecto)}`})`} onClick={() => { restaurarFaena(String(f.faenaId)); setReinicios((x) => x + 1); }} /> : null)}
+              body={(f) => (faenasEdit[String(f.faenaId)] ? <Button type="button" icon="pi pi-undo" rounded text severity="warning" tooltip={`Volver a los valores por defecto de la faena (galones ${dinero(f.galonesDefecto)}; galón ${dinero(f.precioGalonDefecto)}${esParcial ? "" : `; katana ${dinero(f.precioKatanaDefecto)}`})`} onClick={() => { restaurarFaena(String(f.faenaId)); setReinicios((x) => x + 1); }} /> : null)}
               style={{ width: 50 }}
             />
           </DataTable>

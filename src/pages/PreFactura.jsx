@@ -3358,6 +3358,7 @@ const PreFactura = ({ ruta }) => {
           empresas={empresas}
           tiposDocumento={tiposDocumento}
           entidadesComerciales={clientes}
+          unidadesNegocio={unidadesNegocio}
           productos={productos}
           personalOptions={personalOptions}
           empresaFija={empresaSeleccionada}

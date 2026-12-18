@@ -3655,6 +3655,7 @@ export default function OrdenCompra({ ruta }) {
           empresas={empresas}
           tiposDocumento={tiposDocumento}
           entidadesComerciales={proveedores}
+          unidadesNegocio={unidadesNegocio}
           conceptosMovAlmacen={conceptosMovAlmacen}
           productos={productos}
           personalOptions={personalOptions}

@@ -80,6 +80,8 @@ export default function GenerarKardexDialog({
     dirDestinoId: null,
     fechaIngreso: fechaDocumento ? new Date(fechaDocumento) : new Date(),
     fechaVencimiento: null,
+    numGuiaSunat: "",
+    fechaGuiaSunat: null,
     lote: "",
     estadoId: 6,
     estadoCalidadId: 10,
@@ -140,6 +142,8 @@ export default function GenerarKardexDialog({
         dirDestinoId: null,
         fechaIngreso: fechaDocumento ? new Date(fechaDocumento) : new Date(),
         fechaVencimiento: null,
+        numGuiaSunat: "",
+        fechaGuiaSunat: null,
         lote: "",
         estadoId: 6, // LIBERADO
         estadoCalidadId: 10, // CALIDAD A
@@ -260,6 +264,9 @@ export default function GenerarKardexDialog({
       fechaIngreso: formData.fechaIngreso,
       fechaVencimiento: formData.fechaVencimiento,
       lote: formData.lote || null,
+      // Guía de remisión del proveedor (opcional); la fecha viaja con toISOString (medianoche local)
+      numGuiaSunat: formData.numGuiaSunat?.trim() || null,
+      fechaGuiaSunat: formData.fechaGuiaSunat ? formData.fechaGuiaSunat.toISOString() : null,
       estadoId: formData.estadoId,
       estadoCalidadId: formData.estadoCalidadId,
       ubicacionFisicaId: formData.ubicacionFisicaId, // ⭐ AGREGAR ESTA LÍNEA
@@ -420,6 +427,35 @@ export default function GenerarKardexDialog({
             style={{ width: "100%" }}
             disabled={externalLoading}
           />
+        )}
+
+        {config.tipoMovimiento === "INGRESO" && (
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ flex: 2, minWidth: 200 }}>
+              {campo(
+                "numGuiaSunat",
+                "N° de guía del proveedor (opcional)",
+                false,
+                <InputText
+                  id="numGuiaSunat"
+                  value={formData.numGuiaSunat}
+                  onChange={(e) => handleChange("numGuiaSunat", e.target.value.toUpperCase())}
+                  maxLength={40}
+                  placeholder="Ej: T001-00001234"
+                  style={{ width: "100%", textTransform: "uppercase" }}
+                  disabled={externalLoading}
+                />
+              )}
+            </div>
+            <div style={{ flex: 1, minWidth: 160 }}>
+              {campo(
+                "fechaGuiaSunat",
+                "Fecha de la guía",
+                false,
+                <Calendar id="fechaGuiaSunat" value={formData.fechaGuiaSunat} onChange={(e) => handleChange("fechaGuiaSunat", e.value)} dateFormat="dd/mm/yy" showIcon showButtonBar style={{ width: "100%" }} disabled={externalLoading} />
+              )}
+            </div>
+          </div>
         )}
 
         {campo(

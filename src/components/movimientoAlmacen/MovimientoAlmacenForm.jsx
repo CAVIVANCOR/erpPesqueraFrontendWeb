@@ -418,9 +418,9 @@ export default function MovimientoAlmacenForm({
                 );
               } else {
                 // Direcciones de la empresa + entidad comercial del movimiento
-                const entidadesPermitidas = [entidadEmpresaId];
+                const entidadesPermitidas = [Number(entidadEmpresaId)];
                 if (entidadComercialId) {
-                  entidadesPermitidas.push(entidadComercialId);
+                  entidadesPermitidas.push(Number(entidadComercialId));
                 }
                 direccionesFiltradas = direcciones.filter((d) =>
                   entidadesPermitidas.includes(Number(d.entidadComercialId)),
@@ -476,9 +476,9 @@ export default function MovimientoAlmacenForm({
                 );
               } else {
                 // Direcciones de la empresa + entidad comercial del movimiento
-                const entidadesPermitidas = [entidadEmpresaId];
+                const entidadesPermitidas = [Number(entidadEmpresaId)];
                 if (entidadComercialId) {
-                  entidadesPermitidas.push(entidadComercialId);
+                  entidadesPermitidas.push(Number(entidadComercialId));
                 }
                 direccionesFiltradas = direcciones.filter((d) =>
                   entidadesPermitidas.includes(Number(d.entidadComercialId)),
@@ -1453,7 +1453,7 @@ export default function MovimientoAlmacenForm({
               }}
             >
               <div style={{ flex: 1 }}>
-                <label htmlFor="numGuiaSunat">Número Guía SUNAT</label>
+                <label htmlFor="numGuiaSunat">N° Guía de remisión (del proveedor o SUNAT)</label>
                 <InputText
                   id="numGuiaSunat"
                   value={numGuiaSunat}
@@ -1466,7 +1466,7 @@ export default function MovimientoAlmacenForm({
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label htmlFor="fechaGuiaSunat">Fecha Guía SUNAT</label>
+                <label htmlFor="fechaGuiaSunat">Fecha de la guía</label>
                 <Calendar
                   id="fechaGuiaSunat"
                   value={fechaGuiaSunat}
