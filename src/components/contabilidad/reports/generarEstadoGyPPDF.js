@@ -1,144 +1,75 @@
+// generarEstadoGyPPDF.js
+// ESTADO DE GANANCIAS Y PERDIDAS (por función) en PDF vertical, con el formato del estado que presenta la empresa: encabezado centrado,
+// tabla de tres columnas (concepto, anexo, importe) con líneas por fila, subtotales en negrita con "S/." y resultado final resaltado.
+// Los montos salen de estadoGyPFuncion.js (los mismos que usa el Excel).
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { armarEstadoGyPFuncion, fechaCorteEstado, montoEstado, expresadoEn } from "./estadoGyPFuncion";
+
+const NEGRO = rgb(0, 0, 0);
+const CELESTE = rgb(0.86, 0.92, 0.97);
+const ALTO_FILA = 17;
 
 export async function generarEstadoGyPPDF(data) {
-  const { empresa, periodo, moneda, cuentas, totales } = data;
+  const { empresa, periodo, moneda, cuentasTodas, cuentas, rangoFechas } = data;
+  const lineas = armarEstadoGyPFuncion(cuentasTodas || cuentas || []);
 
   const pdfDoc = await PDFDocument.create();
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontNormal = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const negrita = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const normal = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
-  const margin = 40;
-  const pageWidth = 595.28;
-  const pageHeight = 841.89;
-  const usableWidth = pageWidth - 2 * margin;
+  const anchoPagina = 595.28;
+  const altoPagina = 841.89;
+  const margen = 45;
+  const anchoUtil = anchoPagina - margen * 2;
+  const anchos = { concepto: anchoUtil * 0.56, anexo: anchoUtil * 0.16, importe: anchoUtil * 0.28 };
+  const xAnexo = margen + anchos.concepto;
+  const xImporte = xAnexo + anchos.anexo;
 
-  let currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
-  let yPos = pageHeight - margin;
+  const pagina = pdfDoc.addPage([anchoPagina, altoPagina]);
+  const centrado = (texto, y, size, font) =>
+    pagina.drawText(texto, { x: (anchoPagina - font.widthOfTextAtSize(texto, size)) / 2, y, size, font, color: NEGRO });
 
-  const titulo = "ESTADO DE GANANCIAS Y PERDIDAS";
-  const tituloWidth = fontBold.widthOfTextAtSize(titulo, 14);
-  currentPage.drawText(titulo, {
-    x: (pageWidth - tituloWidth) / 2,
-    y: yPos,
-    size: 14,
-    font: fontBold,
-  });
-  yPos -= 20;
+  let y = altoPagina - 55;
+  centrado(String(empresa?.razonSocial || "").toUpperCase(), y, 11, negrita);
+  y -= 16;
+  centrado(`RUC ${empresa?.ruc || ""}`, y, 10, normal);
+  y -= 22;
+  centrado("ESTADO DE GANANCIAS Y PERDIDAS", y, 10.5, negrita);
+  y -= 16;
+  centrado(fechaCorteEstado(periodo, rangoFechas), y, 10, normal);
+  y -= 15;
+  centrado(expresadoEn(moneda), y, 9.5, normal);
+  y -= 30;
 
-  currentPage.drawText(`Periodo: ${periodo.nombrePeriodo || ""}`, {
-    x: margin,
-    y: yPos,
-    size: 10,
-    font: fontNormal,
-  });
-  yPos -= 15;
+  // Encabezado de la columna de importes ("S/.")
+  pagina.drawText("S/.", { x: xImporte + 6, y: y + 9, size: 10, font: negrita, color: NEGRO });
 
-  currentPage.drawText(`RUC: ${empresa.ruc || ""}`, {
-    x: margin,
-    y: yPos,
-    size: 10,
-    font: fontNormal,
-  });
-  yPos -= 15;
+  const celda = (x, ancho, yFila) =>
+    pagina.drawRectangle({ x, y: yFila, width: ancho, height: ALTO_FILA, borderColor: NEGRO, borderWidth: 0.6 });
 
-  currentPage.drawText(`Razon Social: ${empresa.razonSocial || ""}`, {
-    x: margin,
-    y: yPos,
-    size: 10,
-    font: fontNormal,
-  });
-  yPos -= 15;
+  for (const l of lineas) {
+    const yFila = y - ALTO_FILA + 4;
+    const esTotal = l.tipo === "total";
+    celda(margen, anchos.concepto, yFila);
+    celda(xAnexo, anchos.anexo, yFila);
+    if (l.resaltar) pagina.drawRectangle({ x: xImporte, y: yFila, width: anchos.importe, height: ALTO_FILA, color: CELESTE, borderColor: NEGRO, borderWidth: 0.6 });
+    else celda(xImporte, anchos.importe, yFila);
 
-  currentPage.drawText(`Expresado en ${moneda?.nombreLargo || "SOLES"}`, {
-    x: margin,
-    y: yPos,
-    size: 10,
-    font: fontNormal,
-  });
-  yPos -= 25;
-
-  const colWidths = { codigo: 80, nombre: 280, tipo: 80, monto: 80 };
-  let xCodigo = margin;
-  let xNombre = xCodigo + colWidths.codigo;
-  let xTipo = xNombre + colWidths.nombre;
-  let xMonto = xTipo + colWidths.tipo;
-
-  currentPage.drawRectangle({
-    x: margin,
-    y: yPos - 15,
-    width: usableWidth,
-    height: 15,
-    color: rgb(0.68, 0.85, 0.9),
-    borderColor: rgb(0, 0, 0),
-    borderWidth: 0.5,
-  });
-
-  currentPage.drawText("CODIGO", { x: xCodigo + 5, y: yPos - 10, size: 9, font: fontBold });
-  currentPage.drawText("DENOMINACION", { x: xNombre + 5, y: yPos - 10, size: 9, font: fontBold });
-  currentPage.drawText("TIPO", { x: xTipo + 5, y: yPos - 10, size: 9, font: fontBold });
-  currentPage.drawText("MONTO", { x: xMonto + 5, y: yPos - 10, size: 9, font: fontBold });
-
-  yPos -= 20;
-
-  cuentas.forEach((cuenta) => {
-    if (yPos < 80) {
-      currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
-      yPos = pageHeight - margin;
+    if (l.etiqueta) {
+      const font = esTotal || l.tipo === "titulo" ? negrita : normal;
+      // Los subtotales van sangrados hacia el centro, como en el estado de la empresa
+      const x = esTotal ? margen + anchos.concepto * 0.22 : margen + 4;
+      pagina.drawText(l.etiqueta, { x, y: yFila + 5, size: 9.5, font, color: NEGRO });
     }
+    if (l.anexo) pagina.drawText(l.anexo, { x: xAnexo + 8, y: yFila + 5, size: 9, font: normal, color: NEGRO });
+    if (l.monto !== undefined && l.monto !== null) {
+      const font = esTotal ? negrita : normal;
+      const texto = montoEstado(l.monto);
+      pagina.drawText(texto, { x: xImporte + anchos.importe - 6 - font.widthOfTextAtSize(texto, 9.5), y: yFila + 5, size: 9.5, font, color: NEGRO });
+      if (esTotal) pagina.drawText("S/.", { x: xImporte + 6, y: yFila + 5, size: 9.5, font: negrita, color: NEGRO });
+    }
+    y -= ALTO_FILA;
+  }
 
-    const monto = cuenta.tipoCuenta === 'INGRESO' ? (cuenta.haber || 0) : (cuenta.debe || 0);
-
-    currentPage.drawText(cuenta.codigoCuenta || "", { x: xCodigo + 5, y: yPos, size: 8, font: fontNormal });
-    currentPage.drawText(cuenta.nombreCuenta || "", { x: xNombre + 5, y: yPos, size: 8, font: fontNormal });
-    currentPage.drawText(cuenta.tipoCuenta || "", { x: xTipo + 5, y: yPos, size: 8, font: fontNormal });
-    
-    const montoStr = monto.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const montoWidth = fontNormal.widthOfTextAtSize(montoStr, 8);
-    currentPage.drawText(montoStr, { x: xMonto + colWidths.monto - montoWidth - 5, y: yPos, size: 8, font: fontNormal });
-
-    yPos -= 15;
-  });
-
-  yPos -= 10;
-
-  currentPage.drawRectangle({
-    x: margin,
-    y: yPos - 15,
-    width: usableWidth,
-    height: 15,
-    color: rgb(1, 1, 0),
-    borderColor: rgb(0, 0, 0),
-    borderWidth: 0.5,
-  });
-
-  currentPage.drawText("TOTALES", { x: xNombre + 5, y: yPos - 10, size: 10, font: fontBold });
-  yPos -= 20;
-
-  currentPage.drawText(`Total Ingresos: ${totales.totalIngresos.toLocaleString("es-PE", { minimumFractionDigits: 2 })}`, {
-    x: margin,
-    y: yPos,
-    size: 9,
-    font: fontBold,
-  });
-  yPos -= 15;
-
-  currentPage.drawText(`Total Gastos: ${totales.totalGastos.toLocaleString("es-PE", { minimumFractionDigits: 2 })}`, {
-    x: margin,
-    y: yPos,
-    size: 9,
-    font: fontBold,
-  });
-  yPos -= 15;
-
-  const utilidadLabel = totales.utilidad >= 0 ? 'Utilidad del Ejercicio' : 'Perdida del Ejercicio';
-  currentPage.drawText(`${utilidadLabel}: ${Math.abs(totales.utilidad).toLocaleString("es-PE", { minimumFractionDigits: 2 })}`, {
-    x: margin,
-    y: yPos,
-    size: 9,
-    font: fontBold,
-    color: totales.utilidad >= 0 ? rgb(0, 0.5, 0) : rgb(1, 0, 0)
-  });
-
-  const pdfBytes = await pdfDoc.save();
-  return new Blob([pdfBytes], { type: "application/pdf" });
+  return new Blob([await pdfDoc.save()], { type: "application/pdf" });
 }

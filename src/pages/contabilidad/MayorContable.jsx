@@ -1056,7 +1056,8 @@ const MayorContable = ({ ruta }) => {
         <TemporaryPDFViewer
           visible={showPDFViewer}
           onHide={() => setShowPDFViewer(false)}
-          generatePDF={() => generarLibroMayorPDF(reportData)}
+          data={reportData}
+          generatePDF={generarLibroMayorPDF}
           fileName={`LibroMayor_${reportData?.empresa?.ruc}_${reportData?.periodo?.nombrePeriodo}.pdf`}
         />
       )}
@@ -1065,7 +1066,8 @@ const MayorContable = ({ ruta }) => {
         <TemporaryExcelViewer
           visible={showExcelViewer}
           onHide={() => setShowExcelViewer(false)}
-          generateExcel={() => generarLibroMayorExcel(reportData)}
+          data={reportData}
+          generateExcel={generarLibroMayorExcel}
           fileName={`LibroMayor_${reportData?.empresa?.ruc}_${reportData?.periodo?.nombrePeriodo}.xlsx`}
         />
       )}

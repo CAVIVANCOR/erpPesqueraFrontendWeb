@@ -1861,7 +1861,9 @@ export default function OrdenCompra({ ruta }) {
             razonSocial: empresaData?.razonSocial || ""
           },
           periodo: {
-            nombrePeriodo: periodoData?.nombrePeriodo || ""
+            nombrePeriodo: periodoData?.nombrePeriodo || "",
+            mes: periodoData?.mes,
+            anio: periodoData?.anio
           },
           moneda: monedaData,
           ordenesCompra: ordenesParaExportar

@@ -364,6 +364,9 @@ const EstadoGananciasYPerdidas = ({ ruta }) => {
       periodo: periodoData,
       moneda: monedaData,
       cuentas: cuentasGyP,
+      // El estado por función se arma con las cuentas 69, 70, 77, 94, 95, 67, 88...: todas las del balance, sin el filtro de búsqueda
+      cuentasTodas: cuentas,
+      rangoFechas,
       totales
     };
 

@@ -21,6 +21,7 @@ import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize } from "../utils/utils";
 import { Navigate } from "react-router-dom";
+import { mensajeDeError } from "../utils/mensajeError";
 
 /**
  * Página CRUD para Almacen
@@ -45,6 +46,8 @@ export default function Almacen({ ruta }) {
   const [loading, setLoading] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
   const [editing, setEditing] = useState(null);
+  // Almacén tomado como base al clonar: el formulario se abre como "nuevo" con sus datos, y al guardar se crea otro registro
+  const [clonBase, setClonBase] = useState(null);
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
   const [centroAlmacenSeleccionado, setCentroAlmacenSeleccionado] =
     useState(null);
@@ -99,6 +102,28 @@ export default function Almacen({ ruta }) {
       return;
     }
     setEditing(null);
+    setClonBase(null);
+    setShowDialog(true);
+  };
+
+  const handleClonar = (rowData) => {
+    // Se copian solo los atributos del almacén; el id y las ubicaciones físicas no se heredan (el clon nace sin ubicaciones)
+    const { nombre, descripcion, centroAlmacenId, tipoAlmacenamientoId, tipoAlmacenId, seLlevaKardex, esAlmacenExterno, esAlmacenPropioSede, esAlmacenProduccion, activo } = rowData;
+    setEditing(null);
+    setClonBase({
+      nombre: `${nombre} (COPIA)`,
+      descripcion,
+      centroAlmacenId,
+      tipoAlmacenamientoId,
+      tipoAlmacenId,
+      seLlevaKardex,
+      esAlmacenExterno,
+      esAlmacenPropioSede,
+      esAlmacenProduccion,
+      activo,
+      empresaOrigenId: rowData.centroAlmacen?.empresaId,
+      nombreOrigen: nombre,
+    });
     setShowDialog(true);
   };
 
@@ -217,15 +242,14 @@ export default function Almacen({ ruta }) {
         });
       }
       setShowDialog(false);
+      setClonBase(null);
       cargarDatos();
     } catch (err) {
       toast.current.show({
         severity: "error",
         summary: "Error",
-        detail:
-          err.response?.data?.mensaje ||
-          err.response?.data?.message ||
-          "Error al guardar.",
+        detail: mensajeDeError(err, "No se pudo guardar el almacén"),
+        life: 9000,
       });
     }
     setLoading(false);
@@ -303,6 +327,17 @@ export default function Almacen({ ruta }) {
           onClick={(e) => {
             e.stopPropagation();
             handleEdit(rowData);
+          }}
+        />
+        <Button
+          icon="pi pi-clone"
+          tooltip="Clonar almacén"
+          tooltipOptions={{ position: "top" }}
+          className="p-button-rounded p-button-text p-button-secondary"
+          disabled={!permisos.puedeCrear}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleClonar(rowData);
           }}
         />
         <Button
@@ -599,25 +634,31 @@ export default function Almacen({ ruta }) {
         <Column
           body={actionBody}
           header="Acciones"
-          style={{ width: 130, textAlign: "center" }}
+          style={{ width: 170, textAlign: "center" }}
         />
       </DataTable>
       <Dialog
-        header={editing ? "Editar Almacén" : "Nuevo Almacén"}
+        header={editing ? "Editar Almacén" : clonBase ? `Clonar Almacén: ${clonBase.nombreOrigen}` : "Nuevo Almacén"}
         visible={showDialog}
         style={{ width: 700 }}
-        onHide={() => setShowDialog(false)}
+        onHide={() => {
+          setShowDialog(false);
+          setClonBase(null);
+        }}
         modal
       >
         <AlmacenForm
           isEdit={!!editing}
-          defaultValues={editing || {}}
+          defaultValues={editing || clonBase || {}}
           centrosAlmacen={centrosAlmacen}
           tiposAlmacenamiento={tiposAlmacenamiento}
           tiposAlmacen={tiposAlmacen}
-          empresaId={empresaSeleccionada}
+          empresaId={empresaSeleccionada || clonBase?.empresaOrigenId}
           onSubmit={handleFormSubmit}
-          onCancel={() => setShowDialog(false)}
+          onCancel={() => {
+            setShowDialog(false);
+            setClonBase(null);
+          }}
           loading={loading}
           readOnly={readOnly}
         />
