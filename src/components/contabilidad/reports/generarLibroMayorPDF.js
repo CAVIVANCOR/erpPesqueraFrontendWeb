@@ -2,6 +2,13 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { formatearNumero } from "../../../utils/utils.js";
 
+// La fuente estándar del PDF (WinAnsi) no admite saltos de línea ni tabulaciones, que sí traen glosas y nombres escritos por el usuario:
+// se reemplazan por un espacio (y los caracteres fuera de WinAnsi también) para que el PDF no falle
+const limpiar = (texto) =>
+  String(texto ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, " ");
+
 export async function generarLibroMayorPDF(data) {
   const { empresa, periodo, cuentas, totales, moneda } = data;
 
@@ -51,7 +58,7 @@ export async function generarLibroMayorPDF(data) {
   let xSaldo = xHaber + colWidths.haber;
 
   const dividirTexto = (texto, maxWidth, font, fontSize) => {
-    const palabras = texto.split(' ');
+    const palabras = limpiar(texto).split(' ');
     const lineas = [];
     let lineaActual = '';
 
@@ -128,7 +135,7 @@ export async function generarLibroMayorPDF(data) {
     });
     y -= 12;
 
-    currentPage.drawText(`Razón Social: ${empresa.razonSocial || ""}`, {
+    currentPage.drawText(limpiar(`Razón Social: ${empresa.razonSocial || ""}`), {
       x: margin,
       y: y,
       size: 7,
@@ -209,7 +216,7 @@ export async function generarLibroMayorPDF(data) {
       color: rgb(0.5, 0.5, 0.5),
     });
 
-    currentPage.drawText(`${cuenta.codigoCuenta} - ${cuenta.nombreCuenta}`, {
+    currentPage.drawText(limpiar(`${cuenta.codigoCuenta} - ${cuenta.nombreCuenta}`), {
       x: xFecha + 2,
       y: yInicial - 5,
       size: 6,
@@ -281,7 +288,7 @@ export async function generarLibroMayorPDF(data) {
       } 
       const numAsiento = mov.numeroAsiento || mov.asientoContable?.numeroAsiento || mov.asientoContable?.correlativo || "";
       if (numAsiento) {
-        currentPage.drawText(String(numAsiento), {
+        currentPage.drawText(limpiar(numAsiento), {
           x: xNumAsiento + 2,
           y: yInicial - 5,
           size: 6,
