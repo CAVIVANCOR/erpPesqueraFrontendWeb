@@ -50,6 +50,11 @@ export async function anularCanjeLetra(id) {
   return res.data?.data;
 }
 
+export async function regenerarAsientoCanjeLetra(id) {
+  const res = await axios.post(`${API_URL}/${id}/regenerar-asiento`, {}, { headers: getAuthHeaders() });
+  return res.data?.data;
+}
+
 export async function refinanciarLetra(data) {
   const res = await axios.post(`${API_URL}/refinanciar`, data, { headers: getAuthHeaders() });
   return res.data?.data;

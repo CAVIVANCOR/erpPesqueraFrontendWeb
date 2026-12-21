@@ -24,7 +24,7 @@ const Seccion = ({ titulo, children }) => (
   </div>
 );
 
-export default function LetraCambioFichaDialog({ visible, letra, onHide, onPagar, onRefinanciar, onAnularCanje, onRevertirRefinanciacion, permisos = {} }) {
+export default function LetraCambioFichaDialog({ visible, letra, onHide, onPagar, onRefinanciar, onAnularCanje, onRegenerarAsiento, onRevertirRefinanciacion, permisos = {} }) {
   const [asientoVer, setAsientoVer] = useState(null);
   if (!letra) return null;
   const simbolo = letra.moneda?.simbolo || "";
@@ -46,6 +46,9 @@ export default function LetraCambioFichaDialog({ visible, letra, onHide, onPagar
         )}
         {resumen.puedeRefinanciar && permisos.puedeCrear !== false && (
           <Button label="Refinanciar" icon="pi pi-refresh" className="p-button-warning" onClick={() => onRefinanciar?.(letra)} />
+        )}
+        {resumen.puedeRegenerarAsiento && permisos.puedeEditar !== false && (
+          <Button label="Regenerar asiento del canje" icon="pi pi-sync" className="p-button-warning p-button-outlined" onClick={() => onRegenerarAsiento?.(letra)} />
         )}
         {resumen.puedeAnularCanje && permisos.puedeEliminar !== false && (
           <Button label="Anular canje" icon="pi pi-undo" className="p-button-danger p-button-outlined" onClick={() => onAnularCanje?.(letra)} />

@@ -10,6 +10,8 @@ import { Dropdown } from "primereact/dropdown";
 import { SelectButton } from "primereact/selectbutton";
 import { InputText } from "primereact/inputtext";
 import { Tag } from "primereact/tag";
+import { Dialog } from "primereact/dialog";
+import AsientoContableViewer from "../../components/common/AsientoContableViewer";
 import CanjeLetrasDialog from "../../components/tesoreria/letras/CanjeLetrasDialog";
 import RefinanciarLetraDialog from "../../components/tesoreria/letras/RefinanciarLetraDialog";
 import LetraCambioFichaDialog from "../../components/tesoreria/letras/LetraCambioFichaDialog";
@@ -18,6 +20,7 @@ import {
   getLetrasOperaciones,
   getLetraOperacionById,
   anularCanjeLetra,
+  regenerarAsientoCanjeLetra,
   revertirRefinanciacionLetra,
   procesarVencimientosLetras,
 } from "../../api/tesoreria/letrasOperaciones";
@@ -118,6 +121,21 @@ export default function LetraCambioOperaciones({ ruta }) {
     });
   }, [filtradas]);
 
+  // Asientos del canje de una letra, visibles desde la lista sin abrir su ficha
+  const [asientosLetra, setAsientosLetra] = useState(null);
+  const verAsientosCanje = async (fila) => {
+    try {
+      const detalle = await getLetraOperacionById(Number(fila.id));
+      if (!detalle.asientosCanje?.length) {
+        toast.current?.show({ severity: "info", summary: "Sin asiento", detail: `La letra ${fila.numeroDocumento} no tiene asiento de canje (por ejemplo, nació de una refinanciación o su canje fue anulado).`, life: 7000 });
+        return;
+      }
+      setAsientosLetra({ numeroLetra: fila.numeroDocumento, asientos: detalle.asientosCanje });
+    } catch (err) {
+      error("No se pudo cargar el asiento", err, "Error al consultar el asiento del canje");
+    }
+  };
+
   const abrirFicha = async (fila) => {
     try {
       setFicha(await getLetraOperacionById(Number(fila.id)));
@@ -142,7 +160,16 @@ export default function LetraCambioOperaciones({ ruta }) {
     setConfirmar({ visible: false, accion: null, letra: null });
     setLoading(true);
     try {
-      if (accion === "anular") {
+      if (accion === "regenerar") {
+        const r = await regenerarAsientoCanjeLetra(letra.id);
+        toast.current?.show({
+          severity: "success",
+          summary: "Asiento regenerado",
+          detail: `Letra ${r.letra.numeroDocumento}: nuevo asiento ${r.asiento.numeroAsiento}${r.asientosReemplazados.length ? ` (reemplaza a ${r.asientosReemplazados.join(", ")})` : ""}.`,
+          life: 8000,
+        });
+        await refrescarFicha();
+      } else if (accion === "anular") {
         const r = await anularCanjeLetra(letra.id);
         toast.current?.show({ severity: "success", summary: "Canje anulado", detail: `Letras anuladas: ${r.letrasAnuladas.map((l) => l.numeroDocumento).join(", ")}. Las facturas vuelven a estar pendientes.`, life: 8000 });
         setFicha(null);
@@ -176,10 +203,12 @@ export default function LetraCambioOperaciones({ ruta }) {
       <ConfirmDialog
         visible={confirmar.visible}
         onHide={() => setConfirmar({ visible: false, accion: null, letra: null })}
-        header={confirmar.accion === "anular" ? "Anular canje" : "Revertir refinanciación"}
+        header={confirmar.accion === "anular" ? "Anular canje" : confirmar.accion === "regenerar" ? "Regenerar asiento del canje" : "Revertir refinanciación"}
         icon="pi pi-exclamation-triangle"
         message={
-          confirmar.accion === "anular"
+          confirmar.accion === "regenerar"
+            ? `Se eliminará el asiento pendiente del canje de la letra ${confirmar.letra?.numeroDocumento} y se creará uno nuevo con las reglas actuales (DEBE 421201 / HABER 423101). La letra, sus pagos y las facturas no cambian. ¿Desea continuar?`
+            : confirmar.accion === "anular"
             ? `Se anulará el canje de la letra ${confirmar.letra?.numeroDocumento} (y las demás letras del mismo canje): se eliminan los asientos y las facturas vuelven a quedar pendientes de pago. ¿Desea continuar?`
             : `Se eliminarán las letras nacidas de la refinanciación y la letra ${confirmar.letra?.numeroDocumento} recuperará su saldo de capital. ¿Desea continuar?`
         }
@@ -191,6 +220,18 @@ export default function LetraCambioOperaciones({ ruta }) {
       />
 
       <CanjeLetrasDialog visible={showCanje} onHide={() => setShowCanje(false)} toast={toast} tipoLetraInicial={tipo === "COBRAR" ? "COBRAR" : "PAGAR"} onSuccess={cargar} />
+      <Dialog
+        visible={!!asientosLetra}
+        onHide={() => setAsientosLetra(null)}
+        header={`Asiento del canje - letra ${asientosLetra?.numeroLetra || ""}`}
+        style={{ width: "90vw", maxWidth: 1200 }}
+        modal
+        maximizable
+      >
+        {asientosLetra?.asientos.map((a) => (
+          <AsientoContableViewer key={String(a.id)} asientoContableId={a.id} showHeader style={{ marginBottom: 12 }} />
+        ))}
+      </Dialog>
       <RefinanciarLetraDialog visible={!!letraRefinanciar} letra={letraRefinanciar} onHide={() => setLetraRefinanciar(null)} toast={toast} onSuccess={refrescarFicha} />
       <PagoLetraCambioDialog
         visible={!!letraPagar || showPagoLibre}
@@ -213,6 +254,7 @@ export default function LetraCambioOperaciones({ ruta }) {
         onPagar={(l) => setLetraPagar(l)}
         onRefinanciar={(l) => setLetraRefinanciar(l)}
         onAnularCanje={(l) => setConfirmar({ visible: true, accion: "anular", letra: l })}
+        onRegenerarAsiento={(l) => setConfirmar({ visible: true, accion: "regenerar", letra: l })}
         onRevertirRefinanciacion={(l) => setConfirmar({ visible: true, accion: "revertir", letra: l })}
       />
 
@@ -288,10 +330,11 @@ export default function LetraCambioOperaciones({ ruta }) {
         <Column header="Refinanc. de" body={(l) => l.letraRenovada?.numeroDocumento || "-"} />
         <Column
           header="Acciones"
-          style={{ width: "8rem" }}
+          style={{ width: "10rem" }}
           body={(l) => (
             <div style={{ display: "flex", gap: 4 }}>
               <Button icon="pi pi-eye" className="p-button-text" tooltip="Ver ficha" onClick={() => abrirFicha(l)} />
+              <Button icon="pi pi-book" className="p-button-text p-button-secondary" tooltip="Ver asiento del canje" onClick={() => verAsientosCanje(l)} />
               {Number(l.saldoCapital) > 0 && permisos.puedeEditar && (
                 <Button icon="pi pi-wallet" className="p-button-text p-button-success" tooltip={l.tipoLetra === "PAGAR" ? "Pagar" : "Cobrar"} onClick={async () => setLetraPagar(await getLetraOperacionById(Number(l.id)))} />
               )}
