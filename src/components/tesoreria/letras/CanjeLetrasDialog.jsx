@@ -131,7 +131,7 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
         fechaEmision: aFechaApi(fechaEmision),
         tipoCambio: esExtranjera ? Number(tipoCambio) : undefined,
         observaciones: observaciones || undefined,
-        letras: letras.map((l) => ({ fechaVencimiento: aFechaApi(l.fechaVencimiento), monto: Number(l.monto) })),
+        letras: letras.map((l) => ({ numeroDocumento: l.numeroDocumento?.trim() || undefined, fechaVencimiento: aFechaApi(l.fechaVencimiento), monto: Number(l.monto) })),
       });
       toast?.current?.show({
         severity: "success",
@@ -192,7 +192,7 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
         severity="info"
         className="mb-2"
         style={{ width: "100%", justifyContent: "flex-start" }}
-        text="Solo se canjean facturas fiscales sin pagos. La letra se emite por el monto de la factura; la detracción, retención y percepción siguen pendientes hasta que se cancelen todas las letras del documento. Los intereses y la mora se ingresan manualmente el día del pago."
+        text="Solo se canjean facturas fiscales sin pagos. La letra se emite por el monto de la factura, neto de la retención de IGV si la tiene (la detracción y la percepción siguen pendientes hasta que se cancelen todas las letras del documento). El N° de letra es opcional: si lo deja vacío, el sistema asigna uno. Los intereses y la mora se ingresan manualmente el día del pago."
       />
 
       <DataTable
@@ -262,6 +262,18 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
 
       <DataTable value={letras} size="small" stripedRows>
         <Column header="#" body={(_, o) => o.rowIndex + 1} style={{ width: "3rem" }} />
+        <Column
+          header="N° de letra"
+          body={(l, o) => (
+            <InputText
+              value={l.numeroDocumento || ""}
+              onChange={(e) => cambiarLetra(o.rowIndex, { numeroDocumento: e.target.value.toUpperCase() })}
+              placeholder="Automático si se deja vacío"
+              maxLength={40}
+              style={{ width: "100%" }}
+            />
+          )}
+        />
         <Column
           header="Vencimiento *"
           body={(l, o) => <Calendar value={l.fechaVencimiento} onChange={(e) => cambiarLetra(o.rowIndex, { fechaVencimiento: e.value })} dateFormat="dd/mm/yy" showIcon />}
