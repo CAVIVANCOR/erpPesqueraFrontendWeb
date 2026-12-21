@@ -10,6 +10,7 @@ import { InputText } from "primereact/inputtext";
 import { Toolbar } from "primereact/toolbar";
 import { Tag } from "primereact/tag";
 import { Dropdown } from "primereact/dropdown";
+import { Calendar } from "primereact/calendar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import RetencionForm from "../components/retencion/RetencionForm";
 import {
@@ -55,6 +56,10 @@ export default function Retencion({ ruta }) {
   const [origenSeleccionado, setOrigenSeleccionado] = useState("TODOS"); // "TODOS" | "VENTA" | "COMPRA"
   const [periodoContableSeleccionado, setPeriodoContableSeleccionado] = useState(null);
   const [periodosContablesFiltrados, setPeriodosContablesFiltrados] = useState([]);
+  // Filtros por entidad comercial (proveedor o cliente) y por rango de fechas de emisión
+  const [entidadSeleccionada, setEntidadSeleccionada] = useState(null);
+  const [rangoFechas, setRangoFechas] = useState(null);
+  const [entidadesUnicas, setEntidadesUnicas] = useState([]);
 
   // Opciones dinámicas para filtros
   const [retencionesFiltradas, setRetencionesFiltradas] = useState([]);
@@ -84,8 +89,12 @@ export default function Retencion({ ruta }) {
     setEstadosUnicos(opciones.estadosUnicos);
     setMonedasUnicas(opciones.monedasUnicas);
     setPeriodosUnicos(opciones.periodosUnicos);
+    setEntidadesUnicas(opciones.entidadesUnicas);
 
     // Limpiar selecciones que ya no existen
+    if (entidadSeleccionada && !opciones.entidadesUnicas.find(e => Number(e.id) === Number(entidadSeleccionada))) {
+      setEntidadSeleccionada(null);
+    }
     if (tipoRetencionPercepcionSeleccionado && !opciones.tiposRetencionPercepcionUnicos.find(t => Number(t.id) === Number(tipoRetencionPercepcionSeleccionado))) {
       setTipoRetencionPercepcionSeleccionado(null);
     }
@@ -127,7 +136,7 @@ export default function Retencion({ ruta }) {
     // Filtros secundarios
     if (tipoRetencionPercepcionSeleccionado) {
       filtrados = filtrados.filter(
-        (item) => Number(item.tipoRetencionPercepcionId) === Number(tipoRetencionPercepcionSeleccionado)
+        (item) => Number(item.tipoRetencionId) === Number(tipoRetencionPercepcionSeleccionado)
       );
     }
 
@@ -156,6 +165,22 @@ export default function Retencion({ ruta }) {
       );
     }
 
+    if (entidadSeleccionada) {
+      filtrados = filtrados.filter(
+        (item) => Number(item.entidadComercialId) === Number(entidadSeleccionada)
+      );
+    }
+
+    // Rango de fechas de emisión: se compara por día (la fecha se guarda a medianoche local, es decir 05:00 UTC). Con solo la fecha inicial filtra desde ese día
+    if (rangoFechas?.[0]) {
+      const aDia = (f) => Date.UTC(new Date(f).getUTCFullYear(), new Date(f).getUTCMonth(), new Date(f).getUTCDate());
+      const desde = Date.UTC(rangoFechas[0].getFullYear(), rangoFechas[0].getMonth(), rangoFechas[0].getDate());
+      const hasta = rangoFechas[1]
+        ? Date.UTC(rangoFechas[1].getFullYear(), rangoFechas[1].getMonth(), rangoFechas[1].getDate())
+        : Infinity;
+      filtrados = filtrados.filter((item) => item.fechaEmision && aDia(item.fechaEmision) >= desde && aDia(item.fechaEmision) <= hasta);
+    }
+
     setItemsFiltrados(filtrados);
   }, [
     empresaSeleccionada,
@@ -164,6 +189,8 @@ export default function Retencion({ ruta }) {
     monedaSeleccionada,
     origenSeleccionado,
     periodoContableSeleccionado,
+    entidadSeleccionada,
+    rangoFechas,
     retenciones,
   ]);
 
@@ -215,8 +242,8 @@ export default function Retencion({ ruta }) {
     // Tipos de retención únicos
     const tiposRetencionPercepcionUnicos = [...new Map(
       datosParaOpciones
-        .filter(d => d.tipoRetencionPercepcion)
-        .map(d => [d.tipoRetencionPercepcion.id, d.tipoRetencionPercepcion])
+        .filter(d => d.tipoRetencion)
+        .map(d => [d.tipoRetencion.id, d.tipoRetencion])
     ).values()];
 
     // Estados únicos
@@ -240,11 +267,19 @@ export default function Retencion({ ruta }) {
         .map(d => [d.periodoContable.id, d.periodoContable])
     ).values()];
 
+    // Entidades comerciales únicas (proveedores / clientes) de lo visible
+    const entidadesUnicas = [...new Map(
+      datosParaOpciones
+        .filter(d => d.entidadComercial)
+        .map(d => [d.entidadComercial.id, d.entidadComercial])
+    ).values()].sort((a, b) => String(a.razonSocial).localeCompare(String(b.razonSocial)));
+
     return {
       tiposRetencionPercepcionUnicos,
       estadosUnicos,
       monedasUnicas,
-      periodosUnicos
+      periodosUnicos,
+      entidadesUnicas
     };
   };
 
@@ -429,6 +464,8 @@ export default function Retencion({ ruta }) {
     setMonedaSeleccionada(null);
     setOrigenSeleccionado("TODOS");
     setPeriodoContableSeleccionado(null);
+    setEntidadSeleccionada(null);
+    setRangoFechas(null);
   };
 
   const empresaBodyTemplate = (rowData) => {
@@ -443,7 +480,7 @@ export default function Retencion({ ruta }) {
   };
 
   const tipoRetencionPercepcionBodyTemplate = (rowData) => {
-    return rowData.tipoRetencionPercepcion?.nombre || "-";
+    return rowData.tipoRetencion?.nombre || "-";
   };
 
   const origenBodyTemplate = (rowData) => {
@@ -793,6 +830,58 @@ export default function Retencion({ ruta }) {
                 />
               </div>
             </div>
+
+            {/* Fila 3: Entidad comercial y rango de fechas de emisión */}
+            <div
+              style={{
+                alignItems: "end",
+                display: "flex",
+                gap: 10,
+                marginTop: 10,
+                flexDirection: window.innerWidth < 768 ? "column" : "row",
+              }}
+            >
+              <div style={{ flex: 3 }}>
+                <label htmlFor="entidadFiltro" style={{ fontWeight: "bold" }}>
+                  Entidad Comercial
+                </label>
+                <Dropdown
+                  id="entidadFiltro"
+                  value={entidadSeleccionada}
+                  options={entidadesUnicas.map((e) => ({
+                    label: e.numeroDocumento ? `${e.razonSocial} - ${e.numeroDocumento}` : e.razonSocial,
+                    value: Number(e.id),
+                  }))}
+                  onChange={(e) => setEntidadSeleccionada(e.value)}
+                  placeholder="Todas"
+                  optionLabel="label"
+                  optionValue="value"
+                  showClear
+                  filter
+                  disabled={loading}
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 2 }}>
+                <label htmlFor="rangoFechasFiltro" style={{ fontWeight: "bold" }}>
+                  Fecha de Emisión (rango)
+                </label>
+                <Calendar
+                  id="rangoFechasFiltro"
+                  value={rangoFechas}
+                  onChange={(e) => setRangoFechas(e.value)}
+                  selectionMode="range"
+                  readOnlyInput
+                  dateFormat="dd/mm/yy"
+                  placeholder="Desde - Hasta"
+                  showIcon
+                  showButtonBar
+                  disabled={loading}
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 3 }} />
+            </div>
           </div>
         }
       >
@@ -808,6 +897,13 @@ export default function Retencion({ ruta }) {
           body={entidadComercialBodyTemplate}
           sortable
           style={{ minWidth: "200px" }}
+        />
+        <Column
+          header="Emisión"
+          body={(rowData) => (rowData.fechaEmision ? new Date(rowData.fechaEmision).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-")}
+          sortable
+          sortField="fechaEmision"
+          style={{ width: "110px" }}
         />
         <Column
           header="Origen"
