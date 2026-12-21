@@ -180,7 +180,7 @@ export default function LetraCambioOperaciones({ ruta }) {
       }
       await cargar();
     } catch (err) {
-      error(accion === "anular" ? "No se pudo anular el canje" : "No se pudo revertir la refinanciación", err, "Error en la operación");
+      error(accion === "anular" ? "No se pudo anular el canje" : accion === "regenerar" ? "No se pudo regenerar el asiento del canje" : "No se pudo revertir la refinanciación", err, "Error en la operación");
     }
     setLoading(false);
   };
