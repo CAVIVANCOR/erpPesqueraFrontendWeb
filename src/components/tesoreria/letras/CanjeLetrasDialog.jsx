@@ -11,6 +11,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Message } from "primereact/message";
 import EntidadComercialSelector from "../../common/EntidadComercialSelector";
+import AsientoContableViewer from "../../common/AsientoContableViewer";
 import { getAllEmpresas } from "../../../api/empresa";
 import { getDocumentosCanjeables, canjearFacturas } from "../../../api/tesoreria/letrasOperaciones";
 import { mensajeDeError } from "../../../utils/mensajeError";
@@ -46,9 +47,14 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
   const [cantidadLetras, setCantidadLetras] = useState(1);
   const [diasPrimera, setDiasPrimera] = useState(30);
   const [diasEntre, setDiasEntre] = useState(30);
+  // Resultado del canje: se muestra en el mismo diálogo para revisar las letras y ver el asiento antes de cerrar
+  const [resultado, setResultado] = useState(null);
+  const [asientoVer, setAsientoVer] = useState(null);
 
   useEffect(() => {
     if (!visible) return;
+    setResultado(null);
+    setAsientoVer(null);
     getAllEmpresas().then((lista) => setEmpresas(lista || [])).catch(() => setEmpresas([]));
     setTipoLetra(tipoLetraInicial);
     setEmpresaId(null);
@@ -123,7 +129,7 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
     }
     setGuardando(true);
     try {
-      const resultado = await canjearFacturas({
+      const respuesta = await canjearFacturas({
         tipoLetra,
         empresaId,
         entidadId,
@@ -136,16 +142,78 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
       toast?.current?.show({
         severity: "success",
         summary: "Canje registrado",
-        detail: `Letras generadas: ${resultado.letras.map((l) => l.numeroDocumento).join(", ")}. Asientos: ${resultado.asientos.map((a) => a.numeroAsiento).join(", ")}.`,
+        detail: `Letras generadas: ${respuesta.letras.map((l) => l.numeroDocumento).join(", ")}. Asientos: ${respuesta.asientos.map((a) => a.numeroAsiento).join(", ")}.`,
         life: 8000,
       });
-      onSuccess?.(resultado);
-      onHide();
+      // La lista de letras se actualiza detrás; el diálogo queda abierto con el resultado y los asientos
+      onSuccess?.(respuesta);
+      setResultado(respuesta);
     } catch (err) {
       toast?.current?.show({ severity: "error", summary: "No se pudo registrar el canje", detail: mensajeDeError(err, "Error al canjear las facturas por letras"), life: 10000 });
     }
     setGuardando(false);
   };
+
+  const fechaCorta = (f) => (f ? new Date(f).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-");
+
+  if (resultado) {
+    const totalCanje = r2(resultado.letras.reduce((a, l) => a + Number(l.montoOriginal || 0), 0));
+    return (
+      <>
+        <Dialog
+          header="Canje de facturas por letras registrado"
+          visible={visible}
+          onHide={onHide}
+          style={{ width: "90vw", maxWidth: 1000 }}
+          modal
+          footer={<Button label="Cerrar" icon="pi pi-check" onClick={onHide} />}
+        >
+          <Message
+            severity="success"
+            style={{ width: "100%", justifyContent: "flex-start", marginBottom: 12 }}
+            text={`Se generaron ${resultado.letras.length} letra(s) por ${simbolo} ${formatearNumero(totalCanje, 2)} y las facturas quedaron canjeadas. La lista de letras ya está actualizada.`}
+          />
+          <h4>Letras generadas</h4>
+          <DataTable value={resultado.letras} size="small" stripedRows showGridlines className="mb-3">
+            <Column field="numeroDocumento" header="N° de letra" />
+            <Column header="Vencimiento" body={(l) => fechaCorta(l.fechaVencimiento)} />
+            <Column header={`Monto ${simbolo}`} body={(l) => <b>{formatearNumero(l.montoOriginal, 2)}</b>} style={{ textAlign: "right" }} />
+          </DataTable>
+          <h4>Facturas canjeadas</h4>
+          <DataTable value={resultado.documentosCanjeados} size="small" stripedRows showGridlines className="mb-3">
+            <Column field="numeroDocumento" header="Factura" />
+            <Column header={`Canjeado por letras ${simbolo}`} body={(d) => <b>{formatearNumero(d.monto, 2)}</b>} style={{ textAlign: "right" }} />
+            <Column
+              header="Retención de IGV aplicada"
+              body={(d) => {
+                const retencion = Number(seleccion.find((x) => String(x.id) === String(d.id))?.retencionPendiente || 0);
+                return retencion > 0 ? `${simbolo} ${formatearNumero(retencion, 2)} (el comprobante se registra después en Retención)` : "-";
+              }}
+            />
+          </DataTable>
+          <h4>Asientos contables del canje</h4>
+          <DataTable value={resultado.asientos} size="small" stripedRows showGridlines>
+            <Column field="numeroAsiento" header="N° de asiento" />
+            <Column
+              header="Ver"
+              style={{ width: "6rem", textAlign: "center" }}
+              body={(a) => <Button icon="pi pi-eye" tooltip="Ver asiento contable" className="p-button-rounded p-button-text" onClick={() => setAsientoVer(a)} />}
+            />
+          </DataTable>
+        </Dialog>
+        <Dialog
+          visible={!!asientoVer}
+          onHide={() => setAsientoVer(null)}
+          header={`Asiento contable ${asientoVer?.numeroAsiento || ""}`}
+          style={{ width: "90vw", maxWidth: 1200 }}
+          modal
+          maximizable
+        >
+          {asientoVer && <AsientoContableViewer asientoContableId={asientoVer.id} showHeader />}
+        </Dialog>
+      </>
+    );
+  }
 
   return (
     <Dialog

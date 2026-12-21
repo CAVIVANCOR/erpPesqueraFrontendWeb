@@ -1,12 +1,13 @@
 // src/components/tesoreria/letras/LetraCambioFichaDialog.jsx
 // Ficha de una letra de cambio: datos, facturas que respalda, pagos con sus movimientos de caja, refinanciación y asientos del canje
-import React from "react";
+import React, { useState } from "react";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Tag } from "primereact/tag";
 import { Message } from "primereact/message";
+import AsientoContableViewer from "../../common/AsientoContableViewer";
 import { formatearNumero } from "../../../utils/utils";
 
 const fecha = (f) => (f ? new Date(f).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-");
@@ -24,6 +25,7 @@ const Seccion = ({ titulo, children }) => (
 );
 
 export default function LetraCambioFichaDialog({ visible, letra, onHide, onPagar, onRefinanciar, onAnularCanje, onRevertirRefinanciacion, permisos = {} }) {
+  const [asientoVer, setAsientoVer] = useState(null);
   if (!letra) return null;
   const simbolo = letra.moneda?.simbolo || "";
   const pagar = letra.tipoLetra === "PAGAR";
@@ -138,9 +140,25 @@ export default function LetraCambioFichaDialog({ visible, letra, onHide, onPagar
             <Column header="Fecha" body={(a) => fecha(a.fechaAsiento)} />
             <Column field="glosa" header="Glosa" />
             <Column header="Importe" body={(a) => formatearNumero(a.totalDebe, 2)} />
+            <Column
+              header="Ver"
+              style={{ width: "5rem", textAlign: "center" }}
+              body={(a) => <Button icon="pi pi-eye" tooltip="Ver asiento contable" className="p-button-rounded p-button-text" onClick={() => setAsientoVer(a)} />}
+            />
           </DataTable>
         </Seccion>
       )}
+
+      <Dialog
+        visible={!!asientoVer}
+        onHide={() => setAsientoVer(null)}
+        header={`Asiento contable ${asientoVer?.numeroAsiento || ""}`}
+        style={{ width: "90vw", maxWidth: 1200 }}
+        modal
+        maximizable
+      >
+        {asientoVer && <AsientoContableViewer asientoContableId={asientoVer.id} showHeader />}
+      </Dialog>
     </Dialog>
   );
 }
