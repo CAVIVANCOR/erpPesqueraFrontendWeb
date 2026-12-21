@@ -213,7 +213,14 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
         <Column header="Vencimiento" body={(d) => new Date(d.fechaVencimiento).toLocaleDateString("es-PE", { timeZone: "UTC" })} />
         <Column header="Total" body={(d) => `${d.simbolo} ${formatearNumero(d.montoTotal, 2)}`} />
         <Column header="Saldo a canjear" body={(d) => `${d.simbolo} ${formatearNumero(d.saldoPendiente, 2)}`} />
-        <Column header="Impuestos" body={(d) => [d.tieneDetraccion && "Detracción", d.tieneRetencion && "Retención", d.tienePercepcion && "Percepción"].filter(Boolean).join(", ") || "-"} />
+        <Column
+          header="Impuestos"
+          body={(d) => {
+            const impuestos = [d.tieneDetraccion && "Detracción", d.tieneRetencion && "Retención", d.tienePercepcion && "Percepción"].filter(Boolean).join(", ") || "-";
+            // La letra se emite por el neto: la retención de IGV pendiente ya está descontada del "Saldo a canjear"
+            return d.retencionPendiente > 0 ? `${impuestos} (retención ${d.simbolo} ${formatearNumero(d.retencionPendiente, 2)} descontada; factura ${d.simbolo} ${formatearNumero(d.saldoFactura, 2)})` : impuestos;
+          }}
+        />
       </DataTable>
       <div style={{ textAlign: "right", margin: "6px 0 12px", fontWeight: "bold" }}>
         Total facturas seleccionadas: {simbolo} {formatearNumero(totalFacturas, 2)}

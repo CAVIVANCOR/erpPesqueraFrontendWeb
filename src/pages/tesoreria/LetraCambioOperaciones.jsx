@@ -232,11 +232,11 @@ export default function LetraCambioOperaciones({ ruta }) {
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
               <h2 style={{ margin: 0 }}>Letras de Cambio (compras y ventas)</h2>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Button label="Canjear facturas" icon="pi pi-file-edit" onClick={() => (permisos.puedeCrear ? setShowCanje(true) : toast.current?.show({ severity: "warn", summary: "Acceso denegado", detail: "No tiene permisos para canjear facturas por letras.", life: 4000 }))} />
-                <Button label="Pagar / cobrar letras" icon="pi pi-wallet" className="p-button-success" onClick={() => setShowPagoLibre(true)} />
-                <Button label="Procesar vencimientos" icon="pi pi-clock" className="p-button-outlined" onClick={procesarVencimientos} tooltip="Marca las letras vencidas y protesta las que superaron 7 días hábiles (también corre solo cada noche)" />
-                <Button icon="pi pi-refresh" className="p-button-text" onClick={cargar} tooltip="Actualizar" />
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <Button style={{ width: "auto" }} label="Canjear facturas" icon="pi pi-file-edit" onClick={() => (permisos.puedeCrear ? setShowCanje(true) : toast.current?.show({ severity: "warn", summary: "Acceso denegado", detail: "No tiene permisos para canjear facturas por letras.", life: 4000 }))} />
+                <Button style={{ width: "auto" }} label="Pagar / cobrar letras" icon="pi pi-wallet" className="p-button-success" onClick={() => setShowPagoLibre(true)} />
+                <Button style={{ width: "auto" }} label="Procesar vencimientos" icon="pi pi-clock" className="p-button-outlined" onClick={procesarVencimientos} tooltip="Marca las letras vencidas y protesta las que superaron 7 días hábiles (también corre solo cada noche)" />
+                <Button style={{ width: "auto" }} icon="pi pi-refresh" className="p-button-text" onClick={cargar} tooltip="Actualizar" />
               </div>
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
