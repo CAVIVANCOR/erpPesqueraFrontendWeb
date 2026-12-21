@@ -1059,7 +1059,7 @@ const CuentaPorPagarForm = forwardRef(({
                         </div>
                         <div style={{ flex: 2 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Tipo Retención</label>
-                          <div>{retencionGenerada.tipoRetencion?.descripcion || 'N/A'}</div>
+                          <div>{retencionGenerada.tipoRetencion ? `${retencionGenerada.tipoRetencion.codigo} - ${retencionGenerada.tipoRetencion.nombre}` : 'N/A'}</div>
                         </div>
                         <div style={{ flex: 0.5 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Tasa</label>
@@ -1111,7 +1111,7 @@ const CuentaPorPagarForm = forwardRef(({
                         </div>
                         <div style={{ flex: 2 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Tipo Percepción</label>
-                          <div>{percepcionGenerada.tipoPercepcion?.descripcion || 'N/A'}</div>
+                          <div>{percepcionGenerada.tipoPercepcion ? `${percepcionGenerada.tipoPercepcion.codigo} - ${percepcionGenerada.tipoPercepcion.nombre}` : 'N/A'}</div>
                         </div>
                         <div style={{ flex: 0.5 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Tasa</label>

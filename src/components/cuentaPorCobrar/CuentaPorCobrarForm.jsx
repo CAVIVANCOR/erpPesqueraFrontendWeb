@@ -1270,7 +1270,7 @@ const CuentaPorCobrarForm = forwardRef(({
                   {/* Similar estructura a Detracción */}
                   <div className="col-12 md:col-3">
                     <label style={{ fontWeight: 'bold', color: '#666' }}>Tipo Retención</label>
-                    <div>{retencionGenerada.tipoRetencion?.descripcion || 'N/A'}</div>
+                    <div>{retencionGenerada.tipoRetencion ? `${retencionGenerada.tipoRetencion.codigo} - ${retencionGenerada.tipoRetencion.nombre}` : 'N/A'}</div>
                   </div>
                   <div className="col-12 md:col-3">
                     <label style={{ fontWeight: 'bold', color: '#666' }}>Tasa</label>
@@ -1344,7 +1344,7 @@ const CuentaPorCobrarForm = forwardRef(({
                   {/* Similar estructura a Retención */}
                   <div className="col-12 md:col-3">
                     <label style={{ fontWeight: 'bold', color: '#666' }}>Tipo Percepción</label>
-                    <div>{percepcionGenerada.tipoPercepcion?.descripcion || 'N/A'}</div>
+                    <div>{percepcionGenerada.tipoPercepcion ? `${percepcionGenerada.tipoPercepcion.codigo} - ${percepcionGenerada.tipoPercepcion.nombre}` : 'N/A'}</div>
                   </div>
                   <div className="col-12 md:col-3">
                     <label style={{ fontWeight: 'bold', color: '#666' }}>Tasa</label>
