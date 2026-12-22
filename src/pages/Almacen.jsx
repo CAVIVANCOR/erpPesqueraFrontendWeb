@@ -288,10 +288,8 @@ export default function Almacen({ ruta }) {
           toast.current.show({
             severity: "error",
             summary: "Error",
-            detail:
-              err.response?.data?.mensaje ||
-              err.response?.data?.message ||
-              "Error al eliminar.",
+            detail: mensajeDeError(err, "No se pudo eliminar el almacén"),
+            life: 30000,
           });
         }
       },

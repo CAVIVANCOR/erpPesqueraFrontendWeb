@@ -19,6 +19,10 @@ import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
 import { Panel } from "primereact/panel";
 import { Checkbox } from "primereact/checkbox";
+import { DataTable } from "primereact/datatable";
+import { Column } from "primereact/column";
+import { InputNumber } from "primereact/inputnumber";
+import { Tag } from "primereact/tag";
 import { Message } from "primereact/message";
 import { Toast } from "primereact/toast";
 import { getKardexConfig } from "./kardexConfig";
@@ -38,6 +42,9 @@ export default function GenerarKardexDialog({
   tipoAlmacenId,
   regeneracion = false,
   datosIniciales = null,
+  // Entregas parciales de una compra: lo pedido, lo recibido y lo pendiente de cada línea ({detalleId, descripcion, pedido, recibido, pendiente}).
+  // Con ella el diálogo pide cuánto llegó en ESTA guía; sin ella (ventas, etc.) se ingresa/egresa el documento completo.
+  lineasRecepcion = null,
   totalItems,
   empresaId,
   empresaEntidadComercialId,
@@ -144,6 +151,17 @@ export default function GenerarKardexDialog({
 
     cargarUbicaciones();
   }, [formData.almacenId]);
+
+  // Cantidades de esta entrega por línea: lo pendiente, o las del ingreso que se regenera
+  const [cantidades, setCantidades] = useState({});
+  useEffect(() => {
+    if (!visible || !lineasRecepcion) return;
+    setCantidades(
+      Object.fromEntries(
+        lineasRecepcion.map((l) => [String(l.detalleId), datosIniciales?.cantidades?.[String(l.detalleId)] ?? Number(l.pendiente || 0)]),
+      ),
+    );
+  }, [visible, lineasRecepcion, datosIniciales]);
 
   // Resetear formulario al abrir
   useEffect(() => {
@@ -285,8 +303,16 @@ export default function GenerarKardexDialog({
       }
     }
 
+    if (lineasRecepcion && !lineasRecepcion.some((l) => Number(cantidades[String(l.detalleId)] || 0) > 0)) {
+      toast.current?.show({ severity: "warn", summary: "Sin cantidades", detail: "Escriba la cantidad recibida de al menos una línea en la tabla de esta entrega.", life: 6000 });
+      return;
+    }
+
     // Llamar callback con datos completos
     onGenerar({
+      ...(lineasRecepcion
+        ? { lineas: lineasRecepcion.map((l) => ({ detalleId: Number(l.detalleId), cantidad: Number(cantidades[String(l.detalleId)] || 0) })) }
+        : {}),
       almacenId: formData.almacenId,
       conceptoMovAlmacenId: formData.conceptoMovAlmacenId,
       tipoDocumentoAlmacen: config.tipoDocumentoAlmacen,
@@ -512,6 +538,42 @@ export default function GenerarKardexDialog({
                 <Calendar id="fechaGuiaSunat" value={formData.fechaGuiaSunat} onChange={(e) => handleChange("fechaGuiaSunat", e.value)} dateFormat="dd/mm/yy" showIcon showButtonBar style={{ width: "100%" }} disabled={externalLoading} />
               )}
             </div>
+          </div>
+        )}
+
+        {config.tipoMovimiento === "INGRESO" && lineasRecepcion?.length > 0 && (
+          <div>
+            <label style={{ fontWeight: "bold", display: "block", marginBottom: 6 }}>Cantidades de esta entrega (guía)</label>
+            <DataTable value={lineasRecepcion} size="small" stripedRows showGridlines dataKey="detalleId">
+              <Column header="Producto" body={(l) => l.descripcion} />
+              <Column header="Pedido" body={(l) => Number(l.pedido).toLocaleString("es-PE")} style={{ textAlign: "right", width: "6rem" }} />
+              <Column header="Ya recibido" body={(l) => Number(l.recibido).toLocaleString("es-PE")} style={{ textAlign: "right", width: "6rem" }} />
+              <Column header="Pendiente" body={(l) => <b>{Number(l.pendiente).toLocaleString("es-PE")}</b>} style={{ textAlign: "right", width: "6rem" }} />
+              <Column
+                header="Llegó en esta guía"
+                style={{ width: "11rem" }}
+                body={(l) => {
+                  const cantidad = Number(cantidades[String(l.detalleId)] || 0);
+                  const exceso = cantidad - Number(l.pendiente || 0);
+                  return (
+                    <div>
+                      <InputNumber
+                        value={cantidades[String(l.detalleId)] ?? 0}
+                        onValueChange={(e) => setCantidades((prev) => ({ ...prev, [String(l.detalleId)]: e.value ?? 0 }))}
+                        min={0}
+                        minFractionDigits={0}
+                        maxFractionDigits={4}
+                        disabled={externalLoading}
+                        inputStyle={{ width: "100%", textAlign: "right" }}
+                        style={{ width: "100%" }}
+                      />
+                      {exceso > 0.0001 && <Tag severity="warning" value={`Excede lo pendiente en ${Number(exceso.toFixed(4)).toLocaleString("es-PE")}`} style={{ marginTop: 4 }} />}
+                    </div>
+                  );
+                }}
+              />
+            </DataTable>
+            <small style={{ color: "#607d8b" }}>Si llegó más de lo pedido se acepta con aviso. La factura se registra al final, cuando llegue el comprobante.</small>
           </div>
         )}
 

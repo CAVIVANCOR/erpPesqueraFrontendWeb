@@ -31,7 +31,10 @@ import {
   generarMovimientoAlmacen,
   regenerarKardexOrdenCompra,
   generarCuentaPorPagar,
+  getRecepcionesOrdenCompra,
+  eliminarIngresoOrdenCompra,
 } from "../api/ordenCompra";
+import RecepcionesOrdenCompraDialog from "../components/ordenCompra/RecepcionesOrdenCompraDialog";
 import { getEmpresas } from "../api/empresa";
 import { mensajeDeError } from "../utils/mensajeError";
 import { getEntidadesComerciales } from "../api/entidadComercial";
@@ -165,12 +168,18 @@ export default function OrdenCompra({ ruta }) {
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
   const [empresaIdSelector, setEmpresaIdSelector] = useState(null);
   const [estadoSeleccionado, setEstadoSeleccionado] = useState(null);
+  // Recepción de mercadería: null = todas (el filtro de pendientes se pide a propósito) | "PENDIENTE" | "SIN_RECIBIR" | "PARCIAL" | "COMPLETA" | "EXCESO"
+  const [recepcionFiltro, setRecepcionFiltro] = useState(null);
   const [centroCostoSeleccionado, setCentroCostoSeleccionado] = useState(null);
   const [activoSeleccionado, setActivoSeleccionado] = useState(null); // ⭐ AGREGADO: Filtro por activo afecto
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(null);
   const [showKardexDialog, setShowKardexDialog] = useState(false);
   // Al regenerar: lo elegido al generar el movimiento actual (almacén, direcciones, concepto, guía...) para que el diálogo lo muestre ya lleno
   const [kardexDatosIniciales, setKardexDatosIniciales] = useState(null);
+  // Entregas parciales: líneas pedido/recibido/pendiente para el diálogo, ingreso que se regenera (null = ingreso nuevo) y recepción de la orden
+  const [kardexLineas, setKardexLineas] = useState(null);
+  const [kardexMovimientoId, setKardexMovimientoId] = useState(null);
+  const [recepcionDialog, setRecepcionDialog] = useState(null);
   const [kardexDocumentoActual, setKardexDocumentoActual] = useState(null);
   const [showConsultaStock, setShowConsultaStock] = useState(false);
   const [showPDFViewer, setShowPDFViewer] = useState(false);
@@ -393,6 +402,15 @@ export default function OrdenCompra({ ruta }) {
       );
     }
 
+    // Filtro por recepción de mercadería ("PENDIENTE" = sin recibir o recibida en parte)
+    if (recepcionFiltro) {
+      filtered = filtered.filter((orden) =>
+        recepcionFiltro === "PENDIENTE"
+          ? ["SIN_RECIBIR", "PARCIAL"].includes(orden.recepcion?.estado)
+          : orden.recepcion?.estado === recepcionFiltro,
+      );
+    }
+
     // Filtro por proveedores (múltiple)
     if (facets.proveedores.length > 0 && !excluir.includes("proveedor")) {
       filtered = filtered.filter((orden) =>
@@ -551,6 +569,7 @@ export default function OrdenCompra({ ruta }) {
     empresaSeleccionada,
     periodoSeleccionado,
     estadoSeleccionado,
+    recepcionFiltro,
     rangoFechaDocumento,
     tipoDocumentoFinalIdSeleccionado,
     tiposDocInternoAplicados,
@@ -836,13 +855,13 @@ export default function OrdenCompra({ ruta }) {
     setShowConfirm(true);
   };
 
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = async (confirmarMovimientos = false) => {
     setShowConfirm(false);
     if (!toDelete) return;
     setLoading(true);
 
     try {
-      const resultado = await eliminarOrdenCompra(toDelete.id);
+      const resultado = await eliminarOrdenCompra(toDelete.id, { confirmarMovimientos });
 
       const { resultados } = resultado;
 
@@ -939,6 +958,23 @@ export default function OrdenCompra({ ruta }) {
 
       cargarOrdenes();
     } catch (error) {
+      // La orden tiene ingresos de almacén: se avisa cuáles son y se pide confirmar para eliminarlos junto con la orden
+      if (error?.response?.data?.codigo === "OC_CON_MOVIMIENTOS") {
+        const problemas = error.response.data.problemas || [];
+        confirmDialog({
+          header: "La orden tiene movimientos de almacén",
+          icon: "pi pi-exclamation-triangle",
+          message: [error.response.data.mensaje, ...problemas].join("\n\n"),
+          acceptLabel: "Sí, eliminar la orden y sus movimientos",
+          rejectLabel: "Cancelar",
+          acceptClassName: "p-button-danger",
+          style: { width: "600px", whiteSpace: "pre-line" },
+          accept: () => handleDeleteConfirm(true),
+          reject: () => setToDelete(null),
+        });
+        setLoading(false);
+        return;
+      }
       toast.current.show({
         severity: "error",
         summary: "No se pudo eliminar la Orden de Compra",
@@ -1044,6 +1080,7 @@ export default function OrdenCompra({ ruta }) {
   const limpiarFiltros = () => {
     // La empresa NO se limpia: siempre hay una empresa elegida y nunca se mezclan registros de empresas distintas
     setEstadoSeleccionado(null);
+    setRecepcionFiltro(null);
     setTipoAfectacionIGVSeleccionado(null);
     setSubmoduloOrigenSeleccionado(null);
     setRangoFechaDocumento(rangoFechasPorDefecto());
@@ -1398,6 +1435,33 @@ export default function OrdenCompra({ ruta }) {
     }
   };
 
+  // Semáforo de recepción de la mercadería de cada compra (solo órdenes con productos que llevan kardex)
+  const recepcionTemplate = (rowData) => {
+    const r = rowData.recepcion;
+    if (!r) return <span style={{ color: "#9e9e9e" }}>-</span>;
+    const etiquetas = {
+      SIN_RECIBIR: { texto: "SIN RECIBIR", severidad: "danger" },
+      PARCIAL: { texto: `PARCIAL ${r.porcentaje}%`, severidad: "warning" },
+      COMPLETA: { texto: "COMPLETA", severidad: "success" },
+      EXCESO: { texto: "CON EXCESO", severidad: "info" },
+    };
+    const e = etiquetas[r.estado];
+    const incompleta = r.estado === "SIN_RECIBIR" || r.estado === "PARCIAL";
+    const faltan = incompleta
+      ? `Faltan: ${r.faltantes.map((f) => `${f.descripcion} ${Number(f.pendiente).toLocaleString("es-PE")}`).join("; ")}${r.totalFaltantes > r.faltantes.length ? "…" : ""}`
+      : r.estado === "EXCESO"
+        ? `Recibido de más: ${Number(r.exceso).toLocaleString("es-PE")}`
+        : `${r.ingresos} ingreso(s) de almacén`;
+    // Una compra ya facturada con mercadería sin llegar completa es lo más delicado: se marca con el ícono de alerta
+    const facturadaIncompleta = incompleta && Number(rowData.estadoId) === 113;
+    return (
+      <div title={faltan}>
+        <Tag value={e.texto} severity={e.severidad} icon={facturadaIncompleta ? "pi pi-exclamation-triangle" : undefined} />
+        <div style={{ fontSize: "0.72rem", color: "#607d8b", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 180 }}>{faltan}</div>
+      </div>
+    );
+  };
+
   const handleIrAMovimientoAlmacen = async (movimientoId) => {
     try {
       const { getMovimientoAlmacenPorId } =
@@ -1478,31 +1542,12 @@ export default function OrdenCompra({ ruta }) {
       // Guardar orden actual para el diálogo
       setKardexDocumentoActual(ordenActual);
 
+      // Una orden puede recibirse en varias entregas (una guía cada una): con ingresos previos se muestra su recepción;
+      // sin ellos se abre directamente el diálogo del primer ingreso
       if (ordenActual.movIngresoAlmacenId) {
-        // Ya tiene kardex - Mostrar confirmación de regeneración
-        confirmDialog({
-          message: "Se eliminará el movimiento de almacén actual (con su kardex y saldos) y se generará uno nuevo con los datos que elija a continuación: almacén, concepto, direcciones, guía y demás. Las direcciones elegidas también se guardarán en la compra.\n\n¿Desea continuar?",
-          header: "Regenerar Kardex",
-          icon: "pi pi-exclamation-triangle",
-          acceptLabel: "Sí, regenerar",
-          rejectLabel: "Cancelar",
-          acceptClassName: "p-button-warning",
-          style: { width: '450px' },
-          accept: async () => {
-            await abrirRegeneracionKardex(ordenActual);
-          },
-          reject: () => {
-            toast.current.show({
-              severity: 'info',
-              summary: 'Cancelado',
-              detail: 'Regeneración de kardex cancelada',
-              life: 2000
-            });
-          }
-        });
+        await abrirRecepciones(ordenActual);
       } else {
-        // No tiene kardex - Abrir diálogo directamente
-        setShowKardexDialog(true);
+        await iniciarIngreso(ordenActual);
       }
     } catch (error) {
       console.error("Error en handleGenerarKardex:", error);
@@ -1627,14 +1672,81 @@ export default function OrdenCompra({ ruta }) {
     }
   };
 
-  // Regenerar: primero se muestra el diálogo con lo elegido antes; el movimiento actual solo se elimina al confirmar el diálogo
-  const abrirRegeneracionKardex = async (orden) => {
+  // Recepción de la orden (pedido, recibido, pendiente y sus ingresos por guía)
+  const abrirRecepciones = async (orden) => {
     try {
       setLoading(true);
+      setKardexDocumentoActual(orden);
+      const recepcion = await getRecepcionesOrdenCompra(orden.id);
+      setRecepcionDialog({ orden, recepcion });
+    } catch (error) {
+      setKardexDocumentoActual(null);
+      toast.current.show({
+        severity: "error",
+        summary: "No se pudo abrir la recepción de la orden",
+        detail: mensajeDeError(error, "No se pudo consultar los ingresos de almacén de la orden"),
+        life: 9000,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Ingreso nuevo (una nueva guía del proveedor): el diálogo propone lo pendiente de cada línea
+  const iniciarIngreso = async (orden) => {
+    try {
+      setLoading(true);
+      setKardexDocumentoActual(orden);
+      const recepcion = await getRecepcionesOrdenCompra(orden.id);
+      setKardexLineas(recepcion.lineas);
+      setKardexMovimientoId(null);
+      setKardexDatosIniciales(null);
+      setRecepcionDialog(null);
+      setShowKardexDialog(true);
+    } catch (error) {
+      setKardexDocumentoActual(null);
+      toast.current.show({
+        severity: "error",
+        summary: "No se pudo abrir la generación del ingreso",
+        detail: mensajeDeError(error, "No se pudo consultar la recepción de la orden"),
+        life: 9000,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Regenerar UN ingreso: el diálogo muestra lo elegido antes y sus cantidades; el ingreso actual solo se elimina al confirmar el diálogo
+  const abrirRegeneracionIngreso = async (orden, ingreso) => {
+    try {
+      setLoading(true);
+      setKardexDocumentoActual(orden);
       const { getMovimientoAlmacenPorId } = await import("../api/movimientoAlmacen");
-      const movimiento = await getMovimientoAlmacenPorId(orden.movIngresoAlmacenId);
+      // Lo pendiente se calcula SIN este ingreso: sus cantidades vuelven a estar disponibles
+      const [movimiento, recepcion] = await Promise.all([
+        getMovimientoAlmacenPorId(ingreso.id),
+        getRecepcionesOrdenCompra(orden.id, { excluirMovimientoId: ingreso.id }),
+      ]);
       const detalle = movimiento?.detalles?.[0];
+      // Cantidades del ingreso por línea: por producto, hasta lo pendiente de cada línea (el exceso queda en la última)
+      const porProducto = {};
+      (movimiento?.detalles || []).forEach((d) => {
+        porProducto[String(d.productoId)] = (porProducto[String(d.productoId)] || 0) + Number(d.cantidad || 0);
+      });
+      const ultimaDe = {};
+      recepcion.lineas.forEach((l) => (ultimaDe[String(l.productoId)] = String(l.detalleId)));
+      const cantidades = {};
+      recepcion.lineas.forEach((l) => {
+        const clave = String(l.productoId);
+        const disponible = porProducto[clave] || 0;
+        const asignada = ultimaDe[clave] === String(l.detalleId) ? disponible : Math.min(disponible, Number(l.pendiente));
+        porProducto[clave] = disponible - asignada;
+        cantidades[String(l.detalleId)] = asignada;
+      });
+      setKardexLineas(recepcion.lineas);
+      setKardexMovimientoId(ingreso.id);
       setKardexDatosIniciales({
+        cantidades,
         almacenId: detalle?.ubicacionFisicaDestino?.almacenId ?? null,
         ubicacionFisicaId: detalle?.ubicacionFisicaDestinoId ?? null,
         conceptoMovAlmacenId: movimiento?.conceptoMovAlmacenId ?? null,
@@ -1648,19 +1760,62 @@ export default function OrdenCompra({ ruta }) {
         fechaGuiaSunat: movimiento?.fechaGuiaSunat ?? null,
         observaciones: movimiento?.observaciones || "",
       });
+      setRecepcionDialog(null);
       setShowKardexDialog(true);
     } catch (error) {
       setKardexDocumentoActual(null);
       toast.current.show({
         severity: "error",
-        summary: "No se pudo abrir la regeneración del kardex",
-        detail: mensajeDeError(error, "No se pudo leer el movimiento de almacén actual de la orden"),
+        summary: "No se pudo abrir la regeneración del ingreso",
+        detail: mensajeDeError(error, "No se pudo leer el movimiento de almacén de la orden"),
         life: 9000,
       });
     } finally {
       setLoading(false);
     }
   };
+
+  const confirmarRegeneracionIngreso = (orden, ingreso) =>
+    confirmDialog({
+      header: "Regenerar ingreso",
+      icon: "pi pi-exclamation-triangle",
+      message: `Se eliminará el ingreso ${ingreso.numeroDocumento || ingreso.id} (con su kardex y saldos) y se generará uno nuevo con los datos y cantidades que elija a continuación. ¿Desea continuar?`,
+      acceptLabel: "Sí, regenerar",
+      rejectLabel: "Cancelar",
+      acceptClassName: "p-button-warning",
+      style: { width: "450px" },
+      accept: () => abrirRegeneracionIngreso(orden, ingreso),
+    });
+
+  const confirmarEliminarIngreso = (orden, ingreso) =>
+    confirmDialog({
+      header: "Eliminar ingreso de almacén",
+      icon: "pi pi-exclamation-triangle",
+      message: `Se eliminará el ingreso ${ingreso.numeroDocumento || ingreso.id}${ingreso.numGuiaSunat ? ` (guía ${ingreso.numGuiaSunat})` : ""} con su kardex, y se recalcularán los saldos de stock. Esas cantidades volverán a figurar como pendientes de recibir. ¿Desea continuar?`,
+      acceptLabel: "Sí, eliminar",
+      rejectLabel: "Cancelar",
+      acceptClassName: "p-button-danger",
+      style: { width: "480px" },
+      accept: async () => {
+        try {
+          setLoading(true);
+          await eliminarIngresoOrdenCompra(orden.id, ingreso.id);
+          toast.current.show({ severity: "success", summary: "Ingreso eliminado", detail: `Se eliminó el ingreso ${ingreso.numeroDocumento || ingreso.id}.`, life: 6000 });
+          const ordenActualizada = await getOrdenCompraPorId(orden.id);
+          setEditing((actual) => (actual && Number(actual.id) === Number(orden.id) ? ordenActualizada : actual));
+          cargarOrdenes();
+          if (ordenActualizada.movIngresoAlmacenId) await abrirRecepciones(ordenActualizada);
+          else {
+            setRecepcionDialog(null);
+            setKardexDocumentoActual(null);
+          }
+        } catch (error) {
+          toast.current.show({ severity: "error", summary: "No se pudo eliminar el ingreso", detail: mensajeDeError(error, "No se pudo eliminar el ingreso de almacén"), life: 12000 });
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
 
   const handleProcesarRegeneracionKardex = async (ordenId) => {
     try {
@@ -1701,43 +1856,55 @@ export default function OrdenCompra({ ruta }) {
       setLoading(true);
 
       const ordenId = kardexDocumentoActual.id;
-      const esRegeneracion = Boolean(kardexDocumentoActual.movIngresoAlmacenId);
+      const esRegeneracion = Boolean(kardexMovimientoId);
 
       let movimientoId = null;
+      let avisosIngreso = [];
 
       if (esRegeneracion) {
-        // Regenerar kardex
-        // Elimina el movimiento actual y crea el nuevo con lo elegido en el diálogo (todo o nada)
-        const resultado = await regenerarKardexOrdenCompra(ordenId, datosKardex);
-        movimientoId = resultado?.movimientoId || kardexDocumentoActual.movIngresoAlmacenId;
+        // Elimina ese ingreso y crea el nuevo con lo elegido en el diálogo (todo o nada)
+        const resultado = await regenerarKardexOrdenCompra(ordenId, { ...datosKardex, movimientoId: kardexMovimientoId });
+        movimientoId = resultado?.movimientoId || kardexMovimientoId;
+        avisosIngreso = resultado?.avisos || [];
       } else {
-        // Generar movimiento por primera vez
+        // Ingreso nuevo (primera guía o una guía posterior)
         const resultado = await generarMovimientoAlmacen(ordenId, datosKardex);
         movimientoId = resultado?.movimientoId;
+        avisosIngreso = resultado?.avisos || [];
+      }
+      // Recibir más de lo pedido se acepta, pero se avisa
+      if (avisosIngreso.length > 0) {
+        toast.current.show({ severity: "warn", summary: "Se recibió más de lo pedido", detail: avisosIngreso.join(" "), life: 15000 });
       }
 
       toast.current.show({
         severity: "success",
-        summary: esRegeneracion ? "Kardex Regenerado" : "Kardex Generado",
+        summary: esRegeneracion ? "Ingreso Regenerado" : "Ingreso Generado",
         detail: esRegeneracion
-          ? "Se eliminó el movimiento anterior y se generó uno nuevo con los datos elegidos; la dirección de recepción de la compra quedó actualizada"
+          ? "Se eliminó el ingreso anterior y se generó uno nuevo con los datos elegidos; la dirección de recepción de la compra quedó actualizada"
           : `Movimiento de almacén creado correctamente. ID: ${movimientoId}`,
         life: 5000,
       });
 
       // Cerrar diálogo de kardex
       setShowKardexDialog(false);
-      setKardexDocumentoActual(null);
       setKardexDatosIniciales(null);
+      setKardexLineas(null);
+      setKardexMovimientoId(null);
 
       // Recargar datos de la OrdenCompra actual en el formulario
+      let ordenActualizada = null;
       if (ordenId) {
-        const ordenActualizada = await getOrdenCompraPorId(ordenId);
+        ordenActualizada = await getOrdenCompraPorId(ordenId);
         setEditing(ordenActualizada);
       }
 
       // Recargar lista en segundo plano
       cargarOrdenes();
+
+      // Se muestra la recepción actualizada (lo recibido, lo pendiente y la guía recién registrada)
+      if (ordenActualizada) await abrirRecepciones(ordenActualizada);
+      else setKardexDocumentoActual(null);
     } catch (error) {
       console.error("Error al generar movimiento:", error);
 
@@ -2803,7 +2970,7 @@ export default function OrdenCompra({ ruta }) {
         header="Confirmar eliminación"
         icon="pi pi-exclamation-triangle"
         acceptClassName="p-button-danger"
-        accept={handleDeleteConfirm}
+        accept={() => handleDeleteConfirm(false)}
         reject={() => setShowConfirm(false)}
       />
       <DataTable
@@ -3335,6 +3502,29 @@ export default function OrdenCompra({ ruta }) {
                 />
               </div>
               <div style={{ flex: 1 }}>
+                <label htmlFor="recepcionFiltro" style={{ fontWeight: "bold" }}>
+                  Recepción de mercadería
+                </label>
+                <Dropdown
+                  id="recepcionFiltro"
+                  value={recepcionFiltro}
+                  options={[
+                    { label: "Pendientes de recepción (sin recibir o parcial)", value: "PENDIENTE" },
+                    { label: "Sin recibir", value: "SIN_RECIBIR" },
+                    { label: "Recepción parcial", value: "PARCIAL" },
+                    { label: "Recepción completa", value: "COMPLETA" },
+                    { label: "Con exceso", value: "EXCESO" },
+                  ]}
+                  onChange={(e) => setRecepcionFiltro(e.value)}
+                  placeholder="Todas"
+                  optionLabel="label"
+                  optionValue="value"
+                  showClear
+                  disabled={loading}
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 1 }}>
                 <label htmlFor="centroCostoFiltro" style={{ fontWeight: "bold" }}>
                   Centro de Costo
                 </label>
@@ -3523,6 +3713,13 @@ export default function OrdenCompra({ ruta }) {
           style={{ width: 150, textAlign: "center" }}
           sortable
         />
+        <Column
+          header="Recepción"
+          body={recepcionTemplate}
+          style={{ width: 190 }}
+          sortable
+          sortField="recepcion.porcentaje"
+        />
 
         <Column
           field="periodoCreditoFiscalId"
@@ -3633,6 +3830,7 @@ export default function OrdenCompra({ ruta }) {
           onGenerarDesdeRequerimiento={handleGenerarDesdeRequerimiento}
           onIrAlOrigen={handleIrAlOrigen}
           onIrAMovimientoAlmacen={handleIrAMovimientoAlmacen}
+          onVerRecepcion={() => editing && abrirRecepciones(editing)}
           loading={loading}
           toast={toast}
           permisos={permisos}
@@ -3715,6 +3913,22 @@ export default function OrdenCompra({ ruta }) {
         />
       </Dialog>
 
+      {/* Recepción de la orden: ingresos por guía y pendiente por línea */}
+      <RecepcionesOrdenCompraDialog
+        visible={!!recepcionDialog}
+        onHide={() => {
+          setRecepcionDialog(null);
+          setKardexDocumentoActual(null);
+        }}
+        orden={recepcionDialog?.orden}
+        recepcion={recepcionDialog?.recepcion}
+        loading={loading}
+        onGenerarIngreso={() => iniciarIngreso(recepcionDialog.orden)}
+        onVerIngreso={(ingreso) => handleIrAMovimientoAlmacen(ingreso.id)}
+        onRegenerarIngreso={(ingreso) => confirmarRegeneracionIngreso(recepcionDialog.orden, ingreso)}
+        onEliminarIngreso={(ingreso) => confirmarEliminarIngreso(recepcionDialog.orden, ingreso)}
+      />
+
       {/* Diálogo de generación de Kardex */}
       {kardexDocumentoActual && (
         <GenerarKardexDialog
@@ -3723,9 +3937,12 @@ export default function OrdenCompra({ ruta }) {
             setShowKardexDialog(false);
             setKardexDocumentoActual(null);
             setKardexDatosIniciales(null);
+            setKardexLineas(null);
+            setKardexMovimientoId(null);
           }}
-          regeneracion={Boolean(kardexDocumentoActual.movIngresoAlmacenId)}
+          regeneracion={Boolean(kardexMovimientoId)}
           datosIniciales={kardexDatosIniciales}
+          lineasRecepcion={kardexLineas}
           tipoDocumento="ordenCompra"
           documentoId={kardexDocumentoActual.id}
           numeroDocumento={kardexDocumentoActual.numeroDocumento}

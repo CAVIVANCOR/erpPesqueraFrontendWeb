@@ -96,10 +96,26 @@ export async function actualizarTipoCambioOrdenCompra(id, tipoCambio) {
   return res.data;
 }
 
-export async function eliminarOrdenCompra(id) {
+// Con movimientos de almacén el servidor pide confirmación (código OC_CON_MOVIMIENTOS); confirmada, elimina la orden y sus movimientos
+export async function eliminarOrdenCompra(id, { confirmarMovimientos = false } = {}) {
   const res = await axios.delete(`${API_URL}/${id}`, {
     headers: getAuthHeaders(),
+    params: confirmarMovimientos ? { confirmarMovimientos: 1 } : undefined,
   });
+  return res.data;
+}
+
+// Recepción de la orden: lo pedido, recibido y pendiente por línea y los ingresos de almacén con su guía
+export async function getRecepcionesOrdenCompra(id, { excluirMovimientoId } = {}) {
+  const res = await axios.get(`${API_URL}/${id}/recepciones`, {
+    headers: getAuthHeaders(),
+    params: excluirMovimientoId ? { excluirMovimientoId } : undefined,
+  });
+  return res.data;
+}
+
+export async function eliminarIngresoOrdenCompra(id, movimientoId) {
+  const res = await axios.delete(`${API_URL}/${id}/ingresos/${movimientoId}`, { headers: getAuthHeaders() });
   return res.data;
 }
 

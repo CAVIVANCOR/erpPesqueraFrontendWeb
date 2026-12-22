@@ -89,6 +89,8 @@ export default function DatosGeneralesTab({
   permisos = {},
   onIrAlOrigen,
   onIrAMovimientoAlmacen,
+  onVerRecepcion,
+  recepcionOrden = null,
   // ⭐ NUEVOS CAMPOS
   direccionRecepcionAlmacenId,
   onDireccionRecepcionChange,
@@ -197,8 +199,41 @@ export default function DatosGeneralesTab({
       });
     }
   };
+  // Aviso de recepción: cuánto de lo pedido ya llegó y cuánto falta (solo órdenes con productos que llevan kardex)
+  const bannerRecepcion = (() => {
+    if (!recepcionOrden?.aplicaControl || recepcionOrden.lineas.length === 0) return null;
+    const pedido = recepcionOrden.lineas.reduce((a, l) => a + Number(l.pedido), 0);
+    const recibido = recepcionOrden.lineas.reduce((a, l) => a + Math.min(Number(l.recibido), Number(l.pedido)), 0);
+    const porcentaje = pedido > 0 ? Math.min(100, Math.round((recibido / pedido) * 100)) : 0;
+    const faltantes = recepcionOrden.lineas.filter((l) => Number(l.pendiente) > 0.0001);
+    const exceso = recepcionOrden.lineas.reduce((a, l) => a + Number(l.exceso), 0);
+    const ingresos = recepcionOrden.movimientos.length;
+    const completa = faltantes.length === 0;
+    const color = !completa ? (ingresos === 0 ? "#c62828" : "#ef6c00") : exceso > 0 ? "#1565c0" : "#2e7d32";
+    const fondo = !completa ? (ingresos === 0 ? "#ffebee" : "#fff3e0") : exceso > 0 ? "#e3f2fd" : "#e8f5e9";
+    const texto = !completa
+      ? `${ingresos === 0 ? "RECEPCIÓN PENDIENTE" : "RECEPCIÓN INCOMPLETA"}: ${faltantes.map((l) => `faltan ${Number(l.pendiente).toLocaleString("es-PE")} de ${l.descripcion}`).join("; ")}.`
+      : exceso > 0
+        ? `RECEPCIÓN COMPLETA, con ${exceso.toLocaleString("es-PE")} recibido(s) de más.`
+        : "RECEPCIÓN COMPLETA: se recibió toda la mercadería pedida.";
+    return (
+      <div style={{ background: fondo, border: `1px solid ${color}`, borderRadius: 6, padding: "8px 12px", marginBottom: 10, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <i className={completa ? "pi pi-check-circle" : "pi pi-exclamation-triangle"} style={{ color, fontSize: "1.3rem" }} />
+        <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ color, fontWeight: "bold" }}>{texto}</div>
+          <div style={{ background: "#e0e0e0", borderRadius: 4, height: 8, marginTop: 6 }}>
+            <div style={{ width: `${porcentaje}%`, background: color, height: 8, borderRadius: 4 }} />
+          </div>
+          <small>{`${porcentaje}% recibido · ${ingresos} ingreso(s) de almacén`}</small>
+        </div>
+        {onVerRecepcion && <Button type="button" label="Ver recepción y movimientos" icon="pi pi-box" size="small" outlined onClick={onVerRecepcion} />}
+      </div>
+    );
+  })();
+
   return (
     <div className="fluid">
+      {bannerRecepcion}
       <div
         style={{
           alignItems: "end",
@@ -1297,12 +1332,13 @@ export default function DatosGeneralesTab({
             </label>
             <Button
               id="movAlmacen"
-              label={`ID: ${formData.movIngresoAlmacenId}`}
+              label={recepcionOrden ? `Ingresos (${recepcionOrden.movimientos.length})` : `ID: ${formData.movIngresoAlmacenId}`}
               icon="pi pi-box"
               severity="success"
               onClick={() =>
-                onIrAMovimientoAlmacen &&
-                onIrAMovimientoAlmacen(formData.movIngresoAlmacenId)
+                onVerRecepcion
+                  ? onVerRecepcion()
+                  : onIrAMovimientoAlmacen && onIrAMovimientoAlmacen(formData.movIngresoAlmacenId)
               }
               outlined
               style={{

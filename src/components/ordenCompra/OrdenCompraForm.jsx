@@ -11,6 +11,7 @@ import { useAuthStore } from "../../shared/stores/useAuthStore";
 import { consultarTipoCambioSunat } from "../../api/consultaExterna";
 import { obtenerDireccionesPorEntidad } from "../../api/direccionEntidad";
 import { obtenerContactosPorEntidad } from "../../api/contactoEntidad";
+import { getRecepcionesOrdenCompra } from "../../api/ordenCompra";
 import { SERIES_DOCUMENTO, getDescripcionSerie } from "../../utils/utils";
 import { getSeriesDoc } from "../../api/preFactura";
 import AsientoContableManager from "../common/AsientoContableManager";
@@ -53,6 +54,7 @@ export default function OrdenCompraForm({
   onGenerarDesdeRequerimiento,
   onIrAlOrigen,
   onIrAMovimientoAlmacen,
+  onVerRecepcion,
   loading,
   toast,
   permisos = {},
@@ -1451,6 +1453,23 @@ export default function OrdenCompraForm({
   const estaParticionado = Number(estadoId) === 112;
   const estaFacturado = Number(estadoId) === 113;
   const kardexGenerado = !!movIngresoAlmacenId;
+
+  // Recepción de la mercadería de la compra (pedido, recibido, pendiente): se vuelve a consultar al cambiar sus ingresos de almacén
+  const [recepcionOrden, setRecepcionOrden] = useState(null);
+  useEffect(() => {
+    const ordenId = defaultValues?.id;
+    if (!ordenId || !(Number(estadoId) >= 39) || Number(estadoId) === 40) {
+      setRecepcionOrden(null);
+      return;
+    }
+    let vigente = true;
+    getRecepcionesOrdenCompra(ordenId)
+      .then((r) => vigente && setRecepcionOrden(r))
+      .catch(() => vigente && setRecepcionOrden(null));
+    return () => {
+      vigente = false;
+    };
+  }, [defaultValues?.id, defaultValues?.movIngresoAlmacenId, defaultValues?.actualizadoEn, estadoId]);
   const puedeEditar = estaPendiente && !loading;
   const puedeEditarDatosAdicionales = !loading;
 
@@ -1582,6 +1601,8 @@ export default function OrdenCompraForm({
             permisos={permisos}
             onIrAlOrigen={onIrAlOrigen}
             onIrAMovimientoAlmacen={onIrAMovimientoAlmacen}
+            onVerRecepcion={onVerRecepcion}
+            recepcionOrden={recepcionOrden}
             direccionRecepcionAlmacenId={direccionRecepcionAlmacenId}
             onDireccionRecepcionChange={setDireccionRecepcionAlmacenId}
             direccionesEmpresa={direccionesEmpresa}

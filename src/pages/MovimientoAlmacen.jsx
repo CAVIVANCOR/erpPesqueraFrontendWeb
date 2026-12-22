@@ -1,6 +1,6 @@
 // src/pages/MovimientoAlmacen.jsx
 // Pantalla CRUD profesional para MovimientoAlmacen. Cumple la regla transversal ERP Megui.
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useMemo } from "react";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
@@ -110,12 +110,6 @@ export default function MovimientoAlmacen({ ruta }) {
   const [almacenDestinoSeleccionado, setAlmacenDestinoSeleccionado] =
     useState(null);
   const [itemsFiltrados, setItemsFiltrados] = useState([]);
-  const [entidadesComercialesUnicas, setEntidadesComercialesUnicas] = useState(
-    [],
-  );
-  const [tiposDocumentoUnicos, setTiposDocumentoUnicos] = useState([]);
-  const [almacenesOrigen, setAlmacenesOrigen] = useState([]);
-  const [almacenesDestino, setAlmacenesDestino] = useState([]);
   const [showConsultaStock, setShowConsultaStock] = useState(false);
   const [showOrdenCompraDialog, setShowOrdenCompraDialog] = useState(false);
   const [ordenCompraOrigen, setOrdenCompraOrigen] = useState(null);
@@ -127,87 +121,47 @@ export default function MovimientoAlmacen({ ruta }) {
     cargarDatos();
   }, []);
 
-  // Filtrar items cuando cambien los filtros
-  useEffect(() => {
-    let filtrados = movimientosFiltrados;
-
-    // Filtro por empresa
-    if (empresaSeleccionada) {
-      filtrados = filtrados.filter(
-        (item) => String(item.empresaId) === String(empresaSeleccionada),
-      );
+  // Aplica los filtros a una lista. `omitir` deja sin aplicar uno de ellos: así las opciones de cada desplegable salen de los movimientos
+  // que cumplen TODOS LOS DEMÁS filtros (opciones dinámicas) y siempre se puede cambiar o quitar la selección actual.
+  const aplicarFiltros = (lista, omitir = null) => {
+    let filtrados = lista;
+    if (empresaSeleccionada && omitir !== "empresa") {
+      filtrados = filtrados.filter((item) => String(item.empresaId) === String(empresaSeleccionada));
     }
-
-    // Filtro por entidad comercial
-    if (entidadComercialSeleccionada) {
-      filtrados = filtrados.filter(
-        (item) =>
-          String(item.entidadComercialId) ===
-          String(entidadComercialSeleccionada),
-      );
+    if (entidadComercialSeleccionada && omitir !== "entidad") {
+      filtrados = filtrados.filter((item) => String(item.entidadComercialId) === String(entidadComercialSeleccionada));
     }
-
-    // Filtro por tipo documento
-    if (tipoDocumentoSeleccionado) {
-      filtrados = filtrados.filter(
-        (item) =>
-          String(item.tipoDocumentoId) === String(tipoDocumentoSeleccionado),
-      );
+    if (tipoDocumentoSeleccionado && omitir !== "tipoDocumento") {
+      filtrados = filtrados.filter((item) => String(item.tipoDocumentoId) === String(tipoDocumentoSeleccionado));
     }
-
-    // Filtro por rango de fechas
     if (fechaInicio) {
-      filtrados = filtrados.filter((item) => {
-        const fechaDoc = new Date(item.fechaDocumento);
-        const fechaIni = new Date(fechaInicio);
-        fechaIni.setHours(0, 0, 0, 0);
-        return fechaDoc >= fechaIni;
-      });
+      const fechaIni = new Date(fechaInicio);
+      fechaIni.setHours(0, 0, 0, 0);
+      filtrados = filtrados.filter((item) => new Date(item.fechaDocumento) >= fechaIni);
     }
-
     if (fechaFin) {
-      filtrados = filtrados.filter((item) => {
-        const fechaDoc = new Date(item.fechaDocumento);
-        const fechaFinDia = new Date(fechaFin);
-        fechaFinDia.setHours(23, 59, 59, 999);
-        return fechaDoc <= fechaFinDia;
-      });
+      const fechaFinDia = new Date(fechaFin);
+      fechaFinDia.setHours(23, 59, 59, 999);
+      filtrados = filtrados.filter((item) => new Date(item.fechaDocumento) <= fechaFinDia);
     }
-
-    // Filtro por custodia/mercadería propia
-    if (esCustodiaSeleccionado !== null) {
-      filtrados = filtrados.filter(
-        (item) => item.esCustodia === esCustodiaSeleccionado,
-      );
+    if (esCustodiaSeleccionado !== null && omitir !== "custodia") {
+      filtrados = filtrados.filter((item) => item.esCustodia === esCustodiaSeleccionado);
     }
-
-    // Filtro por concepto de almacén
-    if (conceptoMovAlmacenSeleccionado) {
-      filtrados = filtrados.filter(
-        (item) =>
-          String(item.conceptoMovAlmacenId) ===
-          String(conceptoMovAlmacenSeleccionado),
-      );
+    if (conceptoMovAlmacenSeleccionado && omitir !== "concepto") {
+      filtrados = filtrados.filter((item) => String(item.conceptoMovAlmacenId) === String(conceptoMovAlmacenSeleccionado));
     }
-
-    // Filtro por almacén origen
-    if (almacenOrigenSeleccionado) {
-      filtrados = filtrados.filter(
-        (item) =>
-          String(item.almacenOrigenId) === String(almacenOrigenSeleccionado),
-      );
+    // Almacén origen / destino: el movimiento no guarda su almacén; el servidor lo deduce del kardex y de las ubicaciones de sus líneas
+    if (almacenOrigenSeleccionado && omitir !== "almacenOrigen") {
+      filtrados = filtrados.filter((item) => (item.almacenesOrigen || []).some((a) => String(a.id) === String(almacenOrigenSeleccionado)));
     }
-
-    // Filtro por almacén destino
-    if (almacenDestinoSeleccionado) {
-      filtrados = filtrados.filter(
-        (item) =>
-          String(item.almacenDestinoId) === String(almacenDestinoSeleccionado),
-      );
+    if (almacenDestinoSeleccionado && omitir !== "almacenDestino") {
+      filtrados = filtrados.filter((item) => (item.almacenesDestino || []).some((a) => String(a.id) === String(almacenDestinoSeleccionado)));
     }
+    return filtrados;
+  };
 
-    setItemsFiltrados(filtrados);
-  }, [
+  const dependenciasFiltros = [
+    movimientosFiltrados,
     empresaSeleccionada,
     entidadComercialSeleccionada,
     tipoDocumentoSeleccionado,
@@ -217,48 +171,42 @@ export default function MovimientoAlmacen({ ruta }) {
     conceptoMovAlmacenSeleccionado,
     almacenOrigenSeleccionado,
     almacenDestinoSeleccionado,
-    movimientosFiltrados,
-  ]);
+  ];
 
-  // Extraer entidades comerciales únicas de los movimientos
   useEffect(() => {
-    const entidadesMap = new Map();
-    items.forEach((item) => {
-      if (item.entidadComercialId && item.entidadComercial) {
-        entidadesMap.set(item.entidadComercialId, item.entidadComercial);
-      }
-    });
-    const entidadesArray = Array.from(entidadesMap.values());
-    setEntidadesComercialesUnicas(entidadesArray);
-  }, [items]);
+    setItemsFiltrados(aplicarFiltros(movimientosFiltrados));
+  }, dependenciasFiltros);
 
-  // Extraer tipos de documento únicos de los movimientos
-  useEffect(() => {
-    const tiposDocMap = new Map();
-    items.forEach((item) => {
-      if (item.tipoDocumentoId && item.tipoDocumento) {
-        tiposDocMap.set(item.tipoDocumentoId, item.tipoDocumento);
-      }
-    });
-    const tiposDocArray = Array.from(tiposDocMap.values());
-    setTiposDocumentoUnicos(tiposDocArray);
-  }, [items]);
+  // Opciones dinámicas de cada filtro, a partir de los movimientos que cumplen los demás filtros
+  const unicos = (lista, extraer) => {
+    const mapa = new Map();
+    lista.forEach((item) => extraer(item).forEach((x) => x && mapa.set(String(x.id), x)));
+    return [...mapa.values()];
+  };
+  const opciones = useMemo(
+    () => ({
+      entidades: unicos(aplicarFiltros(movimientosFiltrados, "entidad"), (i) => [i.entidadComercial]).sort((a, b) => String(a.razonSocial).localeCompare(String(b.razonSocial))),
+      tiposDocumento: unicos(aplicarFiltros(movimientosFiltrados, "tipoDocumento"), (i) => [i.tipoDocumento]),
+      conceptos: unicos(aplicarFiltros(movimientosFiltrados, "concepto"), (i) => [i.conceptoMovAlmacen]),
+      almacenesOrigen: unicos(aplicarFiltros(movimientosFiltrados, "almacenOrigen"), (i) => i.almacenesOrigen || []),
+      almacenesDestino: unicos(aplicarFiltros(movimientosFiltrados, "almacenDestino"), (i) => i.almacenesDestino || []),
+    }),
+    dependenciasFiltros,
+  );
+  const entidadesComercialesUnicas = opciones.entidades;
+  const tiposDocumentoUnicos = opciones.tiposDocumento;
+  const almacenesOrigen = opciones.almacenesOrigen;
+  const almacenesDestino = opciones.almacenesDestino;
 
-  // Extraer almacenes únicos de los movimientos
+  // Una selección que ya no tiene movimientos (por cambiar otro filtro) se limpia sola
   useEffect(() => {
-    const almacenesOrigenMap = new Map();
-    const almacenesDestinoMap = new Map();
-    items.forEach((item) => {
-      if (item.almacenOrigenId && item.almacenOrigen) {
-        almacenesOrigenMap.set(item.almacenOrigenId, item.almacenOrigen);
-      }
-      if (item.almacenDestinoId && item.almacenDestino) {
-        almacenesDestinoMap.set(item.almacenDestinoId, item.almacenDestino);
-      }
-    });
-    setAlmacenesOrigen(Array.from(almacenesOrigenMap.values()));
-    setAlmacenesDestino(Array.from(almacenesDestinoMap.values()));
-  }, [items]);
+    const falta = (seleccion, lista) => seleccion && !lista.some((x) => String(x.id) === String(seleccion));
+    if (falta(entidadComercialSeleccionada, opciones.entidades)) setEntidadComercialSeleccionada(null);
+    if (falta(tipoDocumentoSeleccionado, opciones.tiposDocumento)) setTipoDocumentoSeleccionado(null);
+    if (falta(conceptoMovAlmacenSeleccionado, opciones.conceptos)) setConceptoMovAlmacenSeleccionado(null);
+    if (falta(almacenOrigenSeleccionado, opciones.almacenesOrigen)) setAlmacenOrigenSeleccionado(null);
+    if (falta(almacenDestinoSeleccionado, opciones.almacenesDestino)) setAlmacenDestinoSeleccionado(null);
+  }, [opciones]);
 
   const cargarDatos = async () => {
     setLoading(true);
@@ -1070,8 +1018,8 @@ export default function MovimientoAlmacen({ ruta }) {
                 <Dropdown
                   id="conceptoFiltro"
                   value={conceptoMovAlmacenSeleccionado}
-                  options={conceptosMovAlmacen.map((c) => ({
-                    label: c.descripcionArmada,
+                  options={opciones.conceptos.map((c) => ({
+                    label: c.descripcionArmada || c.descripcion || `Concepto ${c.id}`,
                     value: Number(c.id),
                   }))}
                   onChange={(e) => setConceptoMovAlmacenSeleccionado(e.value)}
