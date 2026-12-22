@@ -953,6 +953,7 @@ export default function MovimientoAlmacen({ ruta }) {
                   optionLabel="label"
                   optionValue="value"
                   showClear
+                  filter
                   disabled={loading}
                 />
               </div>
@@ -972,6 +973,7 @@ export default function MovimientoAlmacen({ ruta }) {
                   optionLabel="label"
                   optionValue="value"
                   showClear
+                  filter
                   disabled={loading}
                 />
               </div>
@@ -1078,6 +1080,7 @@ export default function MovimientoAlmacen({ ruta }) {
                   optionValue="value"
                   showClear
                   disabled={loading}
+                  filter
                 />
               </div>
               <div style={{ flex: 2 }}>
@@ -1100,6 +1103,7 @@ export default function MovimientoAlmacen({ ruta }) {
                   optionValue="value"
                   showClear
                   disabled={loading}
+                  filter
                 />
               </div>
               <div style={{ flex: 2 }}>
@@ -1122,6 +1126,7 @@ export default function MovimientoAlmacen({ ruta }) {
                   optionValue="value"
                   showClear
                   disabled={loading}
+                  filter
                 />
               </div>
             </div>
