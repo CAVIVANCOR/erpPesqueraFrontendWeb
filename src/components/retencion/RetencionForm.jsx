@@ -88,18 +88,18 @@ const RetencionForm = forwardRef((props, ref) => {
     ordenCompraId: defaultValues?.ordenCompraId ? Number(defaultValues.ordenCompraId) : null,
     origenOperacionComprasVentas: defaultValues?.origenOperacionComprasVentas || false,
     entidadComercialId: defaultValues?.entidadComercialId ? Number(defaultValues.entidadComercialId) : null,
-    tipoRetencionPercepcionId: defaultValues?.tipoRetencionPercepcionId ? Number(defaultValues.tipoRetencionPercepcionId) : null,
+    tipoRetencionId: defaultValues?.tipoRetencionId ? Number(defaultValues.tipoRetencionId) : null,
     tasaRetencion: defaultValues?.tasaRetencion || 0,
     tipoDocumentoId: defaultValues?.tipoDocumentoId ? Number(defaultValues.tipoDocumentoId) : null,
     numeroDocumento: defaultValues?.numeroDocumento || "",
     fechaEmision: defaultValues?.fechaEmision ? new Date(defaultValues.fechaEmision) : new Date(),
     monedaId: defaultValues?.monedaId ? Number(defaultValues.monedaId) : null,
     importeTotal: defaultValues?.importeTotal || MONTO_DEFAULT,
-    importeRetenido: defaultValues?.importeRetenido || MONTO_DEFAULT,
+    importeRequerido: defaultValues?.importeRequerido || MONTO_DEFAULT,
     importePagado: defaultValues?.importePagado || MONTO_DEFAULT,
     saldoPendiente: defaultValues?.saldoPendiente || MONTO_DEFAULT,
     estadoPagoId: defaultValues?.estadoPagoId ? Number(defaultValues.estadoPagoId) : ESTADO_DEFAULT_PENDIENTE,
-    aplicado: defaultValues?.aplicado || false,
+    aplicadaCredito: defaultValues?.aplicadaCredito || false,
     fechaAplicacion: defaultValues?.fechaAplicacion ? new Date(defaultValues.fechaAplicacion) : null,
     observaciones: defaultValues?.observaciones || "",
     fechaContable: defaultValues?.fechaContable ? new Date(defaultValues.fechaContable) : new Date(),
@@ -160,20 +160,20 @@ const RetencionForm = forwardRef((props, ref) => {
     return moneda?.colorFondo || "#ffffff";
   };
 
-  // Calcular saldoPendiente cuando cambie importeRetenido o importePagado
+  // Calcular saldoPendiente cuando cambie importeRequerido o importePagado
   useEffect(() => {
-    const nuevoSaldo = Number(formData.importeRetenido) - Number(formData.importePagado || 0);
+    const nuevoSaldo = Number(formData.importeRequerido) - Number(formData.importePagado || 0);
     if (nuevoSaldo !== formData.saldoPendiente) {
       onChange("saldoPendiente", nuevoSaldo);
     }
-  }, [formData.importeRetenido, formData.importePagado]);
+  }, [formData.importeRequerido, formData.importePagado]);
 
   // Calcular estado automáticamente según pagos
   useEffect(() => {
     // Por ahora, el estado se maneja manualmente
     // No hay cálculo automático de estados para retenciones
   }, [
-    formData.importeRetenido,
+    formData.importeRequerido,
     formData.importePagado,
     formData.saldoPendiente,
     isEdit,
@@ -184,7 +184,7 @@ const RetencionForm = forwardRef((props, ref) => {
 
     try {
       const retencionActualizada = await getRetencionById(defaultValues.id);
-      onChange("importeRetenido", retencionActualizada.importeRetenido || 0);
+      onChange("importeRequerido", retencionActualizada.importeRequerido || 0);
       onChange("importePagado", retencionActualizada.importePagado || 0);
       onChange("saldoPendiente", retencionActualizada.saldoPendiente || 0);
       onChange("estadoPagoId", retencionActualizada.estadoPagoId || ESTADO_DEFAULT_PENDIENTE);
@@ -206,18 +206,18 @@ const RetencionForm = forwardRef((props, ref) => {
       ordenCompraId: formData.ordenCompraId ? Number(formData.ordenCompraId) : null,
       origenOperacionComprasVentas: formData.origenOperacionComprasVentas || false,
       entidadComercialId: Number(formData.entidadComercialId),
-      tipoRetencionPercepcionId: formData.tipoRetencionPercepcionId ? Number(formData.tipoRetencionPercepcionId) : null,
+      tipoRetencionId: formData.tipoRetencionId ? Number(formData.tipoRetencionId) : null,
       tasaRetencion: Number(formData.tasaRetencion) || 0,
       tipoDocumentoId: formData.tipoDocumentoId ? Number(formData.tipoDocumentoId) : null,
       numeroDocumento: formData.numeroDocumento || null,
       fechaEmision: formData.fechaEmision || null,
       monedaId: Number(formData.monedaId),
       importeTotal: Number(formData.importeTotal) || MONTO_DEFAULT,
-      importeRetenido: Number(formData.importeRetenido),
+      importeRequerido: Number(formData.importeRequerido),
       importePagado: Number(formData.importePagado) || MONTO_DEFAULT,
       saldoPendiente: Number(formData.saldoPendiente),
       estadoPagoId: Number(formData.estadoPagoId),
-      aplicado: formData.aplicado || false,
+      aplicadaCredito: formData.aplicadaCredito || false,
       fechaAplicacion: formData.fechaAplicacion || null,
       observaciones: formData.observaciones || null,
       fechaContable: formData.fechaContable || null,
@@ -306,17 +306,17 @@ const RetencionForm = forwardRef((props, ref) => {
             >
               {/* Tipo Retención */}
               <div style={{ flex: 1 }}>
-                <label htmlFor="tipoRetencionPercepcionId">
+                <label htmlFor="tipoRetencionId">
                   Tipo de Retención
                 </label>
                 <Dropdown
-                  id="tipoRetencionPercepcionId"
-                  value={formData.tipoRetencionPercepcionId}
+                  id="tipoRetencionId"
+                  value={formData.tipoRetencionId}
                   options={tiposRetencionPercepcion?.map((t) => ({
                     label: `${t.codigo} - ${t.nombre}`,
                     value: Number(t.id),
                   })) || []}
-                  onChange={(e) => onChange("tipoRetencionPercepcionId", e.value)}
+                  onChange={(e) => onChange("tipoRetencionId", e.value)}
                   placeholder="Seleccione tipo"
                   filter
                   showClear
@@ -412,13 +412,13 @@ const RetencionForm = forwardRef((props, ref) => {
 
               {/* Importe Retenido */}
               <div style={{ flex: 1 }}>
-                <label htmlFor="importeRetenido">
+                <label htmlFor="importeRequerido">
                   Importe Retenido <span className="text-red-500">*</span>
                 </label>
                 <InputNumber
-                  id="importeRetenido"
-                  value={formData.importeRetenido}
-                  onValueChange={(e) => onChange("importeRetenido", e.value || 0)}
+                  id="importeRequerido"
+                  value={formData.importeRequerido}
+                  onValueChange={(e) => onChange("importeRequerido", e.value || 0)}
                   mode="decimal"
                   minFractionDigits={2}
                   maxFractionDigits={2}
@@ -520,8 +520,8 @@ const RetencionForm = forwardRef((props, ref) => {
                 <label>Aplicado</label>
                 <div style={{ marginTop: "0.5rem" }}>
                   <BooleanToggleButton
-                    value={formData.aplicado}
-                    onChange={(value) => onChange("aplicado", value)}
+                    value={formData.aplicadaCredito}
+                    onChange={(value) => onChange("aplicadaCredito", value)}
                     labelTrue="SÍ"
                     labelFalse="NO"
                     severityTrue="success"
@@ -532,7 +532,7 @@ const RetencionForm = forwardRef((props, ref) => {
               </div>
 
               {/* Fecha Aplicación */}
-              {formData.aplicado && (
+              {formData.aplicadaCredito && (
                 <div style={{ flex: 1 }}>
                   <label htmlFor="fechaAplicacion">
                     Fecha Aplicación

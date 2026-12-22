@@ -307,7 +307,7 @@ export default function Retencion({ ruta }) {
         ...retencionCompleta,
         empresaId: Number(retencionCompleta.empresaId),
         entidadComercialId: Number(retencionCompleta.entidadComercialId),
-        tipoRetencionPercepcionId: retencionCompleta.tipoRetencionPercepcionId ? Number(retencionCompleta.tipoRetencionPercepcionId) : null,
+        tipoRetencionId: retencionCompleta.tipoRetencionId ? Number(retencionCompleta.tipoRetencionId) : null,
         monedaId: Number(retencionCompleta.monedaId),
         estadoPagoId: Number(retencionCompleta.estadoPagoId),
         periodoContableId: retencionCompleta.periodoContableId ? Number(retencionCompleta.periodoContableId) : null,
@@ -925,7 +925,7 @@ export default function Retencion({ ruta }) {
         />
         <Column
           header="Importe Retenido"
-          body={(rowData) => montoBodyTemplate(rowData, "importeRetenido")}
+          body={(rowData) => montoBodyTemplate(rowData, "importeRequerido")}
           sortable
           style={{ width: "150px" }}
         />
@@ -949,7 +949,7 @@ export default function Retencion({ ruta }) {
         />
         <Column
           header="Aplicado"
-          body={(rowData) => booleanBodyTemplate(rowData, "aplicado")}
+          body={(rowData) => booleanBodyTemplate(rowData, "aplicadaCredito")}
           sortable
           style={{ width: "100px" }}
         />
