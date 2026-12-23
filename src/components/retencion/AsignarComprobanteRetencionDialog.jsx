@@ -16,7 +16,9 @@ import { mensajeDeError } from "../../utils/mensajeError";
 import { asignarComprobanteRetencion, sincronizarPdfComprobanteRetencion } from "../../api/tesoreria/declaracionRetencion";
 
 const dinero = (n) => Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const documentoDe = (r) => r.ordenCompra?.numeroDocumento || `Retención ${r.id}`;
+// Documento de la compra = el comprobante del proveedor (documento final); si aún no lo tiene, el N° interno de la orden
+const documentoDe = (r) => r.ordenCompra?.numeroDocumentoFinal || r.ordenCompra?.numeroDocumento || `Retención ${r.id}`;
+const fecha = (f) => (f ? new Date(f).toLocaleDateString("es-PE") : "-");
 
 export default function AsignarComprobanteRetencionDialog({ visible, onHide, retenciones = [], onAsignado }) {
   const toast = useRef(null);
@@ -81,7 +83,9 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
       )}
 
       <DataTable value={retenciones} size="small" stripedRows showGridlines dataKey="id">
-        <Column header="Compra" body={documentoDe} />
+        <Column header="Tipo" body={(r) => r.ordenCompra?.tipoDocumentoFinal?.descripcion || "-"} style={{ width: "8rem" }} />
+        <Column header="Número" body={documentoDe} style={{ width: "10rem" }} />
+        <Column header="Fecha" body={(r) => fecha(r.ordenCompra?.fechaFacturacion || r.ordenCompra?.fechaDocumento)} style={{ width: "7rem" }} />
         <Column header="Proveedor" body={(r) => r.entidadComercial?.razonSocial || "-"} />
         <Column header="Retención S/" body={(r) => dinero(r.importeRequerido)} style={{ textAlign: "right", width: "9rem" }} />
       </DataTable>
