@@ -33,16 +33,17 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
     setNumero("");
     setFechaEmision(null);
     setResultado(null);
-    setValue("urlComprobantePdf", "");
+    setValue("urlComprobantePdf", retenciones[0]?.urlComprobantePdf || "");
   }, [visible]);
 
-  // El adjunto genérico guarda el PDF solo en la primera retención: al subirlo se copia a las demás del mismo comprobante
+  // El adjunto genérico guarda el PDF solo en la primera retención: ya asignado el comprobante, se copia a las demás del mismo comprobante
+  // (tanto si el PDF se sube después de asignar como si se subió antes)
   useEffect(() => {
     if (!resultado || !urlPdf) return;
     sincronizarPdfComprobanteRetencion(resultado.primeraRetencionId)
       .then(() => onAsignado?.())
       .catch((error) => toast.current?.show({ severity: "error", summary: "No se pudo copiar el PDF a las demás retenciones", detail: mensajeDeError(error, "No se pudo copiar el PDF del comprobante"), life: 12000 }));
-  }, [urlPdf]);
+  }, [urlPdf, resultado]);
 
   const proveedores = [...new Set(retenciones.map((r) => r.entidadComercial?.razonSocial || r.entidadComercialId))];
   const mezcla = proveedores.length > 1;
@@ -59,7 +60,7 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
         fechaEmision: fechaEmision ? fechaEmision.toISOString() : undefined,
       });
       setResultado(res);
-      toast.current?.show({ severity: "success", summary: "Comprobante asignado", detail: `El comprobante ${res.numeroDocumento} se aplicó a ${res.cantidad} retención(es) por S/ ${dinero(res.total)}. Ahora adjunte su PDF.`, life: 9000 });
+      toast.current?.show({ severity: "success", summary: "Comprobante asignado", detail: `El comprobante ${res.numeroDocumento} se aplicó a ${res.cantidad} retención(es) por S/ ${dinero(res.total)}. Si aún no adjuntó el PDF, súbalo en el bloque de abajo.`, life: 9000 });
       onAsignado?.();
     } catch (error) {
       toast.current?.show({ severity: "error", summary: "No se pudo asignar el comprobante", detail: mensajeDeError(error, "No se pudo asignar el comprobante de retención"), life: 12000 });
@@ -101,16 +102,18 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
         <Button label="Asignar comprobante" icon="pi pi-check" onClick={asignar} disabled={!!resultado || cargando || mezcla || !numero.trim() || !fechaEmision || retenciones.length === 0} />
       </div>
 
-      {resultado && (
-        <PdfComprobanteRetencionCard
-          retencionId={resultado.primeraRetencionId}
-          control={control}
-          errors={errors}
-          setValue={setValue}
-          watch={watch}
-          getValues={getValues}
-          defaultValues={{}}
-        />
+      {retenciones.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <PdfComprobanteRetencionCard
+            retencionId={retenciones[0].id}
+            control={control}
+            errors={errors}
+            setValue={setValue}
+            watch={watch}
+            getValues={getValues}
+            defaultValues={{ urlComprobantePdf: retenciones[0].urlComprobantePdf || "" }}
+          />
+        </div>
       )}
     </Dialog>
   );
