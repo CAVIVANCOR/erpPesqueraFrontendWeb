@@ -5,6 +5,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { Toast } from "primereact/toast";
+import { ConfirmDialog } from "primereact/confirmdialog";
 import { Dialog } from "primereact/dialog";
 import { InputText } from "primereact/inputtext";
 import { Toolbar } from "primereact/toolbar";
@@ -13,6 +14,7 @@ import { Dropdown } from "primereact/dropdown";
 import { Calendar } from "primereact/calendar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import RetencionForm from "../components/retencion/RetencionForm";
+import DeclaracionRetencionDialog from "../components/retencion/DeclaracionRetencionDialog";
 import {
   getRetenciones,
   getRetencionById,
@@ -50,6 +52,7 @@ export default function Retencion({ ruta }) {
 
   // Estados de filtros
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
+  const [showDeclaracion, setShowDeclaracion] = useState(false);
   const [tipoRetencionPercepcionSeleccionado, setTipoRetencionPercepcionSeleccionado] = useState(null);
   const [estadoSeleccionado, setEstadoSeleccionado] = useState(null);
   const [monedaSeleccionada, setMonedaSeleccionada] = useState(null);
@@ -666,6 +669,18 @@ export default function Retencion({ ruta }) {
                   }
                 />
               </div>
+              <div style={{ flex: 1 }}>
+                <Button
+                  label="Declaración PDT 626"
+                  icon="pi pi-file"
+                  onClick={() => setShowDeclaracion(true)}
+                  className="p-button-help"
+                  outlined
+                  style={{ width: "100%" }}
+                  disabled={!permisos.puedeVer || loading || !empresaSeleccionada}
+                  tooltip={!empresaSeleccionada ? "Seleccione una empresa primero" : "Declarar las retenciones del mes y generar la deuda para pagarla en Tesorería"}
+                />
+              </div>
               <div style={{ flex: 0.25 }}>
                 <Button
                   icon="pi pi-filter-slash"
@@ -1009,6 +1024,8 @@ export default function Retencion({ ruta }) {
           )}
         </div>
       </Dialog>
+      <ConfirmDialog />
+      <DeclaracionRetencionDialog visible={showDeclaracion} onHide={() => setShowDeclaracion(false)} empresaId={empresaSeleccionada} />
     </div>
   );
 }
