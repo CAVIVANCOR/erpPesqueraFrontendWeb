@@ -87,6 +87,7 @@ const validationSchema = yup.object().shape({
   esAgenteRetencion: yup.boolean(),
   codigoErpFinanciero: yup.string().max(255, "Máximo 255 caracteres"),
   sujetoRetencion: yup.boolean(),
+  exceptuadoRetencion: yup.boolean(),
   sujetoPercepcion: yup.boolean(),
 });
 
@@ -165,6 +166,7 @@ const EntidadComercialForm = ({
       condicionHabidoSUNAT: false,
       esAgenteRetencion: false,
       sujetoRetencion: false,
+      exceptuadoRetencion: false,
       sujetoPercepcion: false,
       custodiaStock: false,
       controlLote: false,
@@ -265,6 +267,7 @@ const EntidadComercialForm = ({
         esAgenteRetencion: entidadComercial.esAgenteRetencion,
         codigoErpFinanciero: entidadComercial.codigoErpFinanciero,
         sujetoRetencion: entidadComercial.sujetoRetencion,
+        exceptuadoRetencion: Boolean(entidadComercial.exceptuadoRetencion),
         sujetoPercepcion: entidadComercial.sujetoPercepcion,
       };
       setDatosGenerales(generales);
@@ -353,6 +356,7 @@ const EntidadComercialForm = ({
       setValue("condicionHabidoSUNAT", entidadComercial.condicionHabidoSUNAT);
       setValue("esAgenteRetencion", entidadComercial.esAgenteRetencion);
       setValue("sujetoRetencion", entidadComercial.sujetoRetencion);
+      setValue("exceptuadoRetencion", Boolean(entidadComercial.exceptuadoRetencion));
       setValue("sujetoPercepcion", entidadComercial.sujetoPercepcion);
       setValue("custodiaStock", entidadComercial.custodiaStock);
       setValue("controlLote", entidadComercial.controlLote);
@@ -385,6 +389,7 @@ const EntidadComercialForm = ({
     setValue("estado", datos.estado);
     setValue("codigoErpFinanciero", datos.codigoErpFinanciero);
     setValue("sujetoRetencion", datos.sujetoRetencion);
+    setValue("exceptuadoRetencion", Boolean(datos.exceptuadoRetencion));
     setValue("sujetoPercepcion", datos.sujetoPercepcion);
     setValue("estadoActivoSUNAT", datos.estadoActivoSUNAT);
     setValue("condicionHabidoSUNAT", datos.condicionHabidoSUNAT);
@@ -529,6 +534,7 @@ const EntidadComercialForm = ({
         controlSerie: Boolean(data.controlSerie),
         controlEnvase: Boolean(data.controlEnvase),
         sujetoRetencion: Boolean(data.sujetoRetencion),
+        exceptuadoRetencion: Boolean(data.exceptuadoRetencion),
         sujetoPercepcion: Boolean(data.sujetoPercepcion),
       };
       let resultado;

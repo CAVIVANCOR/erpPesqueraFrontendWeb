@@ -72,6 +72,19 @@ const DatosGeneralesEntidad = ({
   const [buscandoDocumento, setBuscandoDocumento] = useState(false);
   const lastDataRef = useRef(null);
 
+  // Regla de la retención del IGV en compras (la misma del servidor): proveedor exceptuado -> no es sujeto; proveedor que no es agente -> es sujeto;
+  // proveedor que sí es agente conserva lo que tenga. Se marca al instante; al guardar el servidor aplica la misma regla.
+  const [esProveedorMarcado, esAgenteMarcado, exceptuadoMarcado] = useWatch({
+    control,
+    name: ["esProveedor", "esAgenteRetencion", "exceptuadoRetencion"],
+  });
+  const sujetoRetencionPorRegla = Boolean(esProveedorMarcado) && (Boolean(exceptuadoMarcado) || !esAgenteMarcado);
+  useEffect(() => {
+    if (readOnly || !esProveedorMarcado) return;
+    if (exceptuadoMarcado) setValue("sujetoRetencion", false, { shouldDirty: true });
+    else if (!esAgenteMarcado) setValue("sujetoRetencion", true, { shouldDirty: true });
+  }, [esProveedorMarcado, esAgenteMarcado, exceptuadoMarcado, readOnly]);
+
   // Observar cambios en los campos principales
   const watchedFields = useWatch({
     control,
@@ -90,6 +103,7 @@ const DatosGeneralesEntidad = ({
       "estado",
       "codigoErpFinanciero",
       "sujetoRetencion",
+      "exceptuadoRetencion",
       "sujetoPercepcion",
       "estadoActivoSUNAT",
       "condicionHabidoSUNAT",
@@ -356,6 +370,8 @@ const DatosGeneralesEntidad = ({
         watchedFields?.codigoErpFinanciero ?? getValues("codigoErpFinanciero"),
       sujetoRetencion:
         watchedFields?.sujetoRetencion ?? getValues("sujetoRetencion"),
+      exceptuadoRetencion:
+        watchedFields?.exceptuadoRetencion ?? getValues("exceptuadoRetencion"),
       sujetoPercepcion:
         watchedFields?.sujetoPercepcion ?? getValues("sujetoPercepcion"),
       estadoActivoSUNAT:
@@ -789,7 +805,9 @@ const DatosGeneralesEntidad = ({
                   checked={field.value}
                   onChange={(e) => field.onChange(e.value)}
                   className={`${getFieldClass("sujetoRetencion")} p-button-sm`}
-                  disabled={readOnly || loading}
+                  disabled={readOnly || loading || sujetoRetencionPorRegla}
+                  tooltip={sujetoRetencionPorRegla ? "Lo define la regla: proveedor que no es agente de retención es sujeto, salvo que esté exceptuado" : undefined}
+                  tooltipOptions={{ position: "top" }}
                 />
               )}
             />
@@ -861,6 +879,25 @@ const DatosGeneralesEntidad = ({
                 />
               )}
             />
+            <Controller
+              name="exceptuadoRetencion"
+              control={control}
+              render={({ field }) => (
+                <ToggleButton
+                  id="exceptuadoRetencion"
+                  onLabel="EXCEPTUADO RETENCION"
+                  offLabel="EXCEPTUADO RETENCION"
+                  onIcon="pi pi-check"
+                  offIcon="pi pi-times"
+                  checked={Boolean(field.value)}
+                  onChange={(e) => field.onChange(e.value)}
+                  className={`${getFieldClass("exceptuadoRetencion")} p-button-sm`}
+                  disabled={readOnly || loading}
+                  tooltip="Proveedor exceptuado de la retención del IGV (p. ej. buen contribuyente): la compra no le calcula retención"
+                  tooltipOptions={{ position: "top" }}
+                />
+              )}
+            />
           </ButtonGroup>
           {/* Mostrar errores de validación */}
           <div className="flex flex-wrap gap-2 mt-2">
@@ -873,6 +910,7 @@ const DatosGeneralesEntidad = ({
             {getFormErrorMessage("estadoActivoSUNAT")}
             {getFormErrorMessage("condicionHabidoSUNAT")}
             {getFormErrorMessage("esAgenteRetencion")}
+            {getFormErrorMessage("exceptuadoRetencion")}
           </div>
         </div>
       </div>
