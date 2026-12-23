@@ -5,7 +5,7 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { Toast } from "primereact/toast";
-import { ConfirmDialog } from "primereact/confirmdialog";
+import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
 import { Dialog } from "primereact/dialog";
 import { InputText } from "primereact/inputtext";
 import { Toolbar } from "primereact/toolbar";
@@ -14,7 +14,9 @@ import { Dropdown } from "primereact/dropdown";
 import { Calendar } from "primereact/calendar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import RetencionForm from "../components/retencion/RetencionForm";
-import DeclaracionRetencionDialog from "../components/retencion/DeclaracionRetencionDialog";
+import AsignarComprobanteRetencionDialog from "../components/retencion/AsignarComprobanteRetencionDialog";
+import { quitarComprobanteRetencion } from "../api/tesoreria/declaracionRetencion";
+import { mensajeDeError } from "../utils/mensajeError";
 import PDFViewerOnly from "../components/pdf/PDFViewerOnly";
 import {
   getRetenciones,
@@ -53,7 +55,8 @@ export default function Retencion({ ruta }) {
 
   // Estados de filtros
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
-  const [showDeclaracion, setShowDeclaracion] = useState(false);
+  const [seleccionadas, setSeleccionadas] = useState([]); // retenciones marcadas para asignarles un comprobante
+  const [showAsignar, setShowAsignar] = useState(false);
   const [retencionPdf, setRetencionPdf] = useState(null); // retención cuyo PDF de comprobante se está viendo
   const [tipoRetencionPercepcionSeleccionado, setTipoRetencionPercepcionSeleccionado] = useState(null);
   const [estadoSeleccionado, setEstadoSeleccionado] = useState(null);
@@ -577,6 +580,30 @@ export default function Retencion({ ruta }) {
     );
   };
 
+  const quitarComprobante = () => {
+    confirmDialog({
+      header: "Quitar comprobante de retención",
+      icon: "pi pi-exclamation-triangle",
+      message: `Se quitará el comprobante (N°, fecha y PDF) a ${seleccionadas.length} retención(es) y volverán a quedar pendientes. Solo es posible si no están en un pago en bloque. ¿Desea continuar?`,
+      acceptLabel: "Sí, quitar",
+      rejectLabel: "Cancelar",
+      acceptClassName: "p-button-danger",
+      accept: async () => {
+        try {
+          setLoading(true);
+          await quitarComprobanteRetencion(seleccionadas.map((r) => Number(r.id)));
+          toast.current?.show({ severity: "success", summary: "Comprobante quitado", detail: `Se quitó el comprobante a ${seleccionadas.length} retención(es).`, life: 7000 });
+          setSeleccionadas([]);
+          await loadData();
+        } catch (error) {
+          toast.current?.show({ severity: "error", summary: "No se pudo quitar el comprobante", detail: mensajeDeError(error, "No se pudo quitar el comprobante de retención"), life: 12000 });
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  };
+
   const actionBodyTemplate = (rowData) => {
     return (
       <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -632,6 +659,9 @@ export default function Retencion({ ruta }) {
       <Toast ref={toast} />
       <DataTable
         value={itemsFiltrados}
+        selection={seleccionadas}
+        onSelectionChange={(e) => setSeleccionadas(e.value)}
+        dataKey="id"
         loading={loading}
         globalFilter={globalFilter}
         emptyMessage="No se encontraron retenciones"
@@ -682,14 +712,26 @@ export default function Retencion({ ruta }) {
               </div>
               <div style={{ flex: 1 }}>
                 <Button
-                  label="Declaración PDT 626"
+                  label={`Asignar comprobante (${seleccionadas.length})`}
                   icon="pi pi-file"
-                  onClick={() => setShowDeclaracion(true)}
+                  onClick={() => setShowAsignar(true)}
                   className="p-button-help"
                   outlined
                   style={{ width: "100%" }}
-                  disabled={!permisos.puedeVer || loading || !empresaSeleccionada}
-                  tooltip={!empresaSeleccionada ? "Seleccione una empresa primero" : "Declarar las retenciones del mes y generar la deuda para pagarla en Tesorería"}
+                  disabled={!permisos.puedeCrear || loading || seleccionadas.length === 0}
+                  tooltip={seleccionadas.length === 0 ? "Marque las retenciones de un mismo proveedor que cubre el comprobante" : "Asignar el N°, fecha y PDF del comprobante de retención a las marcadas"}
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <Button
+                  label="Quitar comprobante"
+                  icon="pi pi-times-circle"
+                  onClick={quitarComprobante}
+                  className="p-button-secondary"
+                  outlined
+                  style={{ width: "100%" }}
+                  disabled={!permisos.puedeEliminar || loading || seleccionadas.length === 0}
+                  tooltip="Quita el comprobante (N°, fecha y PDF) a las retenciones marcadas que aún no están en un pago en bloque"
                 />
               </div>
               <div style={{ flex: 0.25 }}>
@@ -911,6 +953,7 @@ export default function Retencion({ ruta }) {
           </div>
         }
       >
+        <Column selectionMode="multiple" headerStyle={{ width: "3rem" }} />
         <Column field="id" header="ID" sortable style={{ width: "80px" }} />
         <Column
           header="Empresa"
@@ -1045,7 +1088,7 @@ export default function Retencion({ ruta }) {
         {retencionPdf && (
           <PDFViewerOnly
             pdfUrl={retencionPdf.urlComprobantePdf}
-            moduleName="pago-deuda-tributaria-comprobante"
+            moduleName="retencion-comprobante"
             title="PDF entregado por SUNAT"
             fileName={`comprobante-retencion-${retencionPdf.numeroDocumento || "sin-numero"}.pdf`}
             viewButtonLabel="Ver comprobante"
@@ -1057,7 +1100,15 @@ export default function Retencion({ ruta }) {
         )}
       </Dialog>
       <ConfirmDialog />
-      <DeclaracionRetencionDialog visible={showDeclaracion} onHide={() => setShowDeclaracion(false)} empresaId={empresaSeleccionada} />
+      <AsignarComprobanteRetencionDialog
+        visible={showAsignar}
+        onHide={() => {
+          setShowAsignar(false);
+          setSeleccionadas([]);
+        }}
+        retenciones={seleccionadas}
+        onAsignado={loadData}
+      />
     </div>
   );
 }

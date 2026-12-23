@@ -17,6 +17,7 @@ import PagarCuentaPorCobrarEspecializadoDialog from "../../components/pagoCuenta
 import AutodetraccionesPendientesAlerta from "../../components/pagoCuentaPorCobrar/AutodetraccionesPendientesAlerta";
 import LetrasPorVencerAlerta from "../../components/tesoreria/letras/LetrasPorVencerAlerta";
 import InteresesFactoringPendientesAlerta from "../../components/tesoreria/InteresesFactoringPendientesAlerta";
+import PagoRetencionesBloqueDialog from "../../components/retencion/PagoRetencionesBloqueDialog";
 import CesionesFactoringPorAceptarAlerta from "../../components/tesoreria/CesionesFactoringPorAceptarAlerta";
 import CierresFactoringRelacionadasAlerta from "../../components/tesoreria/CierresFactoringRelacionadasAlerta";
 import PagarCuentaPorPagarEspecializadoDialog from "../../components/pagoCuentaPorPagar/PagarCuentaPorPagarEspecializadoDialog";
@@ -88,6 +89,7 @@ import ActualizarCuotasVencidasButton from "../../components/tesoreria/Actualiza
 const TesoreriaPendientes = () => {
   // Refs
   const toast = useRef(null);
+  const [showPagoRetenciones, setShowPagoRetenciones] = useState(false);
   const usuario = useAuthStore((state) => state.usuario);
 
   // Estados
@@ -958,6 +960,13 @@ const TesoreriaPendientes = () => {
         onRevertirOperacion={() => setShowListaOperacionesDialog(true)}
       />
 
+      <PagoRetencionesBloqueDialog
+        visible={showPagoRetenciones}
+        onHide={() => setShowPagoRetenciones(false)}
+        empresaId={filtros.empresaId}
+        onGenerado={() => recargarPendientes()}
+      />
+
       <ListaOperacionesDialog
         visible={showListaOperacionesDialog}
         onHide={() => setShowListaOperacionesDialog(false)}
@@ -980,6 +989,17 @@ const TesoreriaPendientes = () => {
       {/* Tabla de Pendientes */}
       <div className="flex justify-content-between align-items-center mb-2">
         <span className="text-xl font-bold">📋 Documentos Pendientes</span>
+        {permisos.puedeCrear && (
+          <Button
+            label="Pagar retenciones en bloque (PDT 626)"
+            icon="pi pi-percentage"
+            severity="help"
+            outlined
+            disabled={!filtros.empresaId}
+            tooltip={!filtros.empresaId ? "Seleccione una empresa primero" : "Elegir los comprobantes de retención que cubre el PDT 626 y generar la deuda para pagarla"}
+            onClick={() => setShowPagoRetenciones(true)}
+          />
+        )}
         {(hayFiltroDeuda || esCobrar || esPagar) && permisos.puedeCrear && (
           <Button
             label={`${esCobrar ? "Cobrar" : esPrestamoDesembolsos ? "Registrar desembolso" : "Pagar"}${esPrestamoDesembolsos ? "" : " seleccionados"} (${deudasSeleccionadas.length})${etiquetaTotalSeleccion ? ` · ${etiquetaTotalSeleccion}` : ""}`}

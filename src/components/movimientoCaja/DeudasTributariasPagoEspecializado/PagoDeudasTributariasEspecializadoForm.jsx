@@ -127,9 +127,6 @@ const PagoDeudasTributariasEspecializadoForm = ({
   // Total que el usuario está escribiendo en "Monto a Pagar" y aún no confirma (null = ninguno);
   // sirve solo para mostrar el reparto proporcional en vivo en la tabla
   const [montoEscrito, setMontoEscrito] = useState(null);
-  // Declaración de retenciones (PDT 626): el comprobante de retención que entrega SUNAT se aplica a todas sus retenciones al cancelarla
-  const [numeroComprobanteRetencion, setNumeroComprobanteRetencion] = useState("");
-  const [fechaComprobanteRetencion, setFechaComprobanteRetencion] = useState(null);
   const [tipoMovimientoId, setTipoMovimientoId] = useState(null);
   const [entidadDestinoId, setEntidadDestinoId] = useState(null);
 
@@ -163,8 +160,6 @@ const PagoDeudasTributariasEspecializadoForm = ({
     if (distintos((d) => Number(d.moneda?.id))) return "Las deudas deben estar en la misma moneda";
     return null;
   }, [seleccionados]);
-
-  const hayDeclaracionRetencion = seleccionados.some((d) => d.esDeclaracionRetencion);
 
   const totalSaldos = useMemo(
     () => seleccionados.reduce((acc, d) => acc + Number(d.saldoPendiente || 0), 0),
@@ -351,11 +346,6 @@ const PagoDeudasTributariasEspecializadoForm = ({
       return mostrarError("Debe ingresar el número de cheque");
     }
     if (!tipoMovimientoId) return mostrarError("Debe seleccionar el tipo de movimiento");
-    // Se exige al cancelar por completo la declaración; en un pago parcial el servidor no toca las retenciones
-    if (hayDeclaracionRetencion && aCentimos(montoPago) >= aCentimos(totalSaldos)) {
-      if (!numeroComprobanteRetencion.trim()) return mostrarError("Debe ingresar el N° del comprobante de retención que entregó SUNAT");
-      if (!fechaComprobanteRetencion) return mostrarError("Debe ingresar la fecha de emisión del comprobante de retención");
-    }
     if (monedaOrigenSelector && Number(monedaOrigenSelector.id) !== Number(monedaDeuda?.id)) {
       return mostrarError("La moneda de la cuenta no coincide con la de las deudas");
     }
@@ -470,10 +460,6 @@ const PagoDeudasTributariasEspecializadoForm = ({
           })),
         }),
         fechaPago: fechaPago.toISOString(),
-        // Fecha del comprobante: medianoche local (nunca texto AAAA-MM-DD)
-        ...(hayDeclaracionRetencion && numeroComprobanteRetencion.trim() && fechaComprobanteRetencion && {
-          comprobanteRetencion: { numeroDocumento: numeroComprobanteRetencion.trim(), fechaEmision: fechaComprobanteRetencion.toISOString() },
-        }),
         cuentaCorrienteOrigenId: Number(cuentaOrigenId),
         medioPagoId: Number(medioPagoId),
         tipoMovimientoId: Number(tipoMovimientoId),
@@ -708,45 +694,6 @@ const PagoDeudasTributariasEspecializadoForm = ({
                 />
               </div>
             </div>
-
-            {/* COMPROBANTE DE RETENCIÓN: solo cuando se paga la declaración de retenciones del IGV (PDT 626) */}
-            {hayDeclaracionRetencion && (
-              <div style={{ background: "#e3f2fd", border: "1px solid #1565c0", borderRadius: 6, padding: "8px 12px" }}>
-                <div style={{ fontWeight: "bold", color: "#1565c0", marginBottom: 6 }}>
-                  <i className="pi pi-file" style={{ marginRight: 6 }} />
-                  Comprobante de retención (se aplica a todas las retenciones de la declaración)
-                </div>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
-                  <div style={{ flex: 1, minWidth: 200 }}>
-                    <label htmlFor="numeroComprobanteRetencion" className="font-bold">N° del comprobante *</label>
-                    <InputText
-                      id="numeroComprobanteRetencion"
-                      value={numeroComprobanteRetencion}
-                      onChange={(e) => setNumeroComprobanteRetencion(e.target.value.toUpperCase())}
-                      maxLength={40}
-                      placeholder="Ej: E001-168"
-                      disabled={cargando}
-                      style={{ width: "100%" }}
-                    />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <label htmlFor="fechaComprobanteRetencion" className="font-bold">Fecha de emisión *</label>
-                    <Calendar
-                      id="fechaComprobanteRetencion"
-                      value={fechaComprobanteRetencion}
-                      onChange={(e) => setFechaComprobanteRetencion(e.value)}
-                      dateFormat="dd/mm/yy"
-                      showIcon
-                      disabled={cargando}
-                      style={{ width: "100%" }}
-                    />
-                  </div>
-                  <small style={{ flex: 2, minWidth: 220, color: "#455a64" }}>
-                    Al confirmar el pago, adjunte el PDF que entrega SUNAT en la ventana de confirmación: se copia a cada retención.
-                  </small>
-                </div>
-              </div>
-            )}
 
             {/* ENTIDAD DESTINO: siempre obligatoria */}
             <div

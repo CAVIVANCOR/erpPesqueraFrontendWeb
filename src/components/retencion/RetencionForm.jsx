@@ -374,7 +374,7 @@ const RetencionForm = forwardRef((props, ref) => {
               <div style={{ marginTop: 10 }}>
                 <PDFViewerOnly
                   pdfUrl={defaultValues.urlComprobantePdf}
-                  moduleName="pago-deuda-tributaria-comprobante"
+                  moduleName="retencion-comprobante"
                   title="Comprobante de retención (PDF de SUNAT)"
                   fileName={`comprobante-retencion-${formData.numeroDocumento || "sin-numero"}.pdf`}
                   viewButtonLabel="Ver comprobante"

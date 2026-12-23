@@ -1,5 +1,5 @@
 // src/api/tesoreria/declaracionRetencion.js
-// Declaración mensual de retenciones del IGV (PDT 626): agrupa los comprobantes de retención del mes y genera la deuda que se paga en Tesorería.
+// Retenciones del IGV: comprobante por proveedor (asignar / quitar / copiar su PDF) y pago a SUNAT en bloque (PDT 626).
 
 import axios from "axios";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
@@ -11,23 +11,40 @@ function getAuthHeaders() {
   return { Authorization: `Bearer ${token}` };
 }
 
-// periodo con el formato AAAA-MM
-export async function previsualizarDeclaracionRetencion(empresaId, periodo) {
-  const res = await axios.get(`${API_URL}/previsualizar`, { headers: getAuthHeaders(), params: { empresaId, periodo } });
+// Paso A: el N° y la fecha del comprobante se aplican a N retenciones del mismo proveedor
+export async function asignarComprobanteRetencion(data) {
+  const res = await axios.post(`${API_URL}/asignar-comprobante`, data, { headers: getAuthHeaders() });
   return res.data;
 }
 
-export async function getDeclaracionesRetencion(empresaId) {
+export async function quitarComprobanteRetencion(retencionIds) {
+  const res = await axios.post(`${API_URL}/quitar-comprobante`, { retencionIds }, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+// Copia el PDF guardado en una retención a las demás que comparten el mismo comprobante
+export async function sincronizarPdfComprobanteRetencion(retencionId) {
+  const res = await axios.put(`${API_URL}/sincronizar-pdf/${retencionId}`, null, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+// Paso B: comprobantes registrados y aún no pagados a SUNAT, y el pago en bloque
+export async function getComprobantesRetencionPendientes(empresaId) {
+  const res = await axios.get(`${API_URL}/comprobantes-pendientes`, { headers: getAuthHeaders(), params: { empresaId } });
+  return res.data;
+}
+
+export async function getPagosEnBloqueRetenciones(empresaId) {
   const res = await axios.get(API_URL, { headers: getAuthHeaders(), params: { empresaId } });
   return res.data;
 }
 
-export async function crearDeclaracionRetencion(data) {
+export async function crearPagoEnBloqueRetenciones(data) {
   const res = await axios.post(API_URL, data, { headers: getAuthHeaders() });
   return res.data;
 }
 
-export async function anularDeclaracionRetencion(id, motivo) {
+export async function anularPagoEnBloqueRetenciones(id, motivo) {
   const res = await axios.post(`${API_URL}/${id}/anular`, { motivo }, { headers: getAuthHeaders() });
   return res.data;
 }
