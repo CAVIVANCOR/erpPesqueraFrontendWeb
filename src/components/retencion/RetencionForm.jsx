@@ -13,6 +13,7 @@ import { Column } from "primereact/column";
 import { formatearNumero } from "../../utils/utils";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import BooleanToggleButton from "../common/BooleanToggleButton";
+import PDFViewerOnly from "../pdf/PDFViewerOnly";
 import {
   getRetencionById,
 } from "../../api/tesoreria/retencion";
@@ -367,6 +368,22 @@ const RetencionForm = forwardRef((props, ref) => {
                 />
               </div>
             </div>
+
+            {/* PDF del comprobante de retención entregado por SUNAT: se adjunta al pagar la declaración (PDT 626) en Tesorería */}
+            {defaultValues?.urlComprobantePdf && (
+              <div style={{ marginTop: 10 }}>
+                <PDFViewerOnly
+                  pdfUrl={defaultValues.urlComprobantePdf}
+                  moduleName="pago-deuda-tributaria-comprobante"
+                  title="Comprobante de retención (PDF de SUNAT)"
+                  fileName={`comprobante-retencion-${formData.numeroDocumento || "sin-numero"}.pdf`}
+                  viewButtonLabel="Ver comprobante"
+                  downloadButtonLabel="Descargar"
+                  height="500px"
+                  showUrlField={false}
+                />
+              </div>
+            )}
 
             <div
               style={{

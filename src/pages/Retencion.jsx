@@ -15,6 +15,7 @@ import { Calendar } from "primereact/calendar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import RetencionForm from "../components/retencion/RetencionForm";
 import DeclaracionRetencionDialog from "../components/retencion/DeclaracionRetencionDialog";
+import PDFViewerOnly from "../components/pdf/PDFViewerOnly";
 import {
   getRetenciones,
   getRetencionById,
@@ -53,6 +54,7 @@ export default function Retencion({ ruta }) {
   // Estados de filtros
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
   const [showDeclaracion, setShowDeclaracion] = useState(false);
+  const [retencionPdf, setRetencionPdf] = useState(null); // retención cuyo PDF de comprobante se está viendo
   const [tipoRetencionPercepcionSeleccionado, setTipoRetencionPercepcionSeleccionado] = useState(null);
   const [estadoSeleccionado, setEstadoSeleccionado] = useState(null);
   const [monedaSeleccionada, setMonedaSeleccionada] = useState(null);
@@ -578,6 +580,15 @@ export default function Retencion({ ruta }) {
   const actionBodyTemplate = (rowData) => {
     return (
       <div style={{ display: "flex", gap: "0.5rem" }}>
+        {rowData.urlComprobantePdf && (
+          <Button
+            icon="pi pi-file-pdf"
+            className="p-button-rounded p-button-info p-button-sm"
+            onClick={() => setRetencionPdf(rowData)}
+            tooltip="Ver PDF del comprobante de retención"
+            tooltipOptions={{ position: "top" }}
+          />
+        )}
         <Button
           icon="pi pi-pencil"
           className="p-button-rounded p-button-success p-button-sm"
@@ -972,7 +983,7 @@ export default function Retencion({ ruta }) {
           header="Acciones"
           body={actionBodyTemplate}
           exportable={false}
-          style={{ width: "120px" }}
+          style={{ width: "165px" }}
         />
       </DataTable>
 
@@ -1023,6 +1034,27 @@ export default function Retencion({ ruta }) {
             </span>
           )}
         </div>
+      </Dialog>
+      <Dialog
+        header={`Comprobante de retención ${retencionPdf?.numeroDocumento || ""}`}
+        visible={!!retencionPdf}
+        onHide={() => setRetencionPdf(null)}
+        style={{ width: "90vw", maxWidth: 1000 }}
+        modal
+      >
+        {retencionPdf && (
+          <PDFViewerOnly
+            pdfUrl={retencionPdf.urlComprobantePdf}
+            moduleName="pago-deuda-tributaria-comprobante"
+            title="PDF entregado por SUNAT"
+            fileName={`comprobante-retencion-${retencionPdf.numeroDocumento || "sin-numero"}.pdf`}
+            viewButtonLabel="Ver comprobante"
+            downloadButtonLabel="Descargar"
+            height="600px"
+            showUrlField={false}
+            toast={toast}
+          />
+        )}
       </Dialog>
       <ConfirmDialog />
       <DeclaracionRetencionDialog visible={showDeclaracion} onHide={() => setShowDeclaracion(false)} empresaId={empresaSeleccionada} />
