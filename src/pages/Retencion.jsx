@@ -35,6 +35,9 @@ import { useAuthStore } from "../shared/stores/useAuthStore";
 import { getResponsiveFontSize } from "../utils/utils";
 import { usePermissions } from "../hooks/usePermissions";
 
+// Comprobante de retención asignado: en una retención de compra, importe cubierto (importePagado) con su N°. Sin él, el N° y la fecha guardados son copia de la compra.
+const tieneComprobante = (retencion) => Number(retencion?.importePagado) > 0 && !!retencion?.numeroDocumento;
+
 export default function Retencion({ ruta }) {
   const { usuario } = useAuthStore();
   const permisos = usePermissions(ruta);
@@ -67,6 +70,9 @@ export default function Retencion({ ruta }) {
   // Filtros por entidad comercial (proveedor o cliente) y por rango de fechas de emisión
   const [entidadSeleccionada, setEntidadSeleccionada] = useState(null);
   const [rangoFechas, setRangoFechas] = useState(null);
+  // Filtros por comprobante de retención: N° (contiene) y si ya se le asignó comprobante ("TODOS" | "SIN" | "CON")
+  const [numeroComprobanteFiltro, setNumeroComprobanteFiltro] = useState("");
+  const [comprobanteFiltro, setComprobanteFiltro] = useState("TODOS");
   const [entidadesUnicas, setEntidadesUnicas] = useState([]);
 
   // Opciones dinámicas para filtros
@@ -179,6 +185,14 @@ export default function Retencion({ ruta }) {
       );
     }
 
+    // Comprobante de retención asignado: importe cubierto (importePagado) con su N°. Sin él, el N° y la fecha guardados son copia de la compra
+    if (comprobanteFiltro === "SIN") filtrados = filtrados.filter((item) => !tieneComprobante(item));
+    if (comprobanteFiltro === "CON") filtrados = filtrados.filter((item) => tieneComprobante(item));
+    if (numeroComprobanteFiltro.trim()) {
+      const texto = numeroComprobanteFiltro.trim().toUpperCase();
+      filtrados = filtrados.filter((item) => tieneComprobante(item) && String(item.numeroDocumento).toUpperCase().includes(texto));
+    }
+
     // Rango de fechas de emisión: se compara por día (la fecha se guarda a medianoche local, es decir 05:00 UTC). Con solo la fecha inicial filtra desde ese día
     if (rangoFechas?.[0]) {
       const aDia = (f) => Date.UTC(new Date(f).getUTCFullYear(), new Date(f).getUTCMonth(), new Date(f).getUTCDate());
@@ -199,6 +213,8 @@ export default function Retencion({ ruta }) {
     periodoContableSeleccionado,
     entidadSeleccionada,
     rangoFechas,
+    numeroComprobanteFiltro,
+    comprobanteFiltro,
     retenciones,
   ]);
 
@@ -474,6 +490,8 @@ export default function Retencion({ ruta }) {
     setPeriodoContableSeleccionado(null);
     setEntidadSeleccionada(null);
     setRangoFechas(null);
+    setNumeroComprobanteFiltro("");
+    setComprobanteFiltro("TODOS");
   };
 
   const empresaBodyTemplate = (rowData) => {
@@ -948,7 +966,38 @@ export default function Retencion({ ruta }) {
                   style={{ width: "100%" }}
                 />
               </div>
-              <div style={{ flex: 3 }} />
+              <div style={{ flex: 1.5 }}>
+                <label htmlFor="comprobanteFiltro" style={{ fontWeight: "bold" }}>
+                  Comprobante de retención
+                </label>
+                <Dropdown
+                  id="comprobanteFiltro"
+                  value={comprobanteFiltro}
+                  options={[
+                    { label: "Todos", value: "TODOS" },
+                    { label: "Sin comprobante asignado", value: "SIN" },
+                    { label: "Con comprobante asignado", value: "CON" },
+                  ]}
+                  onChange={(e) => setComprobanteFiltro(e.value || "TODOS")}
+                  optionLabel="label"
+                  optionValue="value"
+                  disabled={loading}
+                  style={{ width: "100%" }}
+                />
+              </div>
+              <div style={{ flex: 1.5 }}>
+                <label htmlFor="numeroComprobanteFiltro" style={{ fontWeight: "bold" }}>
+                  N° de comprobante
+                </label>
+                <InputText
+                  id="numeroComprobanteFiltro"
+                  value={numeroComprobanteFiltro}
+                  onChange={(e) => setNumeroComprobanteFiltro(e.target.value)}
+                  placeholder="Ej: E001-168"
+                  disabled={loading}
+                  style={{ width: "100%" }}
+                />
+              </div>
             </div>
           </div>
         }
@@ -968,11 +1017,59 @@ export default function Retencion({ ruta }) {
           style={{ minWidth: "200px" }}
         />
         <Column
-          header="Emisión"
-          body={(rowData) => (rowData.fechaEmision ? new Date(rowData.fechaEmision).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-")}
+          header="Documento de la compra"
+          body={(rowData) => {
+            const oc = rowData.ordenCompra;
+            if (!oc) return "-";
+            const numero = oc.numeroDocumentoFinal || oc.numeroDocumento;
+            return `${oc.tipoDocumentoFinal?.descripcion ? `${oc.tipoDocumentoFinal.descripcion} ` : ""}${numero || "-"}`;
+          }}
+          sortable
+          sortField="ordenCompra.numeroDocumentoFinal"
+          style={{ minWidth: "170px" }}
+        />
+        <Column
+          header="Fecha doc."
+          body={(rowData) => {
+            const f = rowData.ordenCompra?.fechaFacturacion || rowData.ordenCompra?.fechaDocumento;
+            return f ? new Date(f).toLocaleDateString("es-PE") : "-";
+          }}
+          sortable
+          sortField="ordenCompra.fechaFacturacion"
+          style={{ width: "110px" }}
+        />
+        <Column
+          header="N° Comprobante"
+          body={(rowData) =>
+            tieneComprobante(rowData) ? <b>{rowData.numeroDocumento}</b> : <Tag value="SIN COMPROBANTE" severity="warning" />
+          }
+          sortable
+          sortField="numeroDocumento"
+          style={{ minWidth: "150px" }}
+        />
+        <Column
+          header="Emisión comprobante"
+          body={(rowData) => (tieneComprobante(rowData) && rowData.fechaEmision ? new Date(rowData.fechaEmision).toLocaleDateString("es-PE", { timeZone: "UTC" }) : "-")}
           sortable
           sortField="fechaEmision"
           style={{ width: "110px" }}
+        />
+        <Column
+          header="PDF"
+          body={(rowData) =>
+            rowData.urlComprobantePdf ? (
+              <Button
+                icon="pi pi-file-pdf"
+                className="p-button-rounded p-button-text p-button-success p-button-sm"
+                onClick={() => setRetencionPdf(rowData)}
+                tooltip="Ver el PDF del comprobante de retención"
+                tooltipOptions={{ position: "top" }}
+              />
+            ) : (
+              <span style={{ color: "#9e9e9e" }}>-</span>
+            )
+          }
+          style={{ width: "70px", textAlign: "center" }}
         />
         <Column
           header="Origen"
@@ -1055,6 +1152,7 @@ export default function Retencion({ ruta }) {
           readOnly={!permisos.puedeEditar && isEdit}
           permisos={permisos}
           toast={toast}
+          onPdfGuardado={loadData}
         />
       </Dialog>
 

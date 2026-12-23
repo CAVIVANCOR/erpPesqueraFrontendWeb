@@ -13,7 +13,10 @@ import { Column } from "primereact/column";
 import { formatearNumero } from "../../utils/utils";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import BooleanToggleButton from "../common/BooleanToggleButton";
-import PDFViewerOnly from "../pdf/PDFViewerOnly";
+import { useForm } from "react-hook-form";
+import PdfComprobanteRetencionCard from "./PdfComprobanteRetencionCard";
+import { mensajeDeError } from "../../utils/mensajeError";
+import { sincronizarPdfComprobanteRetencion } from "../../api/tesoreria/declaracionRetencion";
 import {
   getRetencionById,
 } from "../../api/tesoreria/retencion";
@@ -74,9 +77,26 @@ const RetencionForm = forwardRef((props, ref) => {
     readOnly,
     permisos,
     toast,
+    onPdfGuardado,
   } = props;
 
   const { usuario } = useAuthStore();
+  // Comprobante de retención registrado: importe cubierto (importePagado) con su N°; en una retención de compra eso significa "comprobante asignado"
+  const tieneComprobante = Number(defaultValues?.importePagado) > 0 && !!defaultValues?.numeroDocumento;
+
+  // PDF del comprobante: el adjunto genérico lo sube y deja grabada su ruta en la retención (urlComprobantePdf); luego se copia a las demás retenciones
+  // que comparten el mismo comprobante (mismo proveedor y N°) y se avisa a la lista para que lo muestre.
+  const pdfForm = useForm({ defaultValues: { urlComprobantePdf: defaultValues?.urlComprobantePdf || "" } });
+  const urlPdfActual = pdfForm.watch("urlComprobantePdf");
+  useEffect(() => {
+    if (!defaultValues?.id || !tieneComprobante) return;
+    if ((urlPdfActual || "") === (defaultValues.urlComprobantePdf || "")) return;
+    sincronizarPdfComprobanteRetencion(defaultValues.id)
+      .then(() => onPdfGuardado?.())
+      .catch((error) =>
+        toast?.current?.show({ severity: "error", summary: "No se pudo copiar el PDF a las demás retenciones", detail: mensajeDeError(error, "No se pudo copiar el PDF del comprobante"), life: 12000 }),
+      );
+  }, [urlPdfActual]);
   
   // Estado único para todos los campos del formulario
   const [formData, setFormData] = useState({
@@ -92,8 +112,9 @@ const RetencionForm = forwardRef((props, ref) => {
     tipoRetencionId: defaultValues?.tipoRetencionId ? Number(defaultValues.tipoRetencionId) : null,
     tasaRetencion: defaultValues?.tasaRetencion || 0,
     tipoDocumentoId: defaultValues?.tipoDocumentoId ? Number(defaultValues.tipoDocumentoId) : null,
-    numeroDocumento: defaultValues?.numeroDocumento || "",
-    fechaEmision: defaultValues?.fechaEmision ? new Date(defaultValues.fechaEmision) : new Date(),
+    // Una retención sin comprobante guarda copiados el N° y la fecha de la compra: no son del comprobante de retención, se muestran vacíos
+    numeroDocumento: defaultValues?.id && !(Number(defaultValues.importePagado) > 0) ? "" : defaultValues?.numeroDocumento || "",
+    fechaEmision: defaultValues?.id && !(Number(defaultValues.importePagado) > 0) ? null : defaultValues?.fechaEmision ? new Date(defaultValues.fechaEmision) : new Date(),
     monedaId: defaultValues?.monedaId ? Number(defaultValues.monedaId) : null,
     importeTotal: defaultValues?.importeTotal || MONTO_DEFAULT,
     importeRequerido: defaultValues?.importeRequerido || MONTO_DEFAULT,
@@ -298,6 +319,38 @@ const RetencionForm = forwardRef((props, ref) => {
               </div>
             </div>
 
+            {/* Documento de la compra: el comprobante del proveedor (documento final) que originó la retención */}
+            {defaultValues?.ordenCompra && (
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexDirection: window.innerWidth < 768 ? "column" : "row",
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="tipoDocumentoCompra">Tipo de documento de la compra</label>
+                  <InputText id="tipoDocumentoCompra" value={defaultValues.ordenCompra.tipoDocumentoFinal?.descripcion || "-"} disabled />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="numeroDocumentoCompra">Número del documento de la compra</label>
+                  <InputText id="numeroDocumentoCompra" value={defaultValues.ordenCompra.numeroDocumentoFinal || defaultValues.ordenCompra.numeroDocumento || "-"} disabled />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label htmlFor="fechaDocumentoCompra">Fecha del documento de la compra</label>
+                  <InputText
+                    id="fechaDocumentoCompra"
+                    value={
+                      defaultValues.ordenCompra.fechaFacturacion || defaultValues.ordenCompra.fechaDocumento
+                        ? new Date(defaultValues.ordenCompra.fechaFacturacion || defaultValues.ordenCompra.fechaDocumento).toLocaleDateString("es-PE")
+                        : "-"
+                    }
+                    disabled
+                  />
+                </div>
+              </div>
+            )}
+
             <div
               style={{
                 display: "flex",
@@ -343,7 +396,7 @@ const RetencionForm = forwardRef((props, ref) => {
 
               {/* Número Documento */}
               <div style={{ flex: 1 }}>
-                <label htmlFor="numeroDocumento">Número Documento</label>
+                <label htmlFor="numeroDocumento">N° Comprobante de retención</label>
                 <InputText
                   id="numeroDocumento"
                   value={formData.numeroDocumento}
@@ -356,7 +409,7 @@ const RetencionForm = forwardRef((props, ref) => {
               {/* Fecha Emisión */}
               <div style={{ flex: 1 }}>
                 <label htmlFor="fechaEmision">
-                  Fecha Emisión
+                  Fecha comprobante de retención
                 </label>
                 <Calendar
                   id="fechaEmision"
@@ -369,19 +422,58 @@ const RetencionForm = forwardRef((props, ref) => {
               </div>
             </div>
 
-            {/* PDF del comprobante de retención entregado por SUNAT: se adjunta al pagar la declaración (PDT 626) en Tesorería */}
-            {defaultValues?.urlComprobantePdf && (
-              <div style={{ marginTop: 10 }}>
-                <PDFViewerOnly
-                  pdfUrl={defaultValues.urlComprobantePdf}
-                  moduleName="retencion-comprobante"
-                  title="Comprobante de retención (PDF de SUNAT)"
-                  fileName={`comprobante-retencion-${formData.numeroDocumento || "sin-numero"}.pdf`}
-                  viewButtonLabel="Ver comprobante"
-                  downloadButtonLabel="Descargar"
-                  height="500px"
-                  showUrlField={false}
-                />
+            {/* Comprobante de retención (E001-...) que la empresa genera en SUNAT: se asigna desde la lista a varias retenciones del mismo proveedor */}
+            {defaultValues?.id && (
+              <div
+                style={{
+                  marginTop: 10,
+                  border: `1px solid ${tieneComprobante ? "#2e7d32" : "#ef6c00"}`,
+                  borderRadius: 6,
+                  padding: "8px 12px",
+                  background: tieneComprobante ? "#e8f5e9" : "#fff3e0",
+                }}
+              >
+                <div style={{ fontWeight: "bold", color: tieneComprobante ? "#2e7d32" : "#ef6c00", marginBottom: 6 }}>
+                  <i className={tieneComprobante ? "pi pi-check-circle" : "pi pi-exclamation-triangle"} style={{ marginRight: 6 }} />
+                  {tieneComprobante ? "COMPROBANTE DE RETENCIÓN REGISTRADO" : "SIN COMPROBANTE DE RETENCIÓN"}
+                </div>
+                {tieneComprobante ? (
+                  <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+                    <div>
+                      <small>N° del comprobante</small>
+                      <div style={{ fontWeight: "bold" }}>{defaultValues.numeroDocumento || "-"}</div>
+                    </div>
+                    <div>
+                      <small>Fecha de emisión</small>
+                      <div style={{ fontWeight: "bold" }}>{defaultValues.fechaEmision ? new Date(defaultValues.fechaEmision).toLocaleDateString("es-PE") : "-"}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <small>
+                    Aún no tiene comprobante. Asígnelo desde la lista: marque las retenciones del mismo proveedor y pulse <b>Asignar comprobante</b> (N°, fecha y PDF).
+                  </small>
+                )}
+                {tieneComprobante ? (
+                  <div style={{ marginTop: 8 }}>
+                    <PdfComprobanteRetencionCard
+                      retencionId={defaultValues.id}
+                      control={pdfForm.control}
+                      errors={pdfForm.formState.errors}
+                      setValue={pdfForm.setValue}
+                      watch={pdfForm.watch}
+                      getValues={pdfForm.getValues}
+                      defaultValues={{ urlComprobantePdf: defaultValues.urlComprobantePdf || "" }}
+                      readOnly={readOnly}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 6 }}>
+                    <small>
+                      <i className="pi pi-file-pdf" style={{ marginRight: 4 }} />
+                      El PDF se sube cuando la retención tiene comprobante.
+                    </small>
+                  </div>
+                )}
               </div>
             )}
 

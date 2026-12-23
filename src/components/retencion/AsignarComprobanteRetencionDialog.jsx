@@ -9,9 +9,8 @@ import { Calendar } from "primereact/calendar";
 import { InputText } from "primereact/inputtext";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
-import { Panel } from "primereact/panel";
 import { Toast } from "primereact/toast";
-import PDFDocumentManager from "../pdf/PDFDocumentManager";
+import PdfComprobanteRetencionCard from "./PdfComprobanteRetencionCard";
 import { mensajeDeError } from "../../utils/mensajeError";
 import { asignarComprobanteRetencion, sincronizarPdfComprobanteRetencion } from "../../api/tesoreria/declaracionRetencion";
 
@@ -103,27 +102,15 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
       </div>
 
       {resultado && (
-        <Panel header="📎 PDF del comprobante de retención (SUNAT)" className="mt-3">
-          <p className="mb-3 text-sm text-gray-600">Adjunte el PDF que entrega SUNAT: se copia a las {resultado.cantidad} retención(es) de este comprobante.</p>
-          <PDFDocumentManager
-            moduleName="retencion-comprobante"
-            fieldName="urlComprobantePdf"
-            entityId={resultado.primeraRetencionId}
-            title={`Comprobante ${resultado.numeroDocumento}`}
-            dialogTitle="Comprobante de retención"
-            uploadButtonLabel="Capturar/Subir PDF"
-            viewButtonLabel="Ver comprobante"
-            downloadButtonLabel="Descargar"
-            emptyMessage="Aún no hay PDF cargado"
-            emptyDescription="Puede adjuntarlo ahora o más tarde desde la ficha de la retención."
-            control={control}
-            errors={errors}
-            setValue={setValue}
-            watch={watch}
-            getValues={getValues}
-            defaultValues={{}}
-          />
-        </Panel>
+        <PdfComprobanteRetencionCard
+          retencionId={resultado.primeraRetencionId}
+          control={control}
+          errors={errors}
+          setValue={setValue}
+          watch={watch}
+          getValues={getValues}
+          defaultValues={{}}
+        />
       )}
     </Dialog>
   );
