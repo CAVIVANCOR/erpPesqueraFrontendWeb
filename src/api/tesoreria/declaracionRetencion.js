@@ -48,3 +48,19 @@ export async function anularPagoEnBloqueRetenciones(id, motivo) {
   const res = await axios.post(`${API_URL}/${id}/anular`, { motivo }, { headers: getAuthHeaders() });
   return res.data;
 }
+
+// Saldos iniciales de retención: facturas anteriores al sistema ya pagadas al proveedor por el neto (genera la retención y su asiento 591101 / 401141)
+export async function crearSaldosInicialesRetencion(data) {
+  const res = await axios.post(`${API_URL}/saldos-iniciales`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+export async function getAsientosRetencion(retencionId) {
+  const res = await axios.get(`${API_URL}/asientos/${retencionId}`, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+export async function regenerarAsientoSaldoInicialRetencion(retencionId) {
+  const res = await axios.post(`${API_URL}/saldos-iniciales/${retencionId}/regenerar-asiento`, null, { headers: getAuthHeaders() });
+  return res.data;
+}

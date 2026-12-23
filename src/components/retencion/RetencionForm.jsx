@@ -15,6 +15,7 @@ import { useAuthStore } from "../../shared/stores/useAuthStore";
 import BooleanToggleButton from "../common/BooleanToggleButton";
 import { useForm } from "react-hook-form";
 import PdfComprobanteRetencionCard from "./PdfComprobanteRetencionCard";
+import AsientosRetencionDialog from "./AsientosRetencionDialog";
 import { mensajeDeError } from "../../utils/mensajeError";
 import { sincronizarPdfComprobanteRetencion } from "../../api/tesoreria/declaracionRetencion";
 import {
@@ -83,6 +84,20 @@ const RetencionForm = forwardRef((props, ref) => {
   const { usuario } = useAuthStore();
   // Comprobante de retención registrado: importe cubierto (importePagado) con su N°; en una retención de compra eso significa "comprobante asignado"
   const tieneComprobante = Number(defaultValues?.importePagado) > 0 && !!defaultValues?.numeroDocumento;
+  const [verAsiento, setVerAsiento] = useState(false);
+  // Documento del proveedor que originó la retención: el comprobante de la compra o, en un saldo inicial (sin compra), su factura de origen
+  const esSI = !!defaultValues?.esSaldoInicial;
+  const documentoOrigen = esSI
+    ? {
+        tipo: defaultValues.tipoDocumentoOrigen?.descripcion,
+        numero: defaultValues.numeroDocumentoOrigen,
+        fecha: defaultValues.fechaDocumentoOrigen,
+      }
+    : {
+        tipo: defaultValues?.ordenCompra?.tipoDocumentoFinal?.descripcion,
+        numero: defaultValues?.ordenCompra?.numeroDocumentoFinal || defaultValues?.ordenCompra?.numeroDocumento,
+        fecha: defaultValues?.ordenCompra?.fechaFacturacion || defaultValues?.ordenCompra?.fechaDocumento,
+      };
 
   // PDF del comprobante: el adjunto genérico lo sube y deja grabada su ruta en la retención (urlComprobantePdf); luego se copia a las demás retenciones
   // que comparten el mismo comprobante (mismo proveedor y N°) y se avisa a la lista para que lo muestre.
@@ -320,7 +335,7 @@ const RetencionForm = forwardRef((props, ref) => {
             </div>
 
             {/* Documento de la compra: el comprobante del proveedor (documento final) que originó la retención */}
-            {defaultValues?.ordenCompra && (
+            {(defaultValues?.ordenCompra || esSI) && (
               <div
                 style={{
                   display: "flex",
@@ -330,26 +345,29 @@ const RetencionForm = forwardRef((props, ref) => {
               >
                 <div style={{ flex: 1 }}>
                   <label htmlFor="tipoDocumentoCompra">Tipo de documento de la compra</label>
-                  <InputText id="tipoDocumentoCompra" value={defaultValues.ordenCompra.tipoDocumentoFinal?.descripcion || "-"} disabled />
+                  <InputText id="tipoDocumentoCompra" value={documentoOrigen.tipo || "-"} disabled />
                 </div>
                 <div style={{ flex: 1 }}>
                   <label htmlFor="numeroDocumentoCompra">Número del documento de la compra</label>
-                  <InputText id="numeroDocumentoCompra" value={defaultValues.ordenCompra.numeroDocumentoFinal || defaultValues.ordenCompra.numeroDocumento || "-"} disabled />
+                  <InputText id="numeroDocumentoCompra" value={documentoOrigen.numero || "-"} disabled />
                 </div>
                 <div style={{ flex: 1 }}>
                   <label htmlFor="fechaDocumentoCompra">Fecha del documento de la compra</label>
                   <InputText
                     id="fechaDocumentoCompra"
-                    value={
-                      defaultValues.ordenCompra.fechaFacturacion || defaultValues.ordenCompra.fechaDocumento
-                        ? new Date(defaultValues.ordenCompra.fechaFacturacion || defaultValues.ordenCompra.fechaDocumento).toLocaleDateString("es-PE")
-                        : "-"
-                    }
+                    value={documentoOrigen.fecha ? new Date(documentoOrigen.fecha).toLocaleDateString("es-PE") : "-"}
                     disabled
                   />
                 </div>
+                {esSI && (
+                  <div style={{ display: "flex", alignItems: "end", gap: 8 }}>
+                    <span className="p-tag p-tag-info" style={{ alignSelf: "center" }}>SALDO INICIAL</span>
+                    <Button type="button" label="Ver asiento" icon="pi pi-book" outlined onClick={() => setVerAsiento(true)} />
+                  </div>
+                )}
               </div>
             )}
+            {esSI && <AsientosRetencionDialog visible={verAsiento} onHide={() => setVerAsiento(false)} retencion={defaultValues} puedeRegenerar={!readOnly} />}
 
             <div
               style={{

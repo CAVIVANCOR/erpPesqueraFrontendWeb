@@ -15,6 +15,8 @@ import { Calendar } from "primereact/calendar";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import RetencionForm from "../components/retencion/RetencionForm";
 import AsignarComprobanteRetencionDialog from "../components/retencion/AsignarComprobanteRetencionDialog";
+import SaldosInicialesRetencionDialog from "../components/retencion/SaldosInicialesRetencionDialog";
+import AsientosRetencionDialog from "../components/retencion/AsientosRetencionDialog";
 import { quitarComprobanteRetencion } from "../api/tesoreria/declaracionRetencion";
 import { mensajeDeError } from "../utils/mensajeError";
 import PDFViewerOnly from "../components/pdf/PDFViewerOnly";
@@ -60,6 +62,8 @@ export default function Retencion({ ruta }) {
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
   const [seleccionadas, setSeleccionadas] = useState([]); // retenciones marcadas para asignarles un comprobante
   const [showAsignar, setShowAsignar] = useState(false);
+  const [showSaldosIniciales, setShowSaldosIniciales] = useState(false);
+  const [retencionAsiento, setRetencionAsiento] = useState(null); // saldo inicial cuyo asiento se está viendo
   const [retencionPdf, setRetencionPdf] = useState(null); // retención cuyo PDF de comprobante se está viendo
   const [tipoRetencionPercepcionSeleccionado, setTipoRetencionPercepcionSeleccionado] = useState(null);
   const [estadoSeleccionado, setEstadoSeleccionado] = useState(null);
@@ -634,6 +638,15 @@ export default function Retencion({ ruta }) {
             tooltipOptions={{ position: "top" }}
           />
         )}
+        {rowData.esSaldoInicial && (
+          <Button
+            icon="pi pi-book"
+            className="p-button-rounded p-button-warning p-button-sm"
+            onClick={() => setRetencionAsiento(rowData)}
+            tooltip="Ver asiento contable del saldo inicial"
+            tooltipOptions={{ position: "top" }}
+          />
+        )}
         <Button
           icon="pi pi-pencil"
           className="p-button-rounded p-button-success p-button-sm"
@@ -726,6 +739,18 @@ export default function Retencion({ ruta }) {
                         ? "Seleccione una empresa primero"
                         : "Nueva Retención"
                   }
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <Button
+                  label="Saldos iniciales"
+                  icon="pi pi-book"
+                  onClick={() => setShowSaldosIniciales(true)}
+                  className="p-button-info"
+                  outlined
+                  style={{ width: "100%" }}
+                  disabled={!permisos.puedeCrear || loading || !empresaSeleccionada}
+                  tooltip={!empresaSeleccionada ? "Seleccione una empresa primero" : "Registrar las retenciones pendientes de facturas anteriores al sistema (genera su asiento 591101 / 401141)"}
                 />
               </div>
               <div style={{ flex: 1 }}>
@@ -1019,6 +1044,15 @@ export default function Retencion({ ruta }) {
         <Column
           header="Documento de la compra"
           body={(rowData) => {
+            // Saldo inicial: no tiene compra, se muestra su factura de origen
+            if (rowData.esSaldoInicial) {
+              return (
+                <span>
+                  <Tag value="SALDO INICIAL" severity="info" style={{ marginRight: 6 }} />
+                  {`${rowData.tipoDocumentoOrigen?.descripcion ? `${rowData.tipoDocumentoOrigen.descripcion} ` : ""}${rowData.numeroDocumentoOrigen || "-"}`}
+                </span>
+              );
+            }
             const oc = rowData.ordenCompra;
             if (!oc) return "-";
             const numero = oc.numeroDocumentoFinal || oc.numeroDocumento;
@@ -1031,7 +1065,7 @@ export default function Retencion({ ruta }) {
         <Column
           header="Fecha doc."
           body={(rowData) => {
-            const f = rowData.ordenCompra?.fechaFacturacion || rowData.ordenCompra?.fechaDocumento;
+            const f = rowData.esSaldoInicial ? rowData.fechaDocumentoOrigen : rowData.ordenCompra?.fechaFacturacion || rowData.ordenCompra?.fechaDocumento;
             return f ? new Date(f).toLocaleDateString("es-PE") : "-";
           }}
           sortable
@@ -1198,6 +1232,14 @@ export default function Retencion({ ruta }) {
         )}
       </Dialog>
       <ConfirmDialog />
+      <SaldosInicialesRetencionDialog
+        visible={showSaldosIniciales}
+        onHide={() => setShowSaldosIniciales(false)}
+        empresaId={empresaSeleccionada}
+        proveedores={entidadesComerciales}
+        onGuardado={loadData}
+      />
+      <AsientosRetencionDialog visible={!!retencionAsiento} onHide={() => setRetencionAsiento(null)} retencion={retencionAsiento} puedeRegenerar={permisos.puedeCrear} />
       <AsignarComprobanteRetencionDialog
         visible={showAsignar}
         onHide={() => {
