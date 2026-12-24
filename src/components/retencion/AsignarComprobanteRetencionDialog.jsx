@@ -3,6 +3,7 @@
 // una sola vez para las retenciones marcadas y luego se adjunta su PDF, que se copia a todas.
 import React, { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { confirmDialog } from "primereact/confirmdialog";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 import { Calendar } from "primereact/calendar";
@@ -50,7 +51,7 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
   const total = retenciones.reduce((a, r) => a + Number(r.importeRequerido || 0), 0);
   const conComprobante = retenciones.filter((r) => Number(r.importePagado) > 0);
 
-  const asignar = async () => {
+  const asignar = async (confirmarSinPago = false) => {
     try {
       setCargando(true);
       const res = await asignarComprobanteRetencion({
@@ -58,11 +59,27 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
         numeroDocumento: numero,
         // Fecha del comprobante: medianoche local (nunca texto AAAA-MM-DD, el servidor la correría un día)
         fechaEmision: fechaEmision ? fechaEmision.toISOString() : undefined,
+        confirmarSinPago,
       });
       setResultado(res);
       toast.current?.show({ severity: "success", summary: "Comprobante asignado", detail: `El comprobante ${res.numeroDocumento} se aplicó a ${res.cantidad} retención(es) por S/ ${dinero(res.total)}. Si aún no adjuntó el PDF, súbalo en el bloque de abajo.`, life: 9000 });
       onAsignado?.();
     } catch (error) {
+      // Compra anterior a 2027 sin pago completo al proveedor: se avisa y, si el usuario confirma, se asigna igual (regularización)
+      if (error?.response?.data?.codigo === "RETENCION_COMPRA_SIN_PAGAR") {
+        confirmDialog({
+          header: "Compra sin pago completo al proveedor",
+          icon: "pi pi-exclamation-triangle",
+          message: [error.response.data.mensaje, ...(error.response.data.problemas || [])].join("\n\n"),
+          acceptLabel: "Sí, asignar de todos modos",
+          rejectLabel: "Cancelar",
+          acceptClassName: "p-button-warning",
+          style: { width: "600px", whiteSpace: "pre-line" },
+          accept: () => asignar(true),
+        });
+        setCargando(false);
+        return;
+      }
       toast.current?.show({ severity: "error", summary: "No se pudo asignar el comprobante", detail: mensajeDeError(error, "No se pudo asignar el comprobante de retención"), life: 12000 });
     } finally {
       setCargando(false);
@@ -99,7 +116,7 @@ export default function AsignarComprobanteRetencionDialog({ visible, onHide, ret
           <label htmlFor="fechaComprobante" style={{ fontWeight: "bold", display: "block" }}>Fecha de emisión *</label>
           <Calendar id="fechaComprobante" value={fechaEmision} onChange={(e) => setFechaEmision(e.value)} dateFormat="dd/mm/yy" showIcon disabled={!!resultado || cargando} style={{ width: "100%" }} />
         </div>
-        <Button label="Asignar comprobante" icon="pi pi-check" onClick={asignar} disabled={!!resultado || cargando || mezcla || !numero.trim() || !fechaEmision || retenciones.length === 0} />
+        <Button label="Asignar comprobante" icon="pi pi-check" onClick={() => asignar(false)} disabled={!!resultado || cargando || mezcla || !numero.trim() || !fechaEmision || retenciones.length === 0} />
       </div>
 
       {retenciones.length > 0 && (
