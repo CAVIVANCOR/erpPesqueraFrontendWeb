@@ -219,12 +219,11 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
         setImporteTotalRetencion(Number(cuentaPorCobrar.saldoPendiente || 0));
       }
 
+      // La percepción tampoco se activa sola (exigía un comprobante que el usuario no podía ingresar porque su panel no se mostraba): se activa desde su panel
+      setAplicaPercepcion(false);
       if (cuentaPorCobrar.tienePercepcion) {
-        setAplicaPercepcion(true);
         setTasaPercepcion(Number(cuentaPorCobrar.porcentajePercepcion || 0));
         setImporteTotalPercepcion(Number(cuentaPorCobrar.saldoPendiente || 0));
-      } else {
-        setAplicaPercepcion(false);
       }
 
       // Preseleccionar período contable según fecha de pago
@@ -594,7 +593,8 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
     const detraccion = Number(montoDetraccionIngresado || 0);
 
     const montoAcreditado = montoBruto;
-    const deudaCancelada = Number(montoAplicadoDeuda || 0);
+    // La retención registrada en este cobro también cancela deuda (sin caja)
+    const deudaCancelada = Number(montoAplicadoDeuda || 0) + (aplicaRetencion ? Number(importeRetenido || 0) : 0);
     const saldoPendiente = Number(cuentaPorCobrar?.saldoPendiente || 0) - deudaCancelada;
 
     return {
@@ -612,6 +612,8 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
     montoITF,
     montoComision,
     montoAplicadoDeuda,
+    aplicaRetencion,
+    importeRetenido,
     cuentaPorCobrar?.saldoPendiente
   ]);
 
@@ -2062,6 +2064,7 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
           {renderDatosPago()}
           {renderPagoDetraccion()}
           {cuentaPorCobrar?.tieneRetencion && renderRetencion()}
+          {cuentaPorCobrar?.tienePercepcion && renderPercepcion()}
           {renderResumen()}
           {renderObservaciones()}
         </div>
