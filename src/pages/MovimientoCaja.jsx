@@ -22,6 +22,8 @@ import { usePermissions } from "../hooks/usePermissions";
 import { formatearFecha, formatearNumero, getResponsiveFontSize } from "../utils/utils";
 import EmpresaSelector from "../components/common/EmpresaSelector";
 import ReporteMovimientoFondos from "../components/reportes/ReporteMovimientoFondos";
+import ReporteLibroCajaBancos from "../components/reportes/ReporteLibroCajaBancos";
+import ReporteConciliacionCajaBancos from "../components/reportes/ReporteConciliacionCajaBancos";
 import { esIngresoMovimiento } from "../utils/naturalezaMovimientoCaja";
 
 // ============================================================
@@ -715,6 +717,18 @@ export default function MovimientoCaja({ ruta }) {
                     toast={toast}
                     disabled={loading}
                   />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <ReporteLibroCajaBancos
+                    empresaId={filtros.empresaId}
+                    rangoFechas={filtros.rangoFechas}
+                    libro={filtros.libro}
+                    toast={toast}
+                    disabled={loading}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <ReporteConciliacionCajaBancos empresaId={filtros.empresaId} toast={toast} disabled={loading} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <Button
