@@ -20,8 +20,11 @@ import { Tag } from "primereact/tag";
 import { cargarAjustesPlanilla } from "../../api/recursosHumanos/planilla";
 import { mensajeDeError } from "../../utils/mensajeError";
 
-const CODIGO_MAS = "AJUSTE_PAGO_DE_MAS";
-const CODIGO_MENOS = "AJUSTE_PAGO_DE_MENOS";
+// La planilla gerencial solo calcula conceptos ES_GERENCIAL, así que tiene su propio par de conceptos de ajuste
+const codigosAjuste = (tipoPlanilla) =>
+  tipoPlanilla === "GERENCIAL"
+    ? { mas: "AJUSTE_PAGO_DE_MAS_GERENCIAL", menos: "AJUSTE_PAGO_DE_MENOS_GERENCIAL" }
+    : { mas: "AJUSTE_PAGO_DE_MAS", menos: "AJUSTE_PAGO_DE_MENOS" };
 // Mismo tope que valida el servidor (MAXIMO_AJUSTE_PAGO_PLANILLA)
 const MAXIMO_AJUSTE = 100;
 const redondear = (valor) => Math.round((Number(valor) + Number.EPSILON) * 100) / 100;
@@ -38,6 +41,7 @@ export default function AjustesPagoPlanillaDialog({ visible, onHide, planilla, t
   const archivoRef = useRef(null);
 
   // Una fila por boleta: el ajuste que ya tenía (concepto AJUSTE_PAGO_*) y el neto sin ese ajuste
+  const { mas: CODIGO_MAS, menos: CODIGO_MENOS } = codigosAjuste(planilla?.tipoPlanilla);
   const filas = useMemo(
     () =>
       (planilla?.trabajadores || []).map((t) => {
@@ -53,7 +57,7 @@ export default function AjustesPagoPlanillaDialog({ visible, onHide, planilla, t
           tieneConceptos: Boolean(mas && menos),
         };
       }),
-    [planilla],
+    [planilla, CODIGO_MAS, CODIGO_MENOS],
   );
 
   useEffect(() => {
@@ -180,7 +184,7 @@ export default function AjustesPagoPlanillaDialog({ visible, onHide, planilla, t
           severity="warn"
           className="w-full mb-3"
           style={{ justifyContent: "flex-start" }}
-          text="Algunas boletas no tienen los conceptos de ajuste (AJUSTE_PAGO_DE_MAS / AJUSTE_PAGO_DE_MENOS). Créelos y actívelos en Conceptos de Planilla y regenere la planilla."
+          text={`Algunas boletas no tienen los conceptos de ajuste (${CODIGO_MAS} / ${CODIGO_MENOS}). Créelos y actívelos en Conceptos de Planilla y regenere la planilla.`}
         />
       )}
       {avisoExcel && (
