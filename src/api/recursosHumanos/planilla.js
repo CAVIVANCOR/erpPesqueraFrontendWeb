@@ -40,6 +40,12 @@ export async function guardarDiasLaborados(data) {
   return res.data;
 }
 
+/** Agrega o quita turnos adicionales (doble turno) de un trabajador: { personalId, fechaInicio, fechaFin, agregar, quitar, observaciones, usuarioId } */
+export async function guardarTurnosAdicionales(data) {
+  const res = await axios.put(`${API_URL}/turnos-adicionales`, data, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Marcaciones (jornadas de control de acceso) de los trabajadores de la planilla dentro de su periodo. Solo lectura. */
 export async function getMarcacionesPlanilla(id) {
   const res = await axios.get(`${API_URL}/${id}/marcaciones`, { headers: getAuthHeaders() });

@@ -16,6 +16,7 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { mensajeDeError } from "../../utils/mensajeError";
 import { useAuthStore } from "../../shared/stores/useAuthStore";
 import MarcacionManualDialog from "./MarcacionManualDialog";
+import TurnosAdicionalesDialog from "./TurnosAdicionalesDialog";
 
 export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
   const toast = useRef(null);
@@ -25,6 +26,8 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
   const [cargando, setCargando] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [seleccionado, setSeleccionado] = useState(null);
+  // Turnos adicionales (doble turno de vigilancia): trabajador cuyo calendario de turnos se está editando
+  const [turnosSeleccionado, setTurnosSeleccionado] = useState(null);
   // Faltas por resolver (jefa de personal): días laborables sin asistencia que deben resolverse antes de generar la planilla
   const permisos = usePermissions("planilla");
   const [faltas, setFaltas] = useState({});
@@ -77,6 +80,7 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
 
   const trabajadores = (datos?.trabajadores || []).filter((t) => `${t.nombre} ${t.numeroDocumento}`.toLowerCase().includes(filtro.toLowerCase()));
   const refrescarTrabajador = datos && seleccionado ? datos.trabajadores.find((t) => t.personalId === seleccionado.personalId) : null;
+  const refrescarTurnos = datos && turnosSeleccionado ? datos.trabajadores.find((t) => t.personalId === turnosSeleccionado.personalId) : null;
 
   return (
     <Dialog header="Días laborados por trabajador" visible={visible} style={{ width: "min(1100px, 97vw)" }} modal onHide={onHide}>
@@ -84,7 +88,8 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
       <p style={{ marginTop: 0 }}>
         Trabajadores hábiles del periodo y los días que cuentan como laborados. Para quien <b>no marca en el reloj</b> (campo, horario flexible), agregue sus
         días con <b>Marcaciones manuales</b>. Solo se pueden registrar días de trabajadores con <b>"Marca asistencia"</b> activo; los demás se pagan por
-        calendario menos las suspensiones.
+        calendario menos las suspensiones. Si un trabajador cubrió un <b>doble turno</b> (por ejemplo un vigilante), regístrelo en <b>Turnos adicionales</b>: se paga aparte y
+        el día sigue contando una sola vez.
       </p>
       {faltasError && (
         <div style={{ background: "#fff7ed", border: "1px solid #fdba74", borderRadius: 6, padding: "8px 12px", marginBottom: 8, color: "#9a3412", fontSize: 13 }}>
@@ -121,6 +126,27 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
           style={{ width: 170 }}
         />
         <Column
+          header="Turnos adicionales"
+          body={(t) => (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
+              {t.turnosAdicionales?.length > 0 && <Tag value={t.turnosAdicionales.length} style={{ background: "#e5dbff", color: "#5f3dc4" }} tooltip="Turnos adicionales registrados en el periodo" />}
+              <Button
+                label="Turnos"
+                icon="pi pi-clone"
+                size="small"
+                type="button"
+                outlined
+                severity="help"
+                disabled={!t.marcaAsistencia}
+                tooltip={!t.marcaAsistencia ? 'Active "Marca asistencia" en su ficha de Personal' : "Registrar los días que cubrió un segundo turno (doble turno)"}
+                tooltipOptions={{ position: "left", showOnDisabled: true }}
+                onClick={() => setTurnosSeleccionado(t)}
+              />
+            </div>
+          )}
+          style={{ width: 170 }}
+        />
+        <Column
           header=""
           body={(t) => (
             <Button
@@ -152,6 +178,20 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
         toast={toast}
         puedeEditar={Boolean(permisos.puedeEditar)}
         onCambio={cargar}
+      />
+      <TurnosAdicionalesDialog
+        visible={!!turnosSeleccionado}
+        trabajador={refrescarTurnos || turnosSeleccionado}
+        periodo={periodo}
+        diasPeriodo={datos?.diasPeriodo || []}
+        feriados={datos?.feriados || []}
+        usuarioId={usuarioId}
+        toast={toast}
+        onHide={() => setTurnosSeleccionado(null)}
+        onGuardado={async () => {
+          await cargar();
+          setTurnosSeleccionado(null);
+        }}
       />
       <MarcacionManualDialog
         visible={!!seleccionado}
