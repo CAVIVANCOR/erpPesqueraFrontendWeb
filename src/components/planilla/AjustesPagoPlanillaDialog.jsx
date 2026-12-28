@@ -26,7 +26,7 @@ const codigosAjuste = (tipoPlanilla) =>
     ? { mas: "AJUSTE_PAGO_DE_MAS_GERENCIAL", menos: "AJUSTE_PAGO_DE_MENOS_GERENCIAL" }
     : { mas: "AJUSTE_PAGO_DE_MAS", menos: "AJUSTE_PAGO_DE_MENOS" };
 // Mismo tope que valida el servidor (MAXIMO_AJUSTE_PAGO_PLANILLA)
-const MAXIMO_AJUSTE = 100;
+const MAXIMO_AJUSTE = 200;
 const redondear = (valor) => Math.round((Number(valor) + Number.EPSILON) * 100) / 100;
 const moneda = (valor) => Number(valor || 0).toLocaleString("es-PE", { style: "currency", currency: "PEN" });
 const signo = (valor) => (valor > 0 ? "+" : valor < 0 ? "-" : "");
