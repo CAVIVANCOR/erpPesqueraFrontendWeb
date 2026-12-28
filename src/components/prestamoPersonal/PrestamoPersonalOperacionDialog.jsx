@@ -29,8 +29,11 @@ const TIPOS_COBRO_PLANILLA = [
   { label: "Cruce contra el sueldo (sin caja)", value: "CRUCE_SUELDO" },
   { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
 ];
-// Personal sin contrato formal (préstamo gerencial): no tiene sueldo ni honorarios contra los que cruzar, solo pago al banco
-const TIPOS_COBRO_GERENCIAL = [{ label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" }];
+// Personal sin contrato formal (préstamo gerencial): cruza contra su planilla gerencial (sus deudas de sueldos extraordinarios) o paga al banco
+const TIPOS_COBRO_GERENCIAL = [
+  { label: "Cruce contra la planilla gerencial (sin caja)", value: "CRUCE_SUELDO" },
+  { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
+];
 const TIPOS_COBRO_LOCADOR = [
   { label: "Cruce contra su recibo por honorarios (sin caja)", value: "CRUCE_HONORARIOS" },
   { label: "Pago al banco (ingreso de caja)", value: "PAGO_BANCO" },
@@ -69,7 +72,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
       .then((p) => {
         setPrestamo(p);
         // La forma de cobro por defecto depende de a quién se prestó: sueldo (planilla) u honorarios (locador de servicios)
-        setTipoCobro(p.esLocador ? "CRUCE_HONORARIOS" : p.esGerencial ? "PAGO_BANCO" : "CRUCE_SUELDO");
+        setTipoCobro(p.esLocador ? "CRUCE_HONORARIOS" : "CRUCE_SUELDO");
         const pendientes = (p.cuotas || []).filter((c) => Number(c.saldoPendiente) > 0);
         // Las cuotas marcadas en la tabla de Tesorería llegan preseleccionadas; sin marcas, la primera pendiente
         const marcadas = cuotaIdsIniciales ? pendientes.filter((c) => cuotaIdsIniciales.some((id) => String(id) === String(c.id))) : [];
@@ -81,7 +84,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   // Con un cruce se muestran las deudas de sueldos o salarios del trabajador contra las que se aplicaría
   useEffect(() => {
     if (!visible || esDesembolso || !prestamo || tipoCobro !== "CRUCE_SUELDO") return;
-    getDeudasParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId })
+    getDeudasParaCruce({ personalId: prestamo.personalId, empresaId: prestamo.empresaId, monedaId: prestamo.monedaId, esGerencial: Boolean(prestamo.esGerencial) })
       .then((d) => setDeudasCruce(d || []))
       .catch((error) => setAviso(mensajeDeError(error, "No se pudieron consultar las deudas de sueldos del trabajador")));
   }, [visible, esDesembolso, prestamo, tipoCobro]);
