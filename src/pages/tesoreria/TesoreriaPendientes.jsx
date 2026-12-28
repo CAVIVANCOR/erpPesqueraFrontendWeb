@@ -181,6 +181,7 @@ const TesoreriaPendientes = () => {
   const [estadosCxP, setEstadosCxP] = useState([]);
   const [periodosContables, setPeriodosContables] = useState([]);
   const [empresas, setEmpresas] = useState([]);  // ✅ AGREGAR
+  const empresaEsAgenteRetencion = (empresas || []).some((e) => String(e.id) === String(filtros.empresaId) && e.soyAgenteRetencion);
   const [loadingCatalogos, setLoadingCatalogos] = useState(true);
   const [tiposMovimiento, setTiposMovimiento] = useState([]);
   const [tiposDetraccion, setTiposDetraccion] = useState([]);
@@ -989,7 +990,8 @@ const TesoreriaPendientes = () => {
       {/* Tabla de Pendientes */}
       <div className="flex justify-content-between align-items-center mb-2">
         <span className="text-xl font-bold">📋 Documentos Pendientes</span>
-        {permisos.puedeCrear && (
+        {/* Solo las empresas agentes de retención (MEGUI) retienen a sus proveedores y declaran el PDT 626; en las demás el botón no aplica */}
+        {permisos.puedeCrear && (!filtros.empresaId || empresaEsAgenteRetencion) && (
           <Button
             label="Pagar retenciones en bloque (PDT 626)"
             icon="pi pi-percentage"

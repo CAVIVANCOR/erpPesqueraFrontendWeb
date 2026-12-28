@@ -127,6 +127,7 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
   // ESTADOS RETENCIÓN
   // ════════════════════════════════════════════════════════════
   const [aplicaRetencion, setAplicaRetencion] = useState(false);
+  const [retencionAbierta, setRetencionAbierta] = useState(false);
   const [tipoRetencionId, setTipoRetencionId] = useState(null);
   const [tasaRetencion, setTasaRetencion] = useState(0);
   const [importeTotalRetencion, setImporteTotalRetencion] = useState(0);
@@ -209,12 +210,13 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
         setAplicaDetraccion(false);
       }
 
+      // La retención NO se activa al abrir: el cliente entrega el comprobante después de pagar el neto, y exigirlo en los cobros a cuenta los bloqueaba.
+      // Se activa sola solo cuando este cobro completa el neto (ver completaElNeto). Aquí se precarga la tasa.
+      setAplicaRetencion(false);
+      setRetencionAbierta(false);
       if (cuentaPorCobrar.tieneRetencion) {
-        setAplicaRetencion(true);
         setTasaRetencion(Number(cuentaPorCobrar.porcentajeRetencion || 0));
         setImporteTotalRetencion(Number(cuentaPorCobrar.saldoPendiente || 0));
-      } else {
-        setAplicaRetencion(false);
       }
 
       if (cuentaPorCobrar.tienePercepcion) {
@@ -391,6 +393,30 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
   // ════════════════════════════════════════════════════════════
   // EFECTOS: CALCULAR IMPORTE RETENIDO
   // ════════════════════════════════════════════════════════════
+  // ════════════════════════════════════════════════════════════
+  // EFECTOS: RETENCIÓN DE VENTA (el cliente es agente de retención)
+  // Se cobra el neto en los pagos a cuenta que haga falta; cuando un cobro deja pendiente solo la retención, recién ahí se pide el N° y la fecha del
+  // comprobante de retención (que el cliente declara en SUNAT después de pagar) y se graba en el registro de la retención.
+  // ════════════════════════════════════════════════════════════
+  const retencionDocumento = cuentaPorCobrar?.preFactura?.retencion;
+  const retencionPendienteMonedaDeuda =
+    cuentaPorCobrar?.tieneRetencion && retencionDocumento && Number(retencionDocumento.saldoPendiente || 0) > 0
+      ? (Number(cuentaPorCobrar.montoTotal || 0) * Number(cuentaPorCobrar.porcentajeRetencion || retencionDocumento.tasaRetencion || 0)) / 100
+      : 0;
+  const completaElNeto =
+    retencionPendienteMonedaDeuda > 0 &&
+    Number(montoAplicadoDeuda || 0) > 0 &&
+    Number(cuentaPorCobrar?.saldoPendiente || 0) - Number(montoAplicadoDeuda || 0) <= retencionPendienteMonedaDeuda + 0.05;
+
+  useEffect(() => {
+    if (!cuentaPorCobrar?.tieneRetencion) return;
+    setAplicaRetencion(completaElNeto);
+    if (completaElNeto) {
+      setImporteTotalRetencion(Number(cuentaPorCobrar.montoTotal || cuentaPorCobrar.saldoPendiente || 0));
+      setRetencionAbierta(true);
+    }
+  }, [completaElNeto]);
+
   useEffect(() => {
     if (aplicaRetencion && tasaRetencion && importeTotalRetencion) {
       const retenido = (Number(importeTotalRetencion) * Number(tasaRetencion)) / 100;
@@ -1628,8 +1654,15 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
     const monedaPago = monedas.find(m => Number(m.id) === Number(monedaPagoId));
 
     return (
-      <Panel header="📋 Retención SUNAT" className="mb-3" toggleable collapsed>
+      <Panel header="📋 Retención SUNAT" className="mb-3" toggleable collapsed={!retencionAbierta} onToggle={(e) => setRetencionAbierta(!e.value)}>
         <div className="grid">
+          {completaElNeto && (
+            <div className="col-12">
+              <div style={{ backgroundColor: '#fff3cd', padding: '0.75rem', borderRadius: '4px' }}>
+                <strong>Este cobro completa el neto.</strong> Solo queda pendiente la retención: ingrese el N° y la fecha del comprobante de retención que le entregó el cliente.
+              </div>
+            </div>
+          )}
           <div className="col-12">
             <div className="field">
               <BooleanToggleButton
@@ -2028,6 +2061,7 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
           {renderRegistroImpuestoSunat()}
           {renderDatosPago()}
           {renderPagoDetraccion()}
+          {cuentaPorCobrar?.tieneRetencion && renderRetencion()}
           {renderResumen()}
           {renderObservaciones()}
         </div>

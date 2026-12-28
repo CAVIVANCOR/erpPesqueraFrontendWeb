@@ -1098,7 +1098,7 @@ const CuentaPorCobrarForm = forwardRef(({
           <Accordion>
             {/* DETRACCIÓN */}
             {aplicaDetraccion && detraccionGenerada && (
-              <AccordionTab header={`📋 Detracción ID: ${detraccionGenerada.id} - ${detraccionGenerada.estadoPago?.nombre || 'PENDIENTE'} - S/ ${formatearNumero(detraccionGenerada.importeRequerido)}`}>
+              <AccordionTab header={`📋 Detracción ID: ${detraccionGenerada.id} - ${detraccionGenerada.estadoPago?.descripcion || 'PENDIENTE'} - S/ ${formatearNumero(detraccionGenerada.importeRequerido)}`}>
                 <div className="p-fluid">
                   <div
                     style={{
@@ -1135,7 +1135,7 @@ const CuentaPorCobrarForm = forwardRef(({
                         fontWeight: 'bold',
                         textAlign: 'center'
                       }}>
-                        {detraccionGenerada.estadoPago?.nombre || 'PENDIENTE'}
+                        {detraccionGenerada.estadoPago?.descripcion || 'PENDIENTE'}
                       </div>
                     </div>
                   </div>
@@ -1265,7 +1265,7 @@ const CuentaPorCobrarForm = forwardRef(({
 
             {/* RETENCIÓN */}
             {aplicaRetencion && retencionGenerada && (
-              <AccordionTab header={`📋 Retención Generada - ${retencionGenerada.numeroDocumento || 'Sin número'} - ${retencionGenerada.estadoPago?.nombre || 'Sin estado'}`}>
+              <AccordionTab header={`📋 Retención Generada - ${retencionGenerada.numeroDocumento || 'Sin número'} - ${retencionGenerada.estadoPago?.descripcion || 'Sin estado'}`}>
                 <div className="grid">
                   {/* Similar estructura a Detracción */}
                   <div className="col-12 md:col-3">
@@ -1288,7 +1288,7 @@ const CuentaPorCobrarForm = forwardRef(({
                       backgroundColor: '#E8F5E9',
                       display: 'inline-block'
                     }}>
-                      {retencionGenerada.estadoPago?.nombre || 'N/A'}
+                      {retencionGenerada.estadoPago?.descripcion || 'N/A'}
                     </div>
                   </div>
 
@@ -1339,7 +1339,7 @@ const CuentaPorCobrarForm = forwardRef(({
 
             {/* PERCEPCIÓN */}
             {aplicaPercepcion && percepcionGenerada && (
-              <AccordionTab header={`📋 Percepción Generada - ${percepcionGenerada.numeroDocumento || 'Sin número'} - ${percepcionGenerada.estadoPago?.nombre || 'Sin estado'}`}>
+              <AccordionTab header={`📋 Percepción Generada - ${percepcionGenerada.numeroDocumento || 'Sin número'} - ${percepcionGenerada.estadoPago?.descripcion || 'Sin estado'}`}>
                 <div className="grid">
                   {/* Similar estructura a Retención */}
                   <div className="col-12 md:col-3">
@@ -1362,7 +1362,7 @@ const CuentaPorCobrarForm = forwardRef(({
                       backgroundColor: '#FFF9C4',
                       display: 'inline-block'
                     }}>
-                      {percepcionGenerada.estadoPago?.nombre || 'N/A'}
+                      {percepcionGenerada.estadoPago?.descripcion || 'N/A'}
                     </div>
                   </div>
 

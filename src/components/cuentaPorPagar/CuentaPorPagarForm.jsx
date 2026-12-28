@@ -963,7 +963,7 @@ const CuentaPorPagarForm = forwardRef(({
               <Accordion>
                 {/* DETRACCIÓN */}
                 {detraccionGenerada && (
-                  <AccordionTab header={`📋 Detracción ID: ${detraccionGenerada.id} - ${detraccionGenerada.estadoPago?.nombre || 'PENDIENTE'} - S/ ${formatearNumero(detraccionGenerada.importeRequerido)}`}>
+                  <AccordionTab header={`📋 Detracción ID: ${detraccionGenerada.id} - ${detraccionGenerada.estadoPago?.descripcion || 'PENDIENTE'} - S/ ${formatearNumero(detraccionGenerada.importeRequerido)}`}>
                     <div className="p-fluid">
                       <div style={{ display: "flex", alignItems: "start", gap: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" }}>
                         <div style={{ flex: 1 }}>
@@ -985,7 +985,7 @@ const CuentaPorPagarForm = forwardRef(({
                         <div style={{ flex: 1 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Estado de Pago</label>
                           <div style={{ padding: '0.5rem', borderRadius: '4px', backgroundColor: '#E3F2FD', fontWeight: 'bold', textAlign: 'center' }}>
-                            {detraccionGenerada.estadoPago?.nombre || 'PENDIENTE'}
+                            {detraccionGenerada.estadoPago?.descripcion || 'PENDIENTE'}
                           </div>
                         </div>
                       </div>
@@ -1050,7 +1050,7 @@ const CuentaPorPagarForm = forwardRef(({
 
                 {/* RETENCIÓN */}
                 {retencionGenerada && (
-                  <AccordionTab header={`📋 Retención ID: ${retencionGenerada.id} - ${retencionGenerada.estadoPago?.nombre || 'PENDIENTE'} - S/ ${formatearNumero(retencionGenerada.importeRequerido)}`}>
+                  <AccordionTab header={`📋 Retención ID: ${retencionGenerada.id} - ${retencionGenerada.estadoPago?.descripcion || 'PENDIENTE'} - S/ ${formatearNumero(retencionGenerada.importeRequerido)}`}>
                     <div className="p-fluid">
                       <div style={{ display: "flex", alignItems: "start", gap: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" }}>
                         <div style={{ flex: 1 }}>
@@ -1068,7 +1068,7 @@ const CuentaPorPagarForm = forwardRef(({
                         <div style={{ flex: 1 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Estado de Pago</label>
                           <div style={{ padding: '0.5rem', borderRadius: '4px', backgroundColor: '#E8F5E9', fontWeight: 'bold', textAlign: 'center' }}>
-                            {retencionGenerada.estadoPago?.nombre || 'PENDIENTE'}
+                            {retencionGenerada.estadoPago?.descripcion || 'PENDIENTE'}
                           </div>
                         </div>
                       </div>
@@ -1102,7 +1102,7 @@ const CuentaPorPagarForm = forwardRef(({
 
                 {/* PERCEPCIÓN */}
                 {percepcionGenerada && (
-                  <AccordionTab header={`📋 Percepción ID: ${percepcionGenerada.id} - ${percepcionGenerada.estadoPago?.nombre || 'PENDIENTE'} - S/ ${formatearNumero(percepcionGenerada.importeRequerido)}`}>
+                  <AccordionTab header={`📋 Percepción ID: ${percepcionGenerada.id} - ${percepcionGenerada.estadoPago?.descripcion || 'PENDIENTE'} - S/ ${formatearNumero(percepcionGenerada.importeRequerido)}`}>
                     <div className="p-fluid">
                       <div style={{ display: "flex", alignItems: "start", gap: 10, flexDirection: window.innerWidth < 768 ? "column" : "row" }}>
                         <div style={{ flex: 1 }}>
@@ -1120,7 +1120,7 @@ const CuentaPorPagarForm = forwardRef(({
                         <div style={{ flex: 1 }}>
                           <label style={{ fontWeight: 'bold', color: '#666' }}>Estado de Pago</label>
                           <div style={{ padding: '0.5rem', borderRadius: '4px', backgroundColor: '#FFF3E0', fontWeight: 'bold', textAlign: 'center' }}>
-                            {percepcionGenerada.estadoPago?.nombre || 'PENDIENTE'}
+                            {percepcionGenerada.estadoPago?.descripcion || 'PENDIENTE'}
                           </div>
                         </div>
                       </div>
