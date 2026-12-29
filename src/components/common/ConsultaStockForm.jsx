@@ -1,19 +1,50 @@
 // src/components/common/ConsultaStockForm.jsx
 // Componente independiente para consulta de stock con dos tabs
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { Dialog } from "primereact/dialog";
 import { TabView, TabPanel } from "primereact/tabview";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Button } from "primereact/button";
 import { Dropdown } from "primereact/dropdown";
+import { InputText } from "primereact/inputtext";
 import { Toast } from "primereact/toast";
 import { getSaldosProductoCliente } from "../../api/saldosProductoCliente";
 import { getSaldosDetProductoCliente } from "../../api/saldosDetProductoCliente";
-import { getEmpresas } from "../../api/empresa";
-import { getEntidadesComerciales } from "../../api/entidadComercial";
 import { getResponsiveFontSize } from "../../utils/utils";
 import KardexProductoDialog from "../movimientoAlmacen/KardexProductoDialog";
+import EmpresaSelector from "./EmpresaSelector";
+
+const normalizar = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const opcionesDistintas = (datos, obtenerId, obtenerEtiqueta) => {
+  const mapa = new Map();
+  datos.forEach((r) => {
+    const id = obtenerId(r);
+    if (id !== null && id !== undefined && id !== "" && id !== "-" && !mapa.has(id)) mapa.set(id, obtenerEtiqueta(r));
+  });
+  return [...mapa.entries()].map(([value, label]) => ({ label: String(label), value })).sort((a, b) => a.label.localeCompare(b.label));
+};
+const formatoNumero = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Piezas de la barra de filtros (estilos propios: el proyecto no usa librería de clases utilitarias)
+const FILA = { display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10, marginBottom: 10 };
+const Campo = ({ etiqueta, ancho = 220, children }) => (
+  <div style={{ flex: `1 1 ${ancho}px`, minWidth: 0 }}>
+    <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem", marginBottom: 4 }}>{etiqueta}</label>
+    {children}
+  </div>
+);
+const Resumen = ({ filas, total, items }) => (
+  <div style={{ display: "flex", flexWrap: "wrap", gap: 18, alignItems: "center", background: "#e3f2fd", border: "1px solid #bbdefb", borderRadius: 8, padding: "8px 14px", marginBottom: 10, color: "#0d47a1" }}>
+    <span><b>{filas}</b> de {total} registro(s)</span>
+    {items.map((it) => (
+      <span key={it.etiqueta}>
+        {it.etiqueta}: <b>{formatoNumero(it.valor)}</b>
+      </span>
+    ))}
+    <span style={{ marginLeft: "auto", fontSize: "0.85rem", opacity: 0.85 }}>Haga clic en una fila para ver su Kardex</span>
+  </div>
+);
 
 /**
  * Componente independiente para consulta de stock
@@ -32,8 +63,6 @@ export default function ConsultaStockForm({
   const [loading, setLoading] = useState(false);
 
   // Datos para filtros
-  const [empresas, setEmpresas] = useState([]);
-  const [clientes, setClientes] = useState([]);
 
   // Filtros Tab 1 - Saldos Generales
   const [filtroEmpresa1, setFiltroEmpresa1] = useState(
@@ -42,6 +71,9 @@ export default function ConsultaStockForm({
   const [filtroCliente1, setFiltroCliente1] = useState(null);
   const [filtroAlmacen1, setFiltroAlmacen1] = useState(null);
   const [filtroCustodia1, setFiltroCustodia1] = useState(false);
+  const [filtroProducto1, setFiltroProducto1] = useState(null);
+  const [busqueda1, setBusqueda1] = useState("");
+  const [soloConSaldo1, setSoloConSaldo1] = useState(false);
 
   // Filtros Tab 2 - Saldos Detallados
   const [filtroEmpresa2, setFiltroEmpresa2] = useState(
@@ -51,21 +83,16 @@ export default function ConsultaStockForm({
   const [filtroAlmacen2, setFiltroAlmacen2] = useState(null);
   const [filtroUbicacionFisica2, setFiltroUbicacionFisica2] = useState(null);
   const [filtroCustodia2, setFiltroCustodia2] = useState(false);
+  const [filtroProducto2, setFiltroProducto2] = useState(null);
+  const [filtroEstado2, setFiltroEstado2] = useState(null);
+  const [filtroCalidad2, setFiltroCalidad2] = useState(null);
+  const [filtroVence2, setFiltroVence2] = useState("TODOS");
+  const [busqueda2, setBusqueda2] = useState("");
+  const [soloConSaldo2, setSoloConSaldo2] = useState(false);
 
   // Datos de las tablas
   const [saldosGenerales, setSaldosGenerales] = useState([]);
   const [saldosDetallados, setSaldosDetallados] = useState([]);
-
-  // Datos filtrados
-  const [saldosGeneralesFiltrados, setSaldosGeneralesFiltrados] = useState([]);
-  const [saldosDetalladosFiltrados, setSaldosDetalladosFiltrados] = useState([]);
-
-  // Almacenes dinámicos
-  const [almacenesDisponibles1, setAlmacenesDisponibles1] = useState([]);
-  const [almacenesDisponibles2, setAlmacenesDisponibles2] = useState([]);
-
-  // Ubicaciones físicas dinámicas
-  const [ubicacionesFisicasDisponibles2, setUbicacionesFisicasDisponibles2] = useState([]);
 
   // Estados para Kardex
   const [showKardex, setShowKardex] = useState(false);
@@ -91,27 +118,37 @@ export default function ConsultaStockForm({
     }
   }, [empresaIdInicial]);
 
+  // Al cambiar de empresa se descartan los filtros locales: sus opciones pertenecían a la mercadería de la empresa anterior
+  useEffect(() => {
+    setFiltroCliente1(null);
+    setFiltroAlmacen1(null);
+    setFiltroProducto1(null);
+  }, [filtroEmpresa1]);
+
+  useEffect(() => {
+    setFiltroCliente2(null);
+    setFiltroAlmacen2(null);
+    setFiltroUbicacionFisica2(null);
+    setFiltroProducto2(null);
+    setFiltroEstado2(null);
+    setFiltroCalidad2(null);
+  }, [filtroEmpresa2]);
+
+  // Empresa y tipo de mercadería (propia / en custodia) son los únicos filtros que consultan al servidor: se recarga solo al cambiarlos
   useEffect(() => {
     if (filtroEmpresa1) {
       cargarSaldosGenerales();
     }
-  }, [filtroEmpresa1]);
+  }, [filtroEmpresa1, filtroCustodia1]);
 
   useEffect(() => {
     if (filtroEmpresa2) {
       cargarSaldosDetallados();
     }
-  }, [filtroEmpresa2]);
+  }, [filtroEmpresa2, filtroCustodia2]);
 
   const cargarDatosIniciales = async () => {
     try {
-      const [empresasData, clientesData] = await Promise.all([
-        getEmpresas(),
-        getEntidadesComerciales(),
-      ]);
-      setEmpresas(empresasData);
-      setClientes(clientesData);
-
       // Cargar datos iniciales si hay empresa seleccionada
       if (empresaIdInicial) {
         await Promise.all([cargarSaldosGenerales(), cargarSaldosDetallados()]);
@@ -135,32 +172,10 @@ export default function ConsultaStockForm({
         empresaId: filtroEmpresa1,
         custodia: filtroCustodia1,
       };
-      if (filtroCliente1) {
-        params.clienteId = filtroCliente1;
-      }
       const data = await getSaldosProductoCliente(params);
       setSaldosGenerales(data);
 
-      // Extraer almacenes únicos
-      const almacenesUnicos = [];
-      const idsVistos = new Set();
-      data.forEach((item) => {
-        if (item.almacenId && !idsVistos.has(Number(item.almacenId))) {
-          idsVistos.add(Number(item.almacenId));
-          almacenesUnicos.push({
-            id: item.almacenId,
-            descripcion:
-              item.almacen?.nombre ||
-              `Almacén ${item.almacenId}`,
-          });
-        }
-      });
-      setAlmacenesDisponibles1(
-        almacenesUnicos.sort((a, b) => a.descripcion.localeCompare(b.descripcion))
-      );
 
-      // Aplicar filtro inicial
-      aplicarFiltroLocal1(data, filtroAlmacen1);
     } catch (error) {
       console.error("Error al cargar saldos generales:", error);
       toast.current?.show({
@@ -181,63 +196,10 @@ export default function ConsultaStockForm({
         empresaId: filtroEmpresa2,
         esCustodia: filtroCustodia2,
       };
-      if (filtroCliente2) {
-        params.clienteId = filtroCliente2;
-      }
       const data = await getSaldosDetProductoCliente(params);
       setSaldosDetallados(data);
 
-      // Extraer almacenes únicos
-      const almacenesUnicos = [];
-      const idsVistos = new Set();
-      data.forEach((item) => {
-        if (item.almacenId && !idsVistos.has(Number(item.almacenId))) {
-          idsVistos.add(Number(item.almacenId));
-          almacenesUnicos.push({
-            id: item.almacenId,
-            descripcion:
-              item.almacen?.nombre ||
-              `Almacén ${item.almacenId}`,
-          });
-        }
-      });
-      setAlmacenesDisponibles2(
-        almacenesUnicos.sort((a, b) => a.descripcion.localeCompare(b.descripcion))
-      );
 
-      // Extraer ubicaciones físicas únicas
-      const ubicacionesUnicas = [];
-      const idsUbicacionesVistos = new Set();
-      data.forEach((item) => {
-        if (item.ubicacionFisicaId && !idsUbicacionesVistos.has(Number(item.ubicacionFisicaId))) {
-          idsUbicacionesVistos.add(Number(item.ubicacionFisicaId));
-          ubicacionesUnicas.push({
-            id: item.ubicacionFisicaId,
-            descripcion:
-              item.ubicacionFisica?.nombre ||
-              item.ubicacionFisica?.descripcion ||
-              `Ubicación ${item.ubicacionFisicaId}`,
-          });
-        }
-      });
-      // Agregar opción "Sin ubicación" si hay registros sin ubicacionFisicaId
-      const tieneSinUbicacion = data.some(item => !item.ubicacionFisicaId);
-      if (tieneSinUbicacion) {
-        ubicacionesUnicas.push({
-          id: 0,
-          descripcion: "Sin ubicación",
-        });
-      }
-      setUbicacionesFisicasDisponibles2(
-        ubicacionesUnicas.sort((a, b) => {
-          if (a.id === null) return 1; // "Sin ubicación" al final
-          if (b.id === null) return -1;
-          return a.descripcion.localeCompare(b.descripcion);
-        })
-      );
-
-      // Aplicar filtro inicial
-      aplicarFiltroLocal2(data, filtroAlmacen2, filtroUbicacionFisica2);
     } catch (error) {
       console.error("Error al cargar saldos detallados:", error);
       toast.current?.show({
@@ -249,49 +211,13 @@ export default function ConsultaStockForm({
     setLoading(false);
   };
 
-  const aplicarFiltroLocal1 = (datos, almacenId) => {
-    if (!almacenId) {
-      setSaldosGeneralesFiltrados(datos);
-    } else {
-      const filtrados = datos.filter(
-        (item) => Number(item.almacenId) === Number(almacenId)
-      );
-      setSaldosGeneralesFiltrados(filtrados);
-    }
-  };
-
-  const aplicarFiltroLocal2 = (datos, almacenId, ubicacionFisicaId) => {
-    let filtrados = datos;
-
-    // Filtrar por almacén
-    if (almacenId) {
-      filtrados = filtrados.filter(
-        (item) => Number(item.almacenId) === Number(almacenId)
-      );
-    }
-
-    // Filtrar por ubicación física
-    if (ubicacionFisicaId !== null && ubicacionFisicaId !== undefined) {
-      if (ubicacionFisicaId === 0) {
-        // Usuario seleccionó "Sin ubicación" (valor centinela 0)
-        filtrados = filtrados.filter((item) => !item.ubicacionFisicaId);
-      } else {
-        // Usuario seleccionó una ubicación física específica
-        filtrados = filtrados.filter(
-          (item) => Number(item.ubicacionFisicaId) === Number(ubicacionFisicaId)
-        );
-      }
-    }
-    // Si ubicacionFisicaId es null: no filtrar (mostrar todos)
-
-    setSaldosDetalladosFiltrados(filtrados);
-  };
-
   const limpiarFiltros1 = () => {
     setFiltroCliente1(null);
     setFiltroAlmacen1(null);
     setFiltroCustodia1(false);
-    setSaldosGeneralesFiltrados(saldosGenerales);
+    setFiltroProducto1(null);
+    setBusqueda1("");
+    setSoloConSaldo1(false);
   };
 
   const limpiarFiltros2 = () => {
@@ -299,7 +225,12 @@ export default function ConsultaStockForm({
     setFiltroAlmacen2(null);
     setFiltroUbicacionFisica2(null);
     setFiltroCustodia2(false);
-    setSaldosDetalladosFiltrados(saldosDetallados);
+    setFiltroProducto2(null);
+    setFiltroEstado2(null);
+    setFiltroCalidad2(null);
+    setFiltroVence2("TODOS");
+    setBusqueda2("");
+    setSoloConSaldo2(false);
   };
 
   // Función para abrir el Kardex desde Saldos Generales
@@ -417,6 +348,112 @@ export default function ConsultaStockForm({
     );
   };
 
+  // Filtros locales y DINÁMICOS: se aplican sobre lo ya cargado y cada lista ofrece solo lo que existe en la mercadería, teniendo en cuenta los demás filtros
+  // activos (p. ej. al elegir un almacén, los productos ofrecidos son únicamente los que hay en ese almacén). Cada lista omite su propio filtro para poder cambiarlo.
+  const idONulo = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
+
+  const { filas: saldosGeneralesFiltrados, opCliente: opcionesCliente1, opAlmacen: opcionesAlmacen1, opProducto: opcionesProducto1 } = useMemo(() => {
+    const q = normalizar(busqueda1);
+    const cumple = (r, omitir) =>
+      (omitir === "cliente" || !filtroCliente1 || Number(r.clienteId) === Number(filtroCliente1)) &&
+      (omitir === "almacen" || !filtroAlmacen1 || Number(r.almacenId) === Number(filtroAlmacen1)) &&
+      (omitir === "producto" || !filtroProducto1 || Number(r.productoId) === Number(filtroProducto1)) &&
+      (!soloConSaldo1 || Number(r.saldoCantidad) > 0) &&
+      (!q || normalizar(productoTemplate(r)).includes(q));
+    const sin = (omitir) => saldosGenerales.filter((r) => cumple(r, omitir));
+    return {
+      filas: saldosGenerales.filter((r) => cumple(r, null)),
+      opCliente: opcionesDistintas(sin("cliente"), (r) => idONulo(r.clienteId), clienteTemplate),
+      opAlmacen: opcionesDistintas(sin("almacen"), (r) => idONulo(r.almacenId), almacenTemplate),
+      opProducto: opcionesDistintas(sin("producto"), (r) => idONulo(r.productoId), productoTemplate),
+    };
+  }, [saldosGenerales, filtroCliente1, filtroAlmacen1, filtroProducto1, soloConSaldo1, busqueda1]);
+
+  const {
+    filas: saldosDetalladosFiltrados,
+    opCliente: opcionesCliente2,
+    opAlmacen: opcionesAlmacen2,
+    opUbicacion: opcionesUbicacion2,
+    opProducto: opcionesProducto2,
+    opEstado: opcionesEstado2,
+    opCalidad: opcionesCalidad2,
+    opVence: opcionesVence2,
+  } = useMemo(() => {
+    const q = normalizar(busqueda2);
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const MS_DIA = 86400000;
+    // Días que faltan para vencer (negativo = ya vencido); null si el registro no tiene fecha de vencimiento
+    const diasParaVencer = (r) => (r.fechaVencimiento ? Math.floor((new Date(r.fechaVencimiento) - hoy) / MS_DIA) : null);
+    const cumpleVence = (r) => {
+      if (filtroVence2 === "TODOS") return true;
+      const d = diasParaVencer(r);
+      if (d === null) return false;
+      return filtroVence2 === "VENCIDOS" ? d < 0 : d >= 0 && d <= Number(filtroVence2);
+    };
+    const idUbicacion = (r) => (r.ubicacionFisicaId ? Number(r.ubicacionFisicaId) : 0);
+    const cumple = (r, omitir) =>
+      (omitir === "cliente" || !filtroCliente2 || Number(r.clienteId) === Number(filtroCliente2)) &&
+      (omitir === "almacen" || !filtroAlmacen2 || Number(r.almacenId) === Number(filtroAlmacen2)) &&
+      // El valor 0 es el centinela de "Sin ubicación"
+      (omitir === "ubicacion" || filtroUbicacionFisica2 === null || filtroUbicacionFisica2 === undefined || idUbicacion(r) === Number(filtroUbicacionFisica2)) &&
+      (omitir === "producto" || !filtroProducto2 || Number(r.productoId) === Number(filtroProducto2)) &&
+      (omitir === "estado" || !filtroEstado2 || r.estado?.descripcion === filtroEstado2) &&
+      (omitir === "calidad" || !filtroCalidad2 || r.estadoCalidad?.descripcion === filtroCalidad2) &&
+      (omitir === "vence" || cumpleVence(r)) &&
+      (!soloConSaldo2 || Number(r.saldoCantidad) > 0) &&
+      (!q || [productoTemplate(r), r.lote, r.numContenedor, r.nroSerie].some((v) => normalizar(v).includes(q)));
+    const sin = (omitir) => saldosDetallados.filter((r) => cumple(r, omitir));
+
+    // Vencimiento: solo se ofrecen los tramos que tienen al menos un registro (con su cantidad); el elegido se conserva siempre
+    const paraVence = sin("vence");
+    const cuenta = (pred) => paraVence.filter((r) => {
+      const d = diasParaVencer(r);
+      return d !== null && pred(d);
+    }).length;
+    const tramos = [
+      { value: "VENCIDOS", label: "Vencidos", n: cuenta((d) => d < 0) },
+      { value: "30", label: "Vencen en 30 días", n: cuenta((d) => d >= 0 && d <= 30) },
+      { value: "60", label: "Vencen en 60 días", n: cuenta((d) => d >= 0 && d <= 60) },
+      { value: "90", label: "Vencen en 90 días", n: cuenta((d) => d >= 0 && d <= 90) },
+    ];
+    const opVence = [
+      { value: "TODOS", label: "Todos" },
+      ...tramos.filter((t) => t.n > 0 || t.value === filtroVence2).map((t) => ({ value: t.value, label: `${t.label} (${t.n})` })),
+    ];
+
+    return {
+      filas: saldosDetallados.filter((r) => cumple(r, null)),
+      opCliente: opcionesDistintas(sin("cliente"), (r) => idONulo(r.clienteId), clienteTemplate),
+      opAlmacen: opcionesDistintas(sin("almacen"), (r) => idONulo(r.almacenId), almacenTemplate),
+      opUbicacion: opcionesDistintas(sin("ubicacion"), idUbicacion, (r) => (r.ubicacionFisicaId ? ubicacionFisicaTemplate(r) : "Sin ubicación")),
+      opProducto: opcionesDistintas(sin("producto"), (r) => idONulo(r.productoId), productoTemplate),
+      opEstado: opcionesDistintas(sin("estado"), (r) => r.estado?.descripcion, (r) => r.estado?.descripcion),
+      opCalidad: opcionesDistintas(sin("calidad"), (r) => r.estadoCalidad?.descripcion, (r) => r.estadoCalidad?.descripcion),
+      opVence,
+    };
+  }, [saldosDetallados, filtroCliente2, filtroAlmacen2, filtroUbicacionFisica2, filtroProducto2, filtroEstado2, filtroCalidad2, soloConSaldo2, filtroVence2, busqueda2]);
+
+  const sumar = (filas, f) => filas.reduce((a, r) => a + f(r), 0);
+  const totales1 = {
+    cantidad: sumar(saldosGeneralesFiltrados, (r) => Number(r.saldoCantidad) || 0),
+    peso: sumar(saldosGeneralesFiltrados, (r) => Number(r.saldoPeso) || 0),
+    costo: sumar(saldosGeneralesFiltrados, (r) => (Number(r.saldoCantidad) || 0) * (Number(r.costoUnitarioPromedio) || 0)),
+  };
+  const totales2 = {
+    cantidad: sumar(saldosDetalladosFiltrados, (r) => Number(r.saldoCantidad) || 0),
+    peso: sumar(saldosDetalladosFiltrados, (r) => Number(r.saldoPeso) || 0),
+  };
+  const botonSaldo = (activo, alternar) => (
+    <Button
+      label={activo ? "SOLO CON SALDO" : "TODOS (INCL. SALDO 0)"}
+      icon={activo ? "pi pi-check-square" : "pi pi-square"}
+      className={activo ? "p-button-info" : "p-button-outlined p-button-secondary"}
+      onClick={alternar}
+      style={{ width: "100%" }}
+    />
+  );
+
   return (
     <>
       <Toast ref={toast} />
@@ -436,99 +473,88 @@ export default function ConsultaStockForm({
           <TabPanel header="Saldos Generales">
             <div className="p-fluid">
               {/* Filtros */}
-
-              <div
-                style={{
-                  alignItems: "end",
-                  display: "flex",
-                  gap: 10,
-                  flexDirection: window.innerWidth < 768 ? "column" : "row",
-                }}
-              >
-                <div style={{ flex: 3 }}>
-                  <label htmlFor="empresa1">Empresa*</label>
+              <div style={FILA}>
+                <Campo etiqueta="Empresa*" ancho={260}>
+                  <EmpresaSelector empresaId={filtroEmpresa1} onEmpresaChange={setFiltroEmpresa1} disabled={loading} />
+                </Campo>
+                <Campo etiqueta="Cliente (propietario de la mercadería)">
                   <Dropdown
-                    id="empresa1"
-                    value={filtroEmpresa1}
-                    options={empresas.map((e) => ({
-                      label: e.razonSocial,
-                      value: Number(e.id),
-                    }))}
-                    onChange={(e) => setFiltroEmpresa1(e.value)}
-                    placeholder="Seleccionar empresa"
-                    optionLabel="label"
-                    optionValue="value"
-                    disabled={loading}
-                  />
-                </div>
-                <div style={{ flex: 3 }}>
-                  <label htmlFor="cliente1">Cliente</label>
-                  <Dropdown
-                    id="cliente1"
                     value={filtroCliente1}
-                    options={clientes.map((c) => ({
-                      label: c.razonSocial,
-                      value: Number(c.id),
-                    }))}
+                    options={opcionesCliente1}
                     onChange={(e) => setFiltroCliente1(e.value)}
                     placeholder="Todos los clientes"
                     optionLabel="label"
                     optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
                     showClear
                     disabled={loading}
                   />
-                </div>
-                <div style={{ flex: 2 }}>
-                  <label htmlFor="almacen1">Almacén</label>
+                </Campo>
+                <Campo etiqueta="Almacén">
                   <Dropdown
-                    id="almacen1"
                     value={filtroAlmacen1}
-                    options={almacenesDisponibles1.map((a) => ({
-                      label: a.descripcion,
-                      value: Number(a.id),
-                    }))}
-                    onChange={(e) => {
-                      setFiltroAlmacen1(e.value);
-                      aplicarFiltroLocal1(saldosGenerales, e.value);
-                    }}
+                    options={opcionesAlmacen1}
+                    onChange={(e) => setFiltroAlmacen1(e.value)}
                     placeholder="Todos los almacenes"
                     optionLabel="label"
                     optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
                     showClear
                     disabled={loading}
                   />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor="custodia1">Mercadería</label>
+                </Campo>
+                <Campo etiqueta="Producto">
+                  <Dropdown
+                    value={filtroProducto1}
+                    options={opcionesProducto1}
+                    onChange={(e) => setFiltroProducto1(e.value)}
+                    placeholder="Todos los productos"
+                    optionLabel="label"
+                    optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
+                    showClear
+                    disabled={loading}
+                  />
+                </Campo>
+              </div>
+              <div style={FILA}>
+                <Campo etiqueta="Buscar producto" ancho={260}>
+                  <InputText value={busqueda1} onChange={(e) => setBusqueda1(e.target.value)} placeholder="Parte del nombre del producto" />
+                </Campo>
+                <Campo etiqueta="Mercadería" ancho={160}>
                   <Button
                     label={filtroCustodia1 ? "EN CUSTODIA" : "PROPIA"}
                     icon={filtroCustodia1 ? "pi pi-users" : "pi pi-home"}
-                    className={
-                      filtroCustodia1 ? "p-button-warning" : "p-button-success"
-                    }
+                    className={filtroCustodia1 ? "p-button-warning" : "p-button-success"}
                     onClick={() => setFiltroCustodia1(!filtroCustodia1)}
                     disabled={loading}
+                    style={{ width: "100%" }}
                   />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <Button
-                    label="Actualizar"
-                    icon="pi pi-refresh"
-                    onClick={cargarSaldosGenerales}
-                    disabled={loading || !filtroEmpresa1}
-                  />
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <Button
-                    label="Limpiar"
-                    icon="pi pi-times"
-                    className="p-button-secondary"
-                    onClick={limpiarFiltros1}
-                    disabled={loading}
-                  />
+                </Campo>
+                <Campo etiqueta="Saldo" ancho={200}>
+                  {botonSaldo(soloConSaldo1, () => setSoloConSaldo1(!soloConSaldo1))}
+                </Campo>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosGenerales} disabled={loading || !filtroEmpresa1} />
+                  <Button label="Limpiar" icon="pi pi-times" className="p-button-secondary" onClick={limpiarFiltros1} disabled={loading} />
                 </div>
               </div>
+
+              <Resumen
+                filas={saldosGeneralesFiltrados.length}
+                total={saldosGenerales.length}
+                items={[
+                  { etiqueta: "Saldo total", valor: totales1.cantidad },
+                  { etiqueta: "Peso total", valor: totales1.peso },
+                  { etiqueta: "Costo total promedio", valor: totales1.costo },
+                ]}
+              />
 
               {/* Tabla de Saldos Generales */}
               <DataTable
@@ -543,7 +569,6 @@ export default function ConsultaStockForm({
                 emptyMessage="No hay datos para mostrar"
                 onRowClick={handleRowClickGenerales}
                 selectionMode="single"
-                rowClassName={() => "cursor-pointer"}
               >
                 <Column
                   field="empresa"
@@ -579,7 +604,7 @@ export default function ConsultaStockForm({
                   header="Saldo Cantidad"
                   body={(rowData) => decimalTemplate(rowData, "saldoCantidad")}
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
                 <Column
                   field="costoUnitarioPromedio"
@@ -588,7 +613,7 @@ export default function ConsultaStockForm({
                     decimalTemplate(rowData, "costoUnitarioPromedio")
                   }
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
                 <Column
                   field="costoTotalPromedio"
@@ -604,14 +629,14 @@ export default function ConsultaStockForm({
                     });
                   }}
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
                 <Column
                   field="saldoPeso"
                   header="Saldo Peso"
                   body={(rowData) => decimalTemplate(rowData, "saldoPeso")}
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
               </DataTable>
             </div>
@@ -621,118 +646,147 @@ export default function ConsultaStockForm({
           <TabPanel header="Saldos Detallados">
             <div className="p-fluid">
               {/* Filtros */}
-              <div
-                style={{
-                  alignItems: "end",
-                  display: "flex",
-                  gap: 10,
-                  flexDirection: window.innerWidth < 768 ? "column" : "row",
-                }}
-              >
-                <div style={{ flex: 3 }}>
-                  <label htmlFor="empresa2">Empresa*</label>
+              <div style={FILA}>
+                <Campo etiqueta="Empresa*" ancho={260}>
+                  <EmpresaSelector empresaId={filtroEmpresa2} onEmpresaChange={setFiltroEmpresa2} disabled={loading} />
+                </Campo>
+                <Campo etiqueta="Cliente (propietario de la mercadería)">
                   <Dropdown
-                    id="empresa2"
-                    value={filtroEmpresa2}
-                    options={empresas.map((e) => ({
-                      label: e.razonSocial,
-                      value: Number(e.id),
-                    }))}
-                    onChange={(e) => setFiltroEmpresa2(e.value)}
-                    placeholder="Seleccionar empresa"
-                    optionLabel="label"
-                    optionValue="value"
-                    disabled={loading}
-                  />
-                </div>
-                <div style={{ flex: 3 }}>
-                  <label htmlFor="cliente2">Cliente</label>
-                  <Dropdown
-                    id="cliente2"
                     value={filtroCliente2}
-                    options={clientes.map((c) => ({
-                      label: c.razonSocial,
-                      value: Number(c.id),
-                    }))}
+                    options={opcionesCliente2}
                     onChange={(e) => setFiltroCliente2(e.value)}
                     placeholder="Todos los clientes"
                     optionLabel="label"
                     optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
                     showClear
                     disabled={loading}
                   />
-                </div>
-                <div style={{ flex: 2 }}>
-                  <label htmlFor="almacen2">Almacén</label>
+                </Campo>
+                <Campo etiqueta="Almacén">
                   <Dropdown
-                    id="almacen2"
                     value={filtroAlmacen2}
-                    options={almacenesDisponibles2.map((a) => ({
-                      label: a.descripcion,
-                      value: Number(a.id),
-                    }))}
-                    onChange={(e) => {
-                      setFiltroAlmacen2(e.value);
-                      aplicarFiltroLocal2(saldosDetallados, e.value, filtroUbicacionFisica2);
-                    }}
+                    options={opcionesAlmacen2}
+                    onChange={(e) => setFiltroAlmacen2(e.value)}
                     placeholder="Todos los almacenes"
                     optionLabel="label"
                     optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
                     showClear
                     disabled={loading}
                   />
-                </div>
-                <div style={{ flex: 2 }}>
-                  <label htmlFor="ubicacionFisica2">Ubicación Física</label>
+                </Campo>
+                <Campo etiqueta="Ubicación física">
                   <Dropdown
-                    id="ubicacionFisica2"
                     value={filtroUbicacionFisica2}
-                    options={ubicacionesFisicasDisponibles2.map((u) => ({
-                      label: u.descripcion,
-                      value: u.id,
-                    }))}
-                    onChange={(e) => {
-                      setFiltroUbicacionFisica2(e.value);
-                      aplicarFiltroLocal2(saldosDetallados, filtroAlmacen2, e.value);
-                    }}
+                    options={opcionesUbicacion2}
+                    onChange={(e) => setFiltroUbicacionFisica2(e.value)}
                     placeholder="Todas las ubicaciones"
                     optionLabel="label"
                     optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
                     showClear
                     disabled={loading}
                   />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor="custodia2">Mercadería</label>
+                </Campo>
+              </div>
+              <div style={FILA}>
+                <Campo etiqueta="Producto">
+                  <Dropdown
+                    value={filtroProducto2}
+                    options={opcionesProducto2}
+                    onChange={(e) => setFiltroProducto2(e.value)}
+                    placeholder="Todos los productos"
+                    optionLabel="label"
+                    optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
+                    showClear
+                    disabled={loading}
+                  />
+                </Campo>
+                <Campo etiqueta="Estado" ancho={180}>
+                  <Dropdown
+                    value={filtroEstado2}
+                    options={opcionesEstado2}
+                    onChange={(e) => setFiltroEstado2(e.value)}
+                    placeholder="Todos"
+                    optionLabel="label"
+                    optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
+                    showClear
+                    disabled={loading}
+                  />
+                </Campo>
+                <Campo etiqueta="Estado de calidad" ancho={180}>
+                  <Dropdown
+                    value={filtroCalidad2}
+                    options={opcionesCalidad2}
+                    onChange={(e) => setFiltroCalidad2(e.value)}
+                    placeholder="Todos"
+                    optionLabel="label"
+                    optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
+                    showClear
+                    disabled={loading}
+                  />
+                </Campo>
+                <Campo etiqueta="Vencimiento" ancho={180}>
+                  <Dropdown
+                    value={filtroVence2}
+                    options={opcionesVence2}
+                    onChange={(e) => setFiltroVence2(e.value || "TODOS")}
+                    optionLabel="label"
+                    optionValue="value"
+                    filter
+                    emptyMessage="No hay opciones con los filtros actuales"
+                    emptyFilterMessage="Sin coincidencias"
+                    disabled={loading}
+                  />
+                </Campo>
+              </div>
+              <div style={FILA}>
+                <Campo etiqueta="Buscar producto, lote, contenedor o serie" ancho={300}>
+                  <InputText value={busqueda2} onChange={(e) => setBusqueda2(e.target.value)} placeholder="Texto a buscar" />
+                </Campo>
+                <Campo etiqueta="Mercadería" ancho={160}>
                   <Button
                     label={filtroCustodia2 ? "EN CUSTODIA" : "PROPIA"}
                     icon={filtroCustodia2 ? "pi pi-users" : "pi pi-home"}
-                    className={
-                      filtroCustodia2 ? "p-button-warning" : "p-button-success"
-                    }
+                    className={filtroCustodia2 ? "p-button-warning" : "p-button-success"}
                     onClick={() => setFiltroCustodia2(!filtroCustodia2)}
                     disabled={loading}
                     style={{ width: "100%" }}
                   />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <Button
-                    label="Actualizar"
-                    icon="pi pi-refresh"
-                    onClick={cargarSaldosDetallados}
-                    disabled={loading || !filtroEmpresa2}
-                  />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <Button
-                    label="Limpiar"
-                    icon="pi pi-times"
-                    className="p-button-secondary"
-                    onClick={limpiarFiltros2}
-                    disabled={loading}
-                  />
+                </Campo>
+                <Campo etiqueta="Saldo" ancho={200}>
+                  {botonSaldo(soloConSaldo2, () => setSoloConSaldo2(!soloConSaldo2))}
+                </Campo>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosDetallados} disabled={loading || !filtroEmpresa2} />
+                  <Button label="Limpiar" icon="pi pi-times" className="p-button-secondary" onClick={limpiarFiltros2} disabled={loading} />
                 </div>
               </div>
+
+              <Resumen
+                filas={saldosDetalladosFiltrados.length}
+                total={saldosDetallados.length}
+                items={[
+                  { etiqueta: "Saldo total", valor: totales2.cantidad },
+                  { etiqueta: "Peso total", valor: totales2.peso },
+                ]}
+              />
 
               {/* Tabla de Saldos Detallados */}
               <DataTable
@@ -749,7 +803,6 @@ export default function ConsultaStockForm({
                 scrollHeight="500px"
                 onRowClick={handleRowClickDetallados}
                 selectionMode="single"
-                rowClassName={() => "cursor-pointer"}
               >
                 <Column
                   field="empresa"
@@ -827,14 +880,14 @@ export default function ConsultaStockForm({
                   header="Saldo Cantidad"
                   body={(rowData) => decimalTemplate(rowData, "saldoCantidad")}
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
                 <Column
                   field="saldoPeso"
                   header="Saldo Peso"
                   body={(rowData) => decimalTemplate(rowData, "saldoPeso")}
                   sortable
-                  style={{ textAlign: "right" }}
+                  align="right" alignHeader="right"
                 />
               </DataTable>
             </div>
