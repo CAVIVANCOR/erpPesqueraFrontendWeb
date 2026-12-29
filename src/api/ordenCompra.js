@@ -45,6 +45,24 @@ export async function revertirNotaCreditoOC(id) {
   return res.data;
 }
 
+/** Qué debe hacerse en el almacén con una nota de crédito de compra (según su motivo) */
+export async function getAlmacenNotaCreditoOC(id) {
+  const res = await axios.get(`${API_URL}/${id}/almacen-nota-credito`, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Genera el movimiento de almacén de la nota de crédito: salida al costo de la factura o ajuste de costo */
+export async function generarAlmacenNotaCreditoOC(id, cuerpo = {}) {
+  const res = await axios.post(`${API_URL}/${id}/almacen-nota-credito`, cuerpo, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Revierte el movimiento de almacén de la nota de crédito */
+export async function revertirAlmacenNotaCreditoOC(id) {
+  const res = await axios.post(`${API_URL}/${id}/revertir-almacen-nota-credito`, {}, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Anticipos disponibles y ya aplicados de una factura final de compra */
 export async function getAnticiposOC(id) {
   const res = await axios.get(`${API_URL}/${id}/anticipos-disponibles`, { headers: getAuthHeaders() });

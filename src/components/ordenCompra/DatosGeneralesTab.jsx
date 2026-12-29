@@ -18,8 +18,9 @@ import CentroCostoSelector from "../common/CentroCostoSelector";
 import ActivoSelector from "../common/ActivoSelector"; // ⭐ AGREGADO: Selector de activos
 import SelectorDocumentoAfectoOC from "../common/SelectorDocumentoAfectoOC";
 import AplicarAnticiposPanel from "../common/AplicarAnticiposPanel";
-import { getAnticiposOC, aplicarAnticiposOC, revertirAnticiposOC } from "../../api/ordenCompra";
+import { getAnticiposOC, aplicarAnticiposOC, revertirAnticiposOC, getAlmacenNotaCreditoOC, generarAlmacenNotaCreditoOC, revertirAlmacenNotaCreditoOC } from "../../api/ordenCompra";
 import AplicarNotaCreditoPanel from "../preFactura/AplicarNotaCreditoPanel";
+import NotaCreditoAlmacenPanel from "../common/NotaCreditoAlmacenPanel";
 import {
   getEstadoNotaCreditoOC,
   aplicarNotaCreditoOC,
@@ -671,6 +672,19 @@ export default function DatosGeneralesTab({
               getEstado={getEstadoNotaCreditoOC}
               aplicar={aplicarNotaCreditoOC}
               revertir={revertirNotaCreditoOC}
+              dcmtoAfectoNCNDId={dcmtoAfectoNCNDId}
+              puedeEditar={!readOnly}
+              toast={toast}
+            />
+          )}
+          {/* Efecto de la nota de crédito en el almacén (salida al costo de la factura o ajuste de costo), según su motivo */}
+          {Number(formData.tipoDocumentoId) === 8 && (
+            <NotaCreditoAlmacenPanel
+              documentoId={formData.id}
+              esNotaCredito
+              obtener={getAlmacenNotaCreditoOC}
+              generar={generarAlmacenNotaCreditoOC}
+              revertir={revertirAlmacenNotaCreditoOC}
               dcmtoAfectoNCNDId={dcmtoAfectoNCNDId}
               puedeEditar={!readOnly}
               toast={toast}

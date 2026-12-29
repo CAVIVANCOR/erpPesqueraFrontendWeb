@@ -18,12 +18,16 @@ import { useAuthStore } from "../../shared/stores/useAuthStore"; // ← AGREGAR 
 import IrACxCEditar from "../common/IrACxCEditar";
 import SelectorDocumentoAfecto from "../common/SelectorDocumentoAfecto";
 import AplicarNotaCreditoPanel from "./AplicarNotaCreditoPanel";
+import NotaCreditoAlmacenPanel from "../common/NotaCreditoAlmacenPanel";
 import AplicarAnticiposPanel from "../common/AplicarAnticiposPanel";
 import { getAnticiposPreFactura, aplicarAnticiposPreFactura, revertirAnticiposPreFactura } from "../../api/preFactura";
 import {
   getEstadoNotaCredito,
   aplicarNotaCreditoPreFactura,
   revertirNotaCreditoPreFactura,
+  getAlmacenNotaCreditoPreFactura,
+  generarAlmacenNotaCreditoPreFactura,
+  revertirAlmacenNotaCreditoPreFactura,
 } from "../../api/preFactura";
 import AuditoriaDialog from "../common/AuditoriaDialog";
 import CambiarTipoSerieDialog from "../common/CambiarTipoSerieDialog";
@@ -950,6 +954,19 @@ export default function DatosGeneralesTab({
               getEstado={getEstadoNotaCredito}
               aplicar={aplicarNotaCreditoPreFactura}
               revertir={revertirNotaCreditoPreFactura}
+              dcmtoAfectoNCNDId={formData.dcmtoAfectoNCNDId}
+              puedeEditar={!readOnly && !estaAnulada}
+              toast={toast}
+            />
+          )}
+          {/* Efecto de la nota de crédito en el almacén (ingreso de la mercadería devuelta al costo con que salió), según su motivo */}
+          {Number(formData.tipoDocumentoId) === 8 && (
+            <NotaCreditoAlmacenPanel
+              documentoId={preFacturaId}
+              esNotaCredito
+              obtener={getAlmacenNotaCreditoPreFactura}
+              generar={generarAlmacenNotaCreditoPreFactura}
+              revertir={revertirAlmacenNotaCreditoPreFactura}
               dcmtoAfectoNCNDId={formData.dcmtoAfectoNCNDId}
               puedeEditar={!readOnly && !estaAnulada}
               toast={toast}

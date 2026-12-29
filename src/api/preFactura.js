@@ -504,3 +504,21 @@ export async function importarBoletasAutomatico(boletas, parametros = {}) {
   );
   return res.data;
 }
+
+/** Qué debe hacerse en el almacén con una nota de crédito de venta (según su motivo): ingreso al costo con que salió, o nada */
+export async function getAlmacenNotaCreditoPreFactura(id) {
+  const response = await axios.get(`${API_URL}/${id}/almacen-nota-credito`, { headers: getAuthHeaders() });
+  return response.data;
+}
+
+/** Genera el ingreso de almacén de la nota de crédito (mercadería devuelta por el cliente) */
+export async function generarAlmacenNotaCreditoPreFactura(id, cuerpo = {}) {
+  const response = await axios.post(`${API_URL}/${id}/almacen-nota-credito`, cuerpo, { headers: getAuthHeaders() });
+  return response.data;
+}
+
+/** Revierte el ingreso de almacén de la nota de crédito */
+export async function revertirAlmacenNotaCreditoPreFactura(id) {
+  const response = await axios.post(`${API_URL}/${id}/revertir-almacen-nota-credito`, {}, { headers: getAuthHeaders() });
+  return response.data;
+}
