@@ -83,7 +83,7 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
   const refrescarTurnos = datos && turnosSeleccionado ? datos.trabajadores.find((t) => t.personalId === turnosSeleccionado.personalId) : null;
 
   return (
-    <Dialog header="Días laborados por trabajador" visible={visible} style={{ width: "min(1100px, 97vw)" }} modal onHide={onHide}>
+    <Dialog header="Días laborados por trabajador" visible={visible} style={{ width: "min(1300px, 97vw)" }} modal onHide={onHide}>
       <Toast ref={toast} />
       <p style={{ marginTop: 0 }}>
         Trabajadores hábiles del periodo y los días que cuentan como laborados. Para quien <b>no marca en el reloj</b> (campo, horario flexible), agregue sus
