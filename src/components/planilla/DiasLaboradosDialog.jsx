@@ -129,7 +129,10 @@ export default function DiasLaboradosDialog({ visible, onHide, periodo }) {
           header="Turnos adicionales"
           body={(t) => (
             <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-              {t.turnosAdicionales?.length > 0 && <Tag value={t.turnosAdicionales.length} style={{ background: "#e5dbff", color: "#5f3dc4" }} tooltip="Turnos adicionales registrados en el periodo" />}
+              {/* Contenedor fijo: el Tag aparece/desaparece dentro de él y no entre los hermanos del botón (PrimeReact fallaba al insertarlo antes del botón) */}
+              <span style={{ display: "inline-flex" }}>
+                {t.turnosAdicionales?.length > 0 && <Tag value={t.turnosAdicionales.length} style={{ background: "#e5dbff", color: "#5f3dc4" }} title="Turnos adicionales registrados en el periodo" />}
+              </span>
               <Button
                 label="Turnos"
                 icon="pi pi-clone"
