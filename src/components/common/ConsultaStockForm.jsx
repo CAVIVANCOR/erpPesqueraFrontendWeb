@@ -14,6 +14,9 @@ import { getSaldosDetProductoCliente } from "../../api/saldosDetProductoCliente"
 import { getResponsiveFontSize } from "../../utils/utils";
 import KardexProductoDialog from "../movimientoAlmacen/KardexProductoDialog";
 import EmpresaSelector from "./EmpresaSelector";
+import EntidadComercialSelector from "./EntidadComercialSelector";
+import ProductoSelector from "./ProductoSelector";
+import BooleanToggleButton from "./BooleanToggleButton";
 
 const normalizar = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const opcionesDistintas = (datos, obtenerId, obtenerEtiqueta) => {
@@ -27,6 +30,61 @@ const opcionesDistintas = (datos, obtenerId, obtenerEtiqueta) => {
 const formatoNumero = (n) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Piezas de la barra de filtros (estilos propios: el proyecto no usa librería de clases utilitarias)
+// La mercadería PROPIA no se separa por cliente (solo la de custodia tiene propietario externo). Si hay filas antiguas partidas por proveedor se unifican por
+// almacén y producto, con el costo promedio ponderado por cantidad.
+const agruparPropia = (datos) => {
+  const grupos = new Map();
+  datos.forEach((r) => {
+    const clave = `${r.empresaId}|${r.almacenId}|${r.productoId}`;
+    const g = grupos.get(clave);
+    if (!g) {
+      grupos.set(clave, { ...r, clienteId: null, cliente: null, saldoCantidad: Number(r.saldoCantidad) || 0, saldoPeso: Number(r.saldoPeso) || 0, _costo: (Number(r.saldoCantidad) || 0) * (Number(r.costoUnitarioPromedio) || 0) });
+      return;
+    }
+    g.saldoCantidad += Number(r.saldoCantidad) || 0;
+    g.saldoPeso += Number(r.saldoPeso) || 0;
+    g._costo += (Number(r.saldoCantidad) || 0) * (Number(r.costoUnitarioPromedio) || 0);
+  });
+  return [...grupos.values()].map(({ _costo, ...g }) => ({ ...g, costoUnitarioPromedio: g.saldoCantidad > 0 ? _costo / g.saldoCantidad : 0 }));
+};
+
+// Cuadro guía: dice qué se está consultando y qué falta para ver datos
+const GuiaTipoMercaderia = ({ custodia, hayCliente }) => {
+  const estilos = !custodia
+    ? { fondo: "#e8f5e9", borde: "#43a047", texto: "#1b5e20" }
+    : hayCliente
+      ? { fondo: "#fff3e0", borde: "#fb8c00", texto: "#e65100" }
+      : { fondo: "#fffde7", borde: "#f9a825", texto: "#7a5a00" };
+  const mensaje = !custodia
+    ? "Mercadería PROPIA de la empresa: el stock es de la empresa y no se separa por cliente. Para ver mercadería de terceros elija EN CUSTODIA."
+    : hayCliente
+      ? "Mercadería EN CUSTODIA del cliente elegido: solo se muestra lo que esta empresa guarda por cuenta de ese cliente."
+      : "Mercadería EN CUSTODIA: elija primero el cliente dueño de la mercadería. Sin cliente no se muestra stock en custodia.";
+  return (
+    <div style={{ background: estilos.fondo, border: `1px solid ${estilos.borde}`, borderLeft: `6px solid ${estilos.borde}`, borderRadius: 8, padding: "8px 14px", marginBottom: 10, color: estilos.texto, fontSize: "0.9rem" }}>
+      <i className={custodia ? "pi pi-users" : "pi pi-home"} style={{ marginRight: 8 }} />
+      {mensaje}
+    </div>
+  );
+};
+
+// Dropdown de filtro: siempre con buscador y mensajes claros cuando no hay nada que elegir
+const DropdownFiltro = ({ value, options, onChange, placeholder, disabled, limpiable = true }) => (
+  <Dropdown
+    value={value}
+    options={options}
+    onChange={(e) => onChange(e.value)}
+    placeholder={placeholder}
+    optionLabel="label"
+    optionValue="value"
+    filter
+    showClear={limpiable}
+    emptyMessage="No hay opciones con los filtros actuales"
+    emptyFilterMessage="Sin coincidencias"
+    disabled={disabled}
+  />
+);
+
 const FILA = { display: "flex", flexWrap: "wrap", alignItems: "end", gap: 10, marginBottom: 10 };
 const Campo = ({ etiqueta, ancho = 220, children }) => (
   <div style={{ flex: `1 1 ${ancho}px`, minWidth: 0 }}>
@@ -120,13 +178,11 @@ export default function ConsultaStockForm({
 
   // Al cambiar de empresa se descartan los filtros locales: sus opciones pertenecían a la mercadería de la empresa anterior
   useEffect(() => {
-    setFiltroCliente1(null);
     setFiltroAlmacen1(null);
     setFiltroProducto1(null);
   }, [filtroEmpresa1]);
 
   useEffect(() => {
-    setFiltroCliente2(null);
     setFiltroAlmacen2(null);
     setFiltroUbicacionFisica2(null);
     setFiltroProducto2(null);
@@ -134,18 +190,25 @@ export default function ConsultaStockForm({
     setFiltroCalidad2(null);
   }, [filtroEmpresa2]);
 
-  // Empresa y tipo de mercadería (propia / en custodia) son los únicos filtros que consultan al servidor: se recarga solo al cambiarlos
+  // Empresa, tipo de mercadería y cliente son los únicos filtros que consultan al servidor y recargan solos. La mercadería en custodia solo se consulta con
+  // un cliente elegido: sin él la lista se vacía y la pantalla guía al usuario.
   useEffect(() => {
-    if (filtroEmpresa1) {
-      cargarSaldosGenerales();
+    if (!filtroEmpresa1) return;
+    if (filtroCustodia1 && !filtroCliente1) {
+      setSaldosGenerales([]);
+      return;
     }
-  }, [filtroEmpresa1, filtroCustodia1]);
+    cargarSaldosGenerales();
+  }, [filtroEmpresa1, filtroCustodia1, filtroCliente1]);
 
   useEffect(() => {
-    if (filtroEmpresa2) {
-      cargarSaldosDetallados();
+    if (!filtroEmpresa2) return;
+    if (filtroCustodia2 && !filtroCliente2) {
+      setSaldosDetallados([]);
+      return;
     }
-  }, [filtroEmpresa2, filtroCustodia2]);
+    cargarSaldosDetallados();
+  }, [filtroEmpresa2, filtroCustodia2, filtroCliente2]);
 
   const cargarDatosIniciales = async () => {
     try {
@@ -164,7 +227,7 @@ export default function ConsultaStockForm({
   };
 
   const cargarSaldosGenerales = async () => {
-    if (!filtroEmpresa1) return;
+    if (!filtroEmpresa1 || (filtroCustodia1 && !filtroCliente1)) return;
 
     setLoading(true);
     try {
@@ -172,8 +235,9 @@ export default function ConsultaStockForm({
         empresaId: filtroEmpresa1,
         custodia: filtroCustodia1,
       };
+      if (filtroCustodia1) params.clienteId = filtroCliente1;
       const data = await getSaldosProductoCliente(params);
-      setSaldosGenerales(data);
+      setSaldosGenerales(filtroCustodia1 ? data : agruparPropia(data));
 
 
     } catch (error) {
@@ -188,7 +252,7 @@ export default function ConsultaStockForm({
   };
 
   const cargarSaldosDetallados = async () => {
-    if (!filtroEmpresa2) return;
+    if (!filtroEmpresa2 || (filtroCustodia2 && !filtroCliente2)) return;
 
     setLoading(true);
     try {
@@ -196,6 +260,7 @@ export default function ConsultaStockForm({
         empresaId: filtroEmpresa2,
         esCustodia: filtroCustodia2,
       };
+      if (filtroCustodia2) params.clienteId = filtroCliente2;
       const data = await getSaldosDetProductoCliente(params);
       setSaldosDetallados(data);
 
@@ -352,10 +417,9 @@ export default function ConsultaStockForm({
   // activos (p. ej. al elegir un almacén, los productos ofrecidos son únicamente los que hay en ese almacén). Cada lista omite su propio filtro para poder cambiarlo.
   const idONulo = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 
-  const { filas: saldosGeneralesFiltrados, opCliente: opcionesCliente1, opAlmacen: opcionesAlmacen1, opProducto: opcionesProducto1 } = useMemo(() => {
+  const { filas: saldosGeneralesFiltrados, opAlmacen: opcionesAlmacen1, opProducto: opcionesProducto1 } = useMemo(() => {
     const q = normalizar(busqueda1);
     const cumple = (r, omitir) =>
-      (omitir === "cliente" || !filtroCliente1 || Number(r.clienteId) === Number(filtroCliente1)) &&
       (omitir === "almacen" || !filtroAlmacen1 || Number(r.almacenId) === Number(filtroAlmacen1)) &&
       (omitir === "producto" || !filtroProducto1 || Number(r.productoId) === Number(filtroProducto1)) &&
       (!soloConSaldo1 || Number(r.saldoCantidad) > 0) &&
@@ -363,15 +427,13 @@ export default function ConsultaStockForm({
     const sin = (omitir) => saldosGenerales.filter((r) => cumple(r, omitir));
     return {
       filas: saldosGenerales.filter((r) => cumple(r, null)),
-      opCliente: opcionesDistintas(sin("cliente"), (r) => idONulo(r.clienteId), clienteTemplate),
       opAlmacen: opcionesDistintas(sin("almacen"), (r) => idONulo(r.almacenId), almacenTemplate),
       opProducto: opcionesDistintas(sin("producto"), (r) => idONulo(r.productoId), productoTemplate),
     };
-  }, [saldosGenerales, filtroCliente1, filtroAlmacen1, filtroProducto1, soloConSaldo1, busqueda1]);
+  }, [saldosGenerales, filtroAlmacen1, filtroProducto1, soloConSaldo1, busqueda1]);
 
   const {
     filas: saldosDetalladosFiltrados,
-    opCliente: opcionesCliente2,
     opAlmacen: opcionesAlmacen2,
     opUbicacion: opcionesUbicacion2,
     opProducto: opcionesProducto2,
@@ -393,7 +455,6 @@ export default function ConsultaStockForm({
     };
     const idUbicacion = (r) => (r.ubicacionFisicaId ? Number(r.ubicacionFisicaId) : 0);
     const cumple = (r, omitir) =>
-      (omitir === "cliente" || !filtroCliente2 || Number(r.clienteId) === Number(filtroCliente2)) &&
       (omitir === "almacen" || !filtroAlmacen2 || Number(r.almacenId) === Number(filtroAlmacen2)) &&
       // El valor 0 es el centinela de "Sin ubicación"
       (omitir === "ubicacion" || filtroUbicacionFisica2 === null || filtroUbicacionFisica2 === undefined || idUbicacion(r) === Number(filtroUbicacionFisica2)) &&
@@ -424,7 +485,6 @@ export default function ConsultaStockForm({
 
     return {
       filas: saldosDetallados.filter((r) => cumple(r, null)),
-      opCliente: opcionesDistintas(sin("cliente"), (r) => idONulo(r.clienteId), clienteTemplate),
       opAlmacen: opcionesDistintas(sin("almacen"), (r) => idONulo(r.almacenId), almacenTemplate),
       opUbicacion: opcionesDistintas(sin("ubicacion"), idUbicacion, (r) => (r.ubicacionFisicaId ? ubicacionFisicaTemplate(r) : "Sin ubicación")),
       opProducto: opcionesDistintas(sin("producto"), (r) => idONulo(r.productoId), productoTemplate),
@@ -432,7 +492,11 @@ export default function ConsultaStockForm({
       opCalidad: opcionesDistintas(sin("calidad"), (r) => r.estadoCalidad?.descripcion, (r) => r.estadoCalidad?.descripcion),
       opVence,
     };
-  }, [saldosDetallados, filtroCliente2, filtroAlmacen2, filtroUbicacionFisica2, filtroProducto2, filtroEstado2, filtroCalidad2, soloConSaldo2, filtroVence2, busqueda2]);
+  }, [saldosDetallados, filtroAlmacen2, filtroUbicacionFisica2, filtroProducto2, filtroEstado2, filtroCalidad2, soloConSaldo2, filtroVence2, busqueda2]);
+
+  // Ids de los productos que existen con los demás filtros activos: el selector genérico de producto ofrece solo estos
+  const idsProducto1 = useMemo(() => opcionesProducto1.map((o) => o.value), [opcionesProducto1]);
+  const idsProducto2 = useMemo(() => opcionesProducto2.map((o) => o.value), [opcionesProducto2]);
 
   const sumar = (filas, f) => filas.reduce((a, r) => a + f(r), 0);
   const totales1 = {
@@ -477,71 +541,59 @@ export default function ConsultaStockForm({
                 <Campo etiqueta="Empresa*" ancho={260}>
                   <EmpresaSelector empresaId={filtroEmpresa1} onEmpresaChange={setFiltroEmpresa1} disabled={loading} />
                 </Campo>
-                <Campo etiqueta="Cliente (propietario de la mercadería)">
-                  <Dropdown
-                    value={filtroCliente1}
-                    options={opcionesCliente1}
-                    onChange={(e) => setFiltroCliente1(e.value)}
-                    placeholder="Todos los clientes"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
+                <Campo etiqueta="Tipo de mercadería" ancho={280}>
+                  <BooleanToggleButton
+                    value={filtroCustodia1}
+                    onChange={(c) => {
+                      setFiltroCustodia1(c);
+                      if (!c) setFiltroCliente1(null);
+                    }}
+                    labelTrue="EN CUSTODIA"
+                    labelFalse="PROPIA"
+                    severityTrue="warning"
+                    severityFalse="success"
+                    icon={filtroCustodia1 ? "pi pi-users" : "pi pi-home"}
                     disabled={loading}
                   />
                 </Campo>
-                <Campo etiqueta="Almacén">
-                  <Dropdown
-                    value={filtroAlmacen1}
-                    options={opcionesAlmacen1}
-                    onChange={(e) => setFiltroAlmacen1(e.value)}
-                    placeholder="Todos los almacenes"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
-                </Campo>
-                <Campo etiqueta="Producto">
-                  <Dropdown
-                    value={filtroProducto1}
-                    options={opcionesProducto1}
-                    onChange={(e) => setFiltroProducto1(e.value)}
-                    placeholder="Todos los productos"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
-                </Campo>
+                {filtroCustodia1 && (
+                  <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                    <EntidadComercialSelector
+                      value={filtroCliente1}
+                      onChange={(id) => setFiltroCliente1(id || null)}
+                      label="Cliente dueño de la mercadería"
+                      placeholder="Seleccione el cliente"
+                      required
+                      permitirLimpiar
+                      disabled={loading}
+                    />
+                  </div>
+                )}
               </div>
+              <GuiaTipoMercaderia custodia={filtroCustodia1} hayCliente={!!filtroCliente1} />
               <div style={FILA}>
+                <Campo etiqueta="Almacén">
+                  <DropdownFiltro value={filtroAlmacen1} options={opcionesAlmacen1} onChange={setFiltroAlmacen1} placeholder="Todos los almacenes" disabled={loading} />
+                </Campo>
+                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                  <ProductoSelector
+                    value={filtroProducto1}
+                    onChange={(id) => setFiltroProducto1(id || null)}
+                    label="Producto"
+                    placeholder="Todos los productos"
+                    idsPermitidos={idsProducto1}
+                    permitirLimpiar
+                    disabled={loading}
+                  />
+                </div>
                 <Campo etiqueta="Buscar producto" ancho={260}>
                   <InputText value={busqueda1} onChange={(e) => setBusqueda1(e.target.value)} placeholder="Parte del nombre del producto" />
-                </Campo>
-                <Campo etiqueta="Mercadería" ancho={160}>
-                  <Button
-                    label={filtroCustodia1 ? "EN CUSTODIA" : "PROPIA"}
-                    icon={filtroCustodia1 ? "pi pi-users" : "pi pi-home"}
-                    className={filtroCustodia1 ? "p-button-warning" : "p-button-success"}
-                    onClick={() => setFiltroCustodia1(!filtroCustodia1)}
-                    disabled={loading}
-                    style={{ width: "100%" }}
-                  />
                 </Campo>
                 <Campo etiqueta="Saldo" ancho={200}>
                   {botonSaldo(soloConSaldo1, () => setSoloConSaldo1(!soloConSaldo1))}
                 </Campo>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosGenerales} disabled={loading || !filtroEmpresa1} />
+                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosGenerales} disabled={loading || !filtroEmpresa1 || (filtroCustodia1 && !filtroCliente1)} />
                   <Button label="Limpiar" icon="pi pi-times" className="p-button-secondary" onClick={limpiarFiltros1} disabled={loading} />
                 </div>
               </div>
@@ -566,7 +618,7 @@ export default function ConsultaStockForm({
                 rows={20}
                 dataKey="id"
                 style={{ fontSize: getResponsiveFontSize() }}
-                emptyMessage="No hay datos para mostrar"
+                emptyMessage={filtroCustodia1 && !filtroCliente1 ? "Elija un cliente para ver su mercadería en custodia" : "No hay mercadería con los filtros actuales"}
                 onRowClick={handleRowClickGenerales}
                 selectionMode="single"
               >
@@ -574,12 +626,6 @@ export default function ConsultaStockForm({
                   field="empresa"
                   header="Empresa"
                   body={empresaTemplate}
-                  sortable
-                />
-                <Column
-                  field="cliente"
-                  header="Cliente"
-                  body={clienteTemplate}
                   sortable
                 />
                 <Column
@@ -650,131 +696,73 @@ export default function ConsultaStockForm({
                 <Campo etiqueta="Empresa*" ancho={260}>
                   <EmpresaSelector empresaId={filtroEmpresa2} onEmpresaChange={setFiltroEmpresa2} disabled={loading} />
                 </Campo>
-                <Campo etiqueta="Cliente (propietario de la mercadería)">
-                  <Dropdown
-                    value={filtroCliente2}
-                    options={opcionesCliente2}
-                    onChange={(e) => setFiltroCliente2(e.value)}
-                    placeholder="Todos los clientes"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
+                <Campo etiqueta="Tipo de mercadería" ancho={280}>
+                  <BooleanToggleButton
+                    value={filtroCustodia2}
+                    onChange={(c) => {
+                      setFiltroCustodia2(c);
+                      if (!c) setFiltroCliente2(null);
+                    }}
+                    labelTrue="EN CUSTODIA"
+                    labelFalse="PROPIA"
+                    severityTrue="warning"
+                    severityFalse="success"
+                    icon={filtroCustodia2 ? "pi pi-users" : "pi pi-home"}
                     disabled={loading}
                   />
                 </Campo>
+                {filtroCustodia2 && (
+                  <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                    <EntidadComercialSelector
+                      value={filtroCliente2}
+                      onChange={(id) => setFiltroCliente2(id || null)}
+                      label="Cliente dueño de la mercadería"
+                      placeholder="Seleccione el cliente"
+                      required
+                      permitirLimpiar
+                      disabled={loading}
+                    />
+                  </div>
+                )}
+              </div>
+              <GuiaTipoMercaderia custodia={filtroCustodia2} hayCliente={!!filtroCliente2} />
+              <div style={FILA}>
                 <Campo etiqueta="Almacén">
-                  <Dropdown
-                    value={filtroAlmacen2}
-                    options={opcionesAlmacen2}
-                    onChange={(e) => setFiltroAlmacen2(e.value)}
-                    placeholder="Todos los almacenes"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
+                  <DropdownFiltro value={filtroAlmacen2} options={opcionesAlmacen2} onChange={setFiltroAlmacen2} placeholder="Todos los almacenes" disabled={loading} />
                 </Campo>
                 <Campo etiqueta="Ubicación física">
-                  <Dropdown
-                    value={filtroUbicacionFisica2}
-                    options={opcionesUbicacion2}
-                    onChange={(e) => setFiltroUbicacionFisica2(e.value)}
-                    placeholder="Todas las ubicaciones"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
+                  <DropdownFiltro value={filtroUbicacionFisica2} options={opcionesUbicacion2} onChange={setFiltroUbicacionFisica2} placeholder="Todas las ubicaciones" disabled={loading} />
                 </Campo>
-              </div>
-              <div style={FILA}>
-                <Campo etiqueta="Producto">
-                  <Dropdown
+                <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                  <ProductoSelector
                     value={filtroProducto2}
-                    options={opcionesProducto2}
-                    onChange={(e) => setFiltroProducto2(e.value)}
+                    onChange={(id) => setFiltroProducto2(id || null)}
+                    label="Producto"
                     placeholder="Todos los productos"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
+                    idsPermitidos={idsProducto2}
+                    permitirLimpiar
                     disabled={loading}
                   />
-                </Campo>
+                </div>
                 <Campo etiqueta="Estado" ancho={180}>
-                  <Dropdown
-                    value={filtroEstado2}
-                    options={opcionesEstado2}
-                    onChange={(e) => setFiltroEstado2(e.value)}
-                    placeholder="Todos"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
+                  <DropdownFiltro value={filtroEstado2} options={opcionesEstado2} onChange={setFiltroEstado2} placeholder="Todos" disabled={loading} />
                 </Campo>
                 <Campo etiqueta="Estado de calidad" ancho={180}>
-                  <Dropdown
-                    value={filtroCalidad2}
-                    options={opcionesCalidad2}
-                    onChange={(e) => setFiltroCalidad2(e.value)}
-                    placeholder="Todos"
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    showClear
-                    disabled={loading}
-                  />
+                  <DropdownFiltro value={filtroCalidad2} options={opcionesCalidad2} onChange={setFiltroCalidad2} placeholder="Todos" disabled={loading} />
                 </Campo>
                 <Campo etiqueta="Vencimiento" ancho={180}>
-                  <Dropdown
-                    value={filtroVence2}
-                    options={opcionesVence2}
-                    onChange={(e) => setFiltroVence2(e.value || "TODOS")}
-                    optionLabel="label"
-                    optionValue="value"
-                    filter
-                    emptyMessage="No hay opciones con los filtros actuales"
-                    emptyFilterMessage="Sin coincidencias"
-                    disabled={loading}
-                  />
+                  <DropdownFiltro value={filtroVence2} options={opcionesVence2} onChange={(v) => setFiltroVence2(v || "TODOS")} placeholder="Todos" disabled={loading} limpiable={false} />
                 </Campo>
               </div>
               <div style={FILA}>
                 <Campo etiqueta="Buscar producto, lote, contenedor o serie" ancho={300}>
                   <InputText value={busqueda2} onChange={(e) => setBusqueda2(e.target.value)} placeholder="Texto a buscar" />
                 </Campo>
-                <Campo etiqueta="Mercadería" ancho={160}>
-                  <Button
-                    label={filtroCustodia2 ? "EN CUSTODIA" : "PROPIA"}
-                    icon={filtroCustodia2 ? "pi pi-users" : "pi pi-home"}
-                    className={filtroCustodia2 ? "p-button-warning" : "p-button-success"}
-                    onClick={() => setFiltroCustodia2(!filtroCustodia2)}
-                    disabled={loading}
-                    style={{ width: "100%" }}
-                  />
-                </Campo>
                 <Campo etiqueta="Saldo" ancho={200}>
                   {botonSaldo(soloConSaldo2, () => setSoloConSaldo2(!soloConSaldo2))}
                 </Campo>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosDetallados} disabled={loading || !filtroEmpresa2} />
+                  <Button label="Actualizar" icon="pi pi-refresh" onClick={cargarSaldosDetallados} disabled={loading || !filtroEmpresa2 || (filtroCustodia2 && !filtroCliente2)} />
                   <Button label="Limpiar" icon="pi pi-times" className="p-button-secondary" onClick={limpiarFiltros2} disabled={loading} />
                 </div>
               </div>
@@ -798,7 +786,7 @@ export default function ConsultaStockForm({
                 stripedRows
                 showGridlines
                 style={{ fontSize: getResponsiveFontSize() }}
-                emptyMessage="No hay datos para mostrar"
+                emptyMessage={filtroCustodia2 && !filtroCliente2 ? "Elija un cliente para ver su mercadería en custodia" : "No hay mercadería con los filtros actuales"}
                 scrollable
                 scrollHeight="500px"
                 onRowClick={handleRowClickDetallados}
@@ -810,12 +798,6 @@ export default function ConsultaStockForm({
                   body={empresaTemplate}
                   sortable
                   frozen
-                />
-                <Column
-                  field="cliente"
-                  header="Cliente"
-                  body={clienteTemplate}
-                  sortable
                 />
                 <Column
                   field="almacen"

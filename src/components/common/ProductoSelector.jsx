@@ -95,6 +95,12 @@ const ProductoSelector = ({
   placeholder = "Seleccione producto",
   // Destino del producto: "compra" = solo los que se ofrecen en Compras, "venta" = solo en Ventas, null = todos
   uso = null,
+  // Etiqueta del campo (por defecto la de Gastos, que es su uso histórico)
+  label = "Producto (Gasto)",
+  // Muestra un botón para quitar la selección
+  permitirLimpiar = false,
+  // Lista dinámica: si se informa (array o Set de ids), el selector ofrece SOLO esos productos y sus familias/subfamilias (p. ej. los que tienen stock)
+  idsPermitidos = null,
 }) => {
   const [dialogVisible, setDialogVisible] = useState(false);
   const [globalFilterValue, setGlobalFilterValue] = useState("");
@@ -133,10 +139,12 @@ const ProductoSelector = ({
   // Producto es un maestro único (MEGUI): Producto.empresaId está depreciado: ya no se muestra ni se filtra por empresa (la prop empresaIdPreseleccionada que aún pasan algunos formularios se ignora).
   // Se filtra solo por destino (compra / venta).
   const productosFiltradosPorUso = useMemo(() => {
-    if (uso === "compra") return productos.filter((p) => p.esParaCompras === true);
-    if (uso === "venta") return productos.filter((p) => p.esParaVentas === true);
-    return productos;
-  }, [productos, uso]);
+    const permitidos = idsPermitidos ? new Set([...idsPermitidos].map(Number)) : null;
+    const disponibles = permitidos ? productos.filter((p) => permitidos.has(Number(p.id))) : productos;
+    if (uso === "compra") return disponibles.filter((p) => p.esParaCompras === true);
+    if (uso === "venta") return disponibles.filter((p) => p.esParaVentas === true);
+    return disponibles;
+  }, [productos, uso, idsPermitidos]);
 
   // Extraer familias únicas desde los productos filtrados por destino y ordenarlas alfabéticamente
   const familiasUnicas = useMemo(() => {
@@ -315,10 +323,11 @@ const ProductoSelector = ({
     <div className="field">
       {/* Label */}
       <label className="block text-900 font-medium mb-2">
-        Producto (Gasto) {required && <span style={{ color: "red" }}>*</span>}
+        {label} {required && <span style={{ color: "red" }}>*</span>}
       </label>
 
-      {/* Botón selector */}
+      {/* Botón selector (con botón para quitar la selección si se pidió) */}
+      <div style={permitirLimpiar ? { display: "flex", gap: 4 } : undefined}>
       <Button
         type="button"
         icon="pi pi-search"
@@ -334,6 +343,7 @@ const ProductoSelector = ({
         style={{
           justifyContent: "flex-start",
           textAlign: "left",
+          ...(permitirLimpiar ? { flex: 1, minWidth: 0 } : {}),
         }}
       >
         {loading ? (
@@ -356,6 +366,17 @@ const ProductoSelector = ({
           <span style={{ color: "#999" }}>{placeholder}</span>
         )}
       </Button>
+      {permitirLimpiar && productoSeleccionado && (
+        <Button
+          type="button"
+          icon="pi pi-times"
+          className="p-button-outlined p-button-secondary"
+          onClick={() => onChange?.(null)}
+          disabled={disabled}
+          tooltip="Quitar el producto"
+        />
+      )}
+      </div>
 
       {/* Mensaje de error */}
       {error && errorMessage && (
