@@ -6,7 +6,7 @@ import { Button } from "primereact/button";
 import { Checkbox } from "primereact/checkbox";
 import { Tag } from "primereact/tag";
 import { getRecibosPlame4ta, getArchivosPlame4ta } from "../../api/recursosHumanos/plame4ta";
-import { formatearFecha } from "../../utils/utils";
+import { formatearFecha, etiquetaDocumentoIdentidad } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
 const formatearMonto = (valor) => Number(valor || 0).toLocaleString("es-PE", { style: "currency", currency: "PEN" });
@@ -30,7 +30,8 @@ const descargarTexto = (nombre, lineas) => {
 export default function Plame4taDialog({ visible, onHide, empresaId, mes, toast }) {
   const [recibos, setRecibos] = useState([]);
   const [seleccion, setSeleccion] = useState([]);
-  const [soloConRetencion, setSoloConRetencion] = useState(true);
+  // Por defecto se ven TODOS los recibos pagados en el mes: PLAME declara cada recibo, tenga o no retención. El filtro solo ayuda a revisar los retenidos.
+  const [soloConRetencion, setSoloConRetencion] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const anio = mes.getFullYear();
@@ -82,7 +83,8 @@ export default function Plame4taDialog({ visible, onHide, empresaId, mes, toast 
   return (
     <Dialog header={`PLAME 4ta categoría - ${String(numeroMes).padStart(2, "0")}/${anio}`} visible={visible} style={{ width: "90vw", maxWidth: 1100 }} onHide={onHide} modal>
       <p style={{ marginTop: 0 }}>
-        Recibos por honorarios pagados en el mes (PLAME los declara en el mes de pago). Marque los que desea enviar.
+        Todos los recibos por honorarios FISCALES emitidos en el mes, tengan o no retención y estén o no pagados. Solo cuenta la fecha de emisión: el archivo la declara también como fecha de pago (PLAME exige ambas).
+        Los importes en dólares se convierten a soles con el tipo de cambio del recibo (PLAME solo admite soles). Marque los que desea enviar.
       </p>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         <Checkbox inputId="soloRetencion" checked={soloConRetencion} onChange={(e) => setSoloConRetencion(e.checked)} />
@@ -101,11 +103,24 @@ export default function Plame4taDialog({ visible, onHide, empresaId, mes, toast 
       >
         <Column selectionMode="multiple" headerStyle={{ width: "3rem" }} />
         <Column header="Prestador" body={(r) => r.proveedor} />
-        <Column header="RUC" field="documentoProveedor" style={{ width: 120 }} />
+        <Column header="Documento" body={(r) => etiquetaDocumentoIdentidad(r.documentoProveedor)} style={{ width: 170 }} />
         <Column header="Recibo" field="comprobante" style={{ width: 130 }} />
-        <Column header="Emisión" body={(r) => formatearFecha(r.fechaEmision)} style={{ width: 110 }} />
-        <Column header="Pago" body={(r) => formatearFecha(r.fechaPago)} style={{ width: 110 }} />
-        <Column header="Monto" body={(r) => formatearMonto(r.montoTotal)} style={{ width: 120, textAlign: "right" }} />
+        <Column header="Fecha de emisión" body={(r) => formatearFecha(r.fechaEmision)} style={{ width: 130 }} />
+        <Column
+          header="Monto (soles)"
+          body={(r) => (
+            <div style={{ textAlign: "right" }}>
+              <div>{formatearMonto(r.montoTotal)}</div>
+              {r.tipoCambio && (
+                <div style={{ fontSize: "0.75rem", color: "#607d8b" }}>
+                  {r.monedaOriginal} {Number(r.montoOriginal).toLocaleString("es-PE", { minimumFractionDigits: 2 })} × T/C {r.tipoCambio}
+                </div>
+              )}
+            </div>
+          )}
+          style={{ width: 170, textAlign: "right" }}
+          headerStyle={{ textAlign: "right" }}
+        />
         <Column
           header="Retención 4ta"
           body={(r) => (r.conRetencion ? <Tag value={formatearMonto(r.montoRetencion)} severity="warning" /> : <Tag value="SIN RETENCION" severity="secondary" />)}

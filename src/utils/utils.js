@@ -735,3 +735,14 @@ export const getNaturalezaCuentaLabel = (value) => {
  * 
  * ════════════════════════════════════════════════════════════════════════════
  */
+
+/**
+ * Documento de identidad con su tipo, para distinguir de un vistazo si el proveedor se registró con RUC o con DNI: "RUC: 10100082697" / "DNI: 10008269".
+ * El tipo sale del largo del número (11 = RUC, 8 = DNI, la misma regla que usa PLAME); otro largo se muestra como "DOC".
+ */
+export const etiquetaDocumentoIdentidad = (numeroDocumento) => {
+  const numero = String(numeroDocumento || "").trim();
+  if (!numero) return "";
+  const tipo = numero.length === 11 ? "RUC" : numero.length === 8 ? "DNI" : "DOC";
+  return `${tipo}: ${numero}`;
+};

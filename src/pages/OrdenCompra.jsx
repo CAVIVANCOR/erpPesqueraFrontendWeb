@@ -58,7 +58,7 @@ import { getAllTipoMovEntregaRendir } from "../api/tipoMovEntregaRendir";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
 import ReemplazarProductoMasivoButton from "../components/common/ReemplazarProductoMasivoButton";
-import { getResponsiveFontSize, formatearFecha, formatearNumero } from "../utils/utils";
+import { getResponsiveFontSize, formatearFecha, formatearNumero, etiquetaDocumentoIdentidad } from "../utils/utils";
 import UnidadNegocioFilter from "../components/common/UnidadNegocioFilter";
 import { useUnidadNegocioFilter } from "../hooks/useUnidadNegocioFilter";
 import GenerarKardexDialog from "../components/common/kardex/GenerarKardexDialog";
@@ -2287,8 +2287,15 @@ export default function OrdenCompra({ ruta }) {
   ];
 
 
+  // Nombre y, debajo, el documento con su tipo (RUC: ... / DNI: ...): los recibos por honorarios pueden registrarse con cualquiera de los dos
   const proveedorNombre = (rowData) => {
-    return rowData.proveedor?.razonSocial || "";
+    const documento = etiquetaDocumentoIdentidad(rowData.proveedor?.numeroDocumento);
+    return (
+      <div>
+        <div>{rowData.proveedor?.razonSocial || ""}</div>
+        {documento && <div style={{ fontSize: "0.75rem", color: "#607d8b", fontWeight: 600 }}>{documento}</div>}
+      </div>
+    );
   };
 
   const requerimientoTemplate = (rowData) => {
@@ -2536,6 +2543,18 @@ export default function OrdenCompra({ ruta }) {
   // Prioridad: Detracción > Retención > Percepción
   // ========================================
   const impuestoTributarioTemplate = (rowData) => {
+    // Retención de renta de 4ta categoría (recibos por honorarios): es independiente de detracción, retención de IGV y percepción, por eso va aparte
+    const renta4ta =
+      rowData.aplicaImpuestoRenta && Number(rowData.montoImpuestoRenta) > 0 ? (
+        <Tag
+          value={`🧾 Renta 4ta ${Number(rowData.porcentajeImpuestoRenta || 0).toFixed(2)}% · ${rowData.moneda?.simbolo || ""} ${formatearNumero(rowData.montoImpuestoRenta, 2)}`}
+          severity="danger"
+          style={{ fontSize: "0.75rem" }}
+        />
+      ) : null;
+    if (renta4ta && !rowData.aplicaDetraccion && !rowData.aplicaRetencion && !rowData.aplicaPercepcion) {
+      return <div style={{ textAlign: "center" }}>{renta4ta}</div>;
+    }
     // Detracción (prioridad 1)
     if (rowData.aplicaDetraccion) {
       return (
@@ -3805,7 +3824,7 @@ export default function OrdenCompra({ ruta }) {
           body={impuestoTributarioTemplate}
           style={{ width: 120, textAlign: "center" }}
           bodyStyle={{ textAlign: "center" }}
-          tooltip="Impuestos Tributarios: Detracción, Retención o Percepción"
+          tooltip="Impuestos Tributarios: Detracción, Retención, Percepción o Renta de 4ta categoría"
         />
         {/* Centro de Costo */}
         <Column
