@@ -131,7 +131,8 @@ export default function ConsultaStockForm({
   const [filtroCustodia1, setFiltroCustodia1] = useState(false);
   const [filtroProducto1, setFiltroProducto1] = useState(null);
   const [busqueda1, setBusqueda1] = useState("");
-  const [soloConSaldo1, setSoloConSaldo1] = useState(false);
+  // Por defecto solo se muestra la mercaderia con saldo: es lo que se consulta casi siempre; el boton permite ver tambien los saldos en cero
+  const [soloConSaldo1, setSoloConSaldo1] = useState(true);
 
   // Filtros Tab 2 - Saldos Detallados
   const [filtroEmpresa2, setFiltroEmpresa2] = useState(
@@ -146,7 +147,8 @@ export default function ConsultaStockForm({
   const [filtroCalidad2, setFiltroCalidad2] = useState(null);
   const [filtroVence2, setFiltroVence2] = useState("TODOS");
   const [busqueda2, setBusqueda2] = useState("");
-  const [soloConSaldo2, setSoloConSaldo2] = useState(false);
+  // Por defecto solo se muestra la mercaderia con saldo: es lo que se consulta casi siempre; el boton permite ver tambien los saldos en cero
+  const [soloConSaldo2, setSoloConSaldo2] = useState(true);
 
   // Datos de las tablas
   const [saldosGenerales, setSaldosGenerales] = useState([]);
@@ -282,7 +284,7 @@ export default function ConsultaStockForm({
     setFiltroCustodia1(false);
     setFiltroProducto1(null);
     setBusqueda1("");
-    setSoloConSaldo1(false);
+    setSoloConSaldo1(true);
   };
 
   const limpiarFiltros2 = () => {
@@ -295,7 +297,7 @@ export default function ConsultaStockForm({
     setFiltroCalidad2(null);
     setFiltroVence2("TODOS");
     setBusqueda2("");
-    setSoloConSaldo2(false);
+    setSoloConSaldo2(true);
   };
 
   // Función para abrir el Kardex desde Saldos Generales
