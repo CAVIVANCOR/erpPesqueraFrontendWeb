@@ -1656,17 +1656,17 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
     const monedaPago = monedas.find(m => Number(m.id) === Number(monedaPagoId));
 
     return (
-      <Panel header="📋 Retención SUNAT" className="mb-3" toggleable collapsed={!retencionAbierta} onToggle={(e) => setRetencionAbierta(!e.value)}>
-        <div className="grid">
+      <Panel header="📋 Retención SUNAT" style={{ marginBottom: 12 }} toggleable collapsed={!retencionAbierta} onToggle={(e) => setRetencionAbierta(!e.value)}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px" }}>
           {completaElNeto && (
-            <div className="col-12">
+            <div style={{ flexBasis: "100%" }}>
               <div style={{ backgroundColor: '#fff3cd', padding: '0.75rem', borderRadius: '4px' }}>
                 <strong>Este cobro completa el neto.</strong> Solo queda pendiente la retención: ingrese el N° y la fecha del comprobante de retención que le entregó el cliente.
               </div>
             </div>
           )}
-          <div className="col-12">
-            <div className="field">
+          <div style={{ flexBasis: "100%" }}>
+            <div style={{ marginBottom: 8 }}>
               <BooleanToggleButton
                 value={aplicaRetencion}
                 onChange={setAplicaRetencion}
@@ -1679,25 +1679,25 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
 
           {aplicaRetencion && (
             <>
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="numeroDocumentoRetencion" className="font-bold">
-                    Número de Comprobante <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="numeroDocumentoRetencion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Número de Comprobante <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <InputText
                     id="numeroDocumentoRetencion"
                     value={numeroDocumentoRetencion}
                     onChange={(e) => setNumeroDocumentoRetencion(e.target.value)}
-                    className="w-full"
+                    style={{ width: "100%" }}
                     placeholder="Ingrese número de comprobante"
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="fechaEmisionRetencion" className="font-bold">
-                    Fecha de Emisión <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="fechaEmisionRetencion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Fecha de Emisión <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <Calendar
                     id="fechaEmisionRetencion"
@@ -1705,14 +1705,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     onChange={(e) => setFechaEmisionRetencion(e.value)}
                     dateFormat="dd/mm/yy"
                     showIcon
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="tipoRetencionId" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="tipoRetencionId" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Tipo de Retención
                   </label>
                   <Dropdown
@@ -1721,17 +1721,17 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     options={tiposRetencionOptions}
                     onChange={(e) => setTipoRetencionId(e.value)}
                     placeholder="Seleccione tipo de retención"
-                    className="w-full"
+                    style={{ width: "100%" }}
                     showClear
                     filter
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="tasaRetencion" className="font-bold">
-                    Tasa de Retención (%) <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="tasaRetencion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Tasa de Retención (%) <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <InputNumber
                     id="tasaRetencion"
@@ -1741,14 +1741,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     suffix=" %"
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="importeTotalRetencion" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="importeTotalRetencion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Importe Total
                   </label>
                   <InputNumber
@@ -1759,14 +1759,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     prefix={monedaPago?.simbolo ? `${monedaPago.simbolo} ` : ''}
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="importeRetenido" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="importeRetenido" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Importe Retenido
                   </label>
                   <InputNumber
@@ -1776,7 +1776,8 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     prefix={monedaPago?.simbolo ? `${monedaPago.simbolo} ` : ''}
-                    className="w-full"
+                    style={{ width: "100%" }}
+                    inputStyle={{ width: "100%" }}
                     disabled
                   />
                 </div>
@@ -1795,10 +1796,10 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
     const monedaPago = monedas.find(m => Number(m.id) === Number(monedaPagoId));
 
     return (
-      <Panel header="📋 Percepción SUNAT" className="mb-3" toggleable collapsed>
-        <div className="grid">
-          <div className="col-12">
-            <div className="field">
+      <Panel header="📋 Percepción SUNAT" style={{ marginBottom: 12 }} toggleable collapsed>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px" }}>
+          <div style={{ flexBasis: "100%" }}>
+            <div style={{ marginBottom: 8 }}>
               <BooleanToggleButton
                 value={aplicaPercepcion}
                 onChange={setAplicaPercepcion}
@@ -1811,25 +1812,25 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
 
           {aplicaPercepcion && (
             <>
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="numeroDocumentoPercepcion" className="font-bold">
-                    Número de Comprobante <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="numeroDocumentoPercepcion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Número de Comprobante <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <InputText
                     id="numeroDocumentoPercepcion"
                     value={numeroDocumentoPercepcion}
                     onChange={(e) => setNumeroDocumentoPercepcion(e.target.value)}
-                    className="w-full"
+                    style={{ width: "100%" }}
                     placeholder="Ingrese número de comprobante"
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="fechaEmisionPercepcion" className="font-bold">
-                    Fecha de Emisión <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="fechaEmisionPercepcion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Fecha de Emisión <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <Calendar
                     id="fechaEmisionPercepcion"
@@ -1837,14 +1838,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     onChange={(e) => setFechaEmisionPercepcion(e.value)}
                     dateFormat="dd/mm/yy"
                     showIcon
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="tipoPercepcionId" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="tipoPercepcionId" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Tipo de Percepción
                   </label>
                   <Dropdown
@@ -1853,17 +1854,17 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     options={tiposPercepcionOptions}
                     onChange={(e) => setTipoPercepcionId(e.value)}
                     placeholder="Seleccione tipo de percepción"
-                    className="w-full"
+                    style={{ width: "100%" }}
                     showClear
                     filter
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="tasaPercepcion" className="font-bold">
-                    Tasa de Percepción (%) <span className="text-red-500">*</span>
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="tasaPercepcion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
+                    Tasa de Percepción (%) <span style={{ color: "#e53935" }}>*</span>
                   </label>
                   <InputNumber
                     id="tasaPercepcion"
@@ -1873,14 +1874,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     suffix=" %"
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="importeTotalPercepcion" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="importeTotalPercepcion" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Importe Total
                   </label>
                   <InputNumber
@@ -1891,14 +1892,14 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     prefix={monedaPago?.simbolo ? `${monedaPago.simbolo} ` : ''}
-                    className="w-full"
+                    style={{ width: "100%" }}
                   />
                 </div>
               </div>
 
-              <div className="col-12 md:col-6">
-                <div className="field">
-                  <label htmlFor="importePercibido" className="font-bold">
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <div style={{ marginBottom: 8 }}>
+                  <label htmlFor="importePercibido" style={{ display: "block", fontWeight: 700, marginBottom: 4 }}>
                     Importe Percibido
                   </label>
                   <InputNumber
@@ -1908,7 +1909,8 @@ export default function PagarCuentaPorCobrarEspecializadoDialog({
                     minFractionDigits={2}
                     maxFractionDigits={2}
                     prefix={monedaPago?.simbolo ? `${monedaPago.simbolo} ` : ''}
-                    className="w-full"
+                    style={{ width: "100%" }}
+                    inputStyle={{ width: "100%" }}
                     disabled
                   />
                 </div>

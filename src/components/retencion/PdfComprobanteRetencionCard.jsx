@@ -24,8 +24,8 @@ import PDFDocumentManager from "../pdf/PDFDocumentManager";
  */
 const PdfComprobanteRetencionCard = ({ retencionId, control, errors, setValue, watch, getValues, defaultValues = {}, readOnly = false }) => {
   return (
-    <Panel header="📎 PDF del Comprobante de Retención (SUNAT)" className="mb-3">
-      <p className="mb-3 text-sm text-gray-600">
+    <Panel header="📎 PDF del Comprobante de Retención (SUNAT)" style={{ marginBottom: 12 }}>
+      <p style={{ margin: "0 0 12px", fontSize: "0.85rem", color: "#6c757d" }}>
         Adjunte el PDF que entrega SUNAT. Queda grabado en la retención y se copia a las demás retenciones del mismo comprobante.
       </p>
 

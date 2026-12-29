@@ -210,7 +210,7 @@ export default function TurnosAdicionalesDialog({ visible, trabajador, periodo, 
       </div>
 
       <div style={{ marginTop: 12 }}>
-        <label className="font-semibold">Observaciones (opcional)</label>
+        <label style={{ display: "block", fontWeight: 600, marginBottom: 4 }}>Observaciones (opcional)</label>
         <InputText value={observaciones} onChange={(e) => setObservaciones(e.target.value)} placeholder="Ej: cubrió el turno noche de su compañero" maxLength={250} style={{ width: "100%" }} />
         <small style={{ color: "#666" }}>Se guarda en los días que agregue ahora. Si necesita corregir un día, quítelo y vuelva a agregarlo.</small>
       </div>

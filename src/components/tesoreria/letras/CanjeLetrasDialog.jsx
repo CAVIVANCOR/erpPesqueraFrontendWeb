@@ -174,13 +174,13 @@ export default function CanjeLetrasDialog({ visible, onHide, onSuccess, toast, t
             text={`Se generaron ${resultado.letras.length} letra(s) por ${simbolo} ${formatearNumero(totalCanje, 2)} y las facturas quedaron canjeadas. La lista de letras ya está actualizada.`}
           />
           <h4>Letras generadas</h4>
-          <DataTable value={resultado.letras} size="small" stripedRows showGridlines className="mb-3">
+          <DataTable value={resultado.letras} size="small" stripedRows showGridlines style={{ marginBottom: 12 }}>
             <Column field="numeroDocumento" header="N° de letra" />
             <Column header="Vencimiento" body={(l) => fechaCorta(l.fechaVencimiento)} />
             <Column header={`Monto ${simbolo}`} body={(l) => <b>{formatearNumero(l.montoOriginal, 2)}</b>} style={{ textAlign: "right" }} />
           </DataTable>
           <h4>Facturas canjeadas</h4>
-          <DataTable value={resultado.documentosCanjeados} size="small" stripedRows showGridlines className="mb-3">
+          <DataTable value={resultado.documentosCanjeados} size="small" stripedRows showGridlines style={{ marginBottom: 12 }}>
             <Column field="numeroDocumento" header="Factura" />
             <Column header={`Canjeado por letras ${simbolo}`} body={(d) => <b>{formatearNumero(d.monto, 2)}</b>} style={{ textAlign: "right" }} />
             <Column

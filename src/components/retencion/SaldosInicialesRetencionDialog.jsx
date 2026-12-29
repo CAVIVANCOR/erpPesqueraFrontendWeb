@@ -84,7 +84,7 @@ export default function SaldosInicialesRetencionDialog({ visible, onHide, empres
       <Toast ref={toast} />
       {!resultado ? (
         <>
-          <div className="mb-3" style={{ background: "#e3f2fd", border: "1px solid #1565c0", borderRadius: 6, padding: "8px 12px" }}>
+          <div style={{ marginBottom: 12, background: "#e3f2fd", border: "1px solid #1565c0", borderRadius: 6, padding: "8px 12px" }}>
             <i className="pi pi-info-circle" style={{ marginRight: 6, color: "#1565c0" }} />
             Registre las facturas de periodos anteriores que <b>ya se pagaron al proveedor por el neto</b> y cuya retención sigue pendiente de pagar a SUNAT. Cada fila genera la retención y su
             asiento de apertura <b>DEBE 591101 / HABER 401141</b>. No se registra la compra, el IGV ni deuda con el proveedor.
@@ -150,7 +150,7 @@ export default function SaldosInicialesRetencionDialog({ visible, onHide, empres
         </>
       ) : (
         <>
-          <div className="mb-3" style={{ background: "#e8f5e9", border: "1px solid #2e7d32", borderRadius: 6, padding: "8px 12px" }}>
+          <div style={{ marginBottom: 12, background: "#e8f5e9", border: "1px solid #2e7d32", borderRadius: 6, padding: "8px 12px" }}>
             <i className="pi pi-check-circle" style={{ marginRight: 6, color: "#2e7d32" }} />
             Se registraron <b>{resultado.cantidad}</b> retención(es) por <b>S/ {dinero(resultado.total)}</b>. Ahora asígneles su comprobante de retención (N°, fecha y PDF) con <b>Asignar comprobante</b>.
           </div>
