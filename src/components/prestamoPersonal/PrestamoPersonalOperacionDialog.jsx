@@ -18,6 +18,7 @@ import { Tag } from "primereact/tag";
 import CuentaCorrienteSelector from "../common/CuentaCorrienteSelector";
 import TipoMovimientoSelector from "../common/TipoMovimientoSelector";
 import ConfirmacionPrestamoPersonalDialog from "./ConfirmacionPrestamoPersonalDialog";
+import AprobacionGerenteDialog from "../common/AprobacionGerenteDialog";
 import { getPrestamoPersonalPorId, desembolsarPrestamoPersonal, cobrarCuotasPrestamoPersonal, getDeudasParaCruce, getHonorariosParaCruce } from "../../api/recursosHumanos/prestamoPersonal";
 import { consultarTipoCambioSunat } from "../../api/consultaExterna";
 import { formatearFecha } from "../../utils/utils";
@@ -58,6 +59,8 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const [honorariosCruce, setHonorariosCruce] = useState([]);
   const [aviso, setAviso] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  // Cronograma mayor al plazo máximo: el servidor pide la clave del Gerente General; aquí se guarda su mensaje mientras se abre el diálogo de aprobación
+  const [aprobacionPlazo, setAprobacionPlazo] = useState(null);
   // Resultado de la operación: se muestra la pantalla de confirmación (movimientos y asientos) antes de cerrar y refrescar la lista
   const [resultadoOperacion, setResultadoOperacion] = useState(null);
 
@@ -109,10 +112,8 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
   const saldoSeleccion = useMemo(() => Math.round(cuotasSeleccionadas.reduce((s, c) => s + Number(c.saldoPendiente), 0) * 100) / 100, [cuotasSeleccionadas]);
   useEffect(() => setMonto(esDesembolso ? null : saldoSeleccion || null), [saldoSeleccion, esDesembolso]);
 
-  const guardar = async () => {
-    try {
-      setGuardando(true);
-      setAviso(null);
+  // Ejecuta la operación; lanza el error si falla (quien llama decide cómo mostrarlo). claveGerente solo se envía al aprobar un plazo mayor.
+  const ejecutar = async (claveGerente = null) => {
       const bancario = {
         cuentaCorrienteId: cuentaId,
         medioPagoId,
@@ -123,7 +124,7 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
         tipoCambio: esDolares ? tipoCambio : tipoCambio || 1,
       };
       const resultado = esDesembolso
-        ? await desembolsarPrestamoPersonal({ prestamoPersonalId, fechaDesembolso: fecha.toISOString(), ...bancario })
+        ? await desembolsarPrestamoPersonal({ prestamoPersonalId, fechaDesembolso: fecha.toISOString(), ...bancario, ...(claveGerente ? { claveGerente } : {}) })
         : await cobrarCuotasPrestamoPersonal({
             prestamoPersonalId,
             cuotaIds: cuotasSeleccionadas.map((c) => c.id),
@@ -135,11 +136,29 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
           });
       toast?.current?.show({ severity: "success", summary: "Operación registrada", detail: resultado.message, life: 6000 });
       setResultadoOperacion(resultado);
+  };
+
+  const guardar = async () => {
+    try {
+      setGuardando(true);
+      setAviso(null);
+      await ejecutar();
     } catch (error) {
+      // El servidor pide la aprobación del Gerente General (cronograma mayor al plazo máximo): se abre el diálogo con su foto y datos
+      if (esDesembolso && error.response?.data?.codigo === "ERR_CLAVE_GERENTE_REQUERIDA") {
+        setAprobacionPlazo(error.response.data.message);
+        return;
+      }
       setAviso(mensajeDeError(error, esDesembolso ? "No se pudo desembolsar el préstamo" : "No se pudo cobrar la cuota"));
     } finally {
       setGuardando(false);
     }
+  };
+
+  // La clave incorrecta lanza el error y el diálogo de aprobación lo muestra sin cerrarse; si es correcta, la operación queda registrada
+  const aprobarPlazo = async (clave) => {
+    await ejecutar(clave);
+    setAprobacionPlazo(null);
   };
 
   const bancoCompleto = !usaBanco || (cuentaId && medioPagoId && tipoMovimientoId);
@@ -265,6 +284,15 @@ export default function PrestamoPersonalOperacionDialog({ visible, modo, prestam
         <Button type="button" label={esDesembolso ? "Desembolsar" : "Registrar cobro"} icon="pi pi-check" severity="success" onClick={guardar} loading={guardando} disabled={!puedeGuardar} />
       </div>
     </Dialog>
+    <AprobacionGerenteDialog
+      visible={Boolean(aprobacionPlazo)}
+      empresaId={prestamo?.empresaId}
+      titulo="Aprobar plazo mayor al máximo"
+      textoConfirmar="Aprobar y desembolsar"
+      mensaje={`${aprobacionPlazo || ""} Con su clave el Gerente General autoriza este desembolso y queda constancia en la glosa del movimiento y del asiento.`}
+      onConfirmar={aprobarPlazo}
+      onHide={() => setAprobacionPlazo(null)}
+    />
     <ConfirmacionPrestamoPersonalDialog
       visible={Boolean(resultadoOperacion)}
       resultado={resultadoOperacion?.data}

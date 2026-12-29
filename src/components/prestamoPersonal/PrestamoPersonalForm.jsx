@@ -1,6 +1,7 @@
 // src/components/prestamoPersonal/PrestamoPersonalForm.jsx
 // Solicitud de préstamo al personal (sin interés): datos simples y cronograma de cuotas que se previsualiza antes de guardar.
-// Las políticas (plazo máximo e intervalo entre préstamos) las valida el servidor y sus mensajes se muestran tal cual.
+// Las políticas (intervalo entre préstamos) las valida el servidor y sus mensajes se muestran tal cual. Un cronograma mayor al plazo máximo se puede solicitar y aprobar:
+// la clave del Gerente General se pide al desembolsar en Tesorería.
 import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Dropdown } from "primereact/dropdown";
