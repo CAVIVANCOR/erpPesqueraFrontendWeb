@@ -10,7 +10,7 @@ import { Toast } from "primereact/toast";
 import { ProgressSpinner } from "primereact/progressspinner";
 import { obtenerPlanReversion, revertirOperacionCaja } from "../../../api/tesoreria/operaciones";
 import { formatearNumero } from "../../../utils/utils";
-import { BannerReversion, TarjetaCifra, BloqueColor, Cambio, CambioEstado, CajaMensajes, PasosReversion } from "./ComponentesReversion";
+import { BannerReversion, TarjetaCifra, BloqueColor, Cambio, CambioEstado, CajaMensajes, PasosReversion, FilaHorizontal, PieReversion, estiloCasilla } from "./ComponentesReversion";
 
 export const EVENTO_OPERACION_REVERTIDA = "operacionCajaRevertida";
 
@@ -86,16 +86,20 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
   };
 
   const footer = (
-    <div className="flex flex-wrap align-items-center justify-content-between gap-3">
-      <label className="flex align-items-center gap-2" style={{ cursor: plan?.puedeRevertir ? "pointer" : "not-allowed", opacity: plan?.puedeRevertir ? 1 : 0.5 }}>
-        <Checkbox inputId="entiendoReversion" checked={entiendo} onChange={(e) => setEntiendo(e.checked)} disabled={!plan?.puedeRevertir || ejecutando} />
-        <span>Entiendo lo que se eliminará y se restaurará, y quiero revertir esta operación</span>
-      </label>
-      <div className="flex gap-2">
-        <Button label="Mejor no" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
-        <Button label="Sí, revertir operación" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
-      </div>
-    </div>
+    <PieReversion
+      casilla={
+        <label style={estiloCasilla(plan?.puedeRevertir)}>
+          <Checkbox inputId="entiendoReversion" checked={entiendo} onChange={(e) => setEntiendo(e.checked)} disabled={!plan?.puedeRevertir || ejecutando} />
+          <span>Entiendo lo que se eliminará y se restaurará, y quiero revertir esta operación</span>
+        </label>
+      }
+      botones={
+        <>
+          <Button label="Mejor no" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
+          <Button label="Sí, revertir operación" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
+        </>
+      }
+    />
   );
 
   const nDeudas = plan ? plan.deudas.length + plan.impuestos.length : 0;
@@ -103,12 +107,12 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
   const bloqueado = Boolean(plan && plan.bloqueos.length > 0);
 
   const tablaCambios = (titulo, filas) => (
-    <DataTable value={filas} size="small" stripedRows showGridlines className="mb-2" header={<b>{titulo}</b>}>
+    <DataTable value={filas} size="small" stripedRows showGridlines style={{ marginBottom: 8 }} header={<b>{titulo}</b>}>
       <Column field="documento" header="Documento" />
       <Column field="tipo" header="Concepto" />
-      <Column header="Pagado" body={(d) => <Cambio antes={d.pagadoAntes} despues={d.pagadoDespues} />} />
-      <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} />} />
-      <Column header="Estado" body={(d) => <CambioEstado antes={nombreEstado(d.estadoAntes)} despues={nombreEstado(d.estadoDespues)} />} />
+      <Column header="Pagado" body={(d) => <Cambio antes={d.pagadoAntes} despues={d.pagadoDespues} />} align="right" alignHeader="right" />
+      <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} />} align="right" alignHeader="right" />
+      <Column header="Estado" body={(d) => <CambioEstado antes={nombreEstado(d.estadoAntes)} despues={nombreEstado(d.estadoDespues)} />} align="center" alignHeader="center" />
     </DataTable>
   );
 
@@ -119,19 +123,19 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
         visible={visible}
         onHide={ejecutando ? () => {} : onHide}
         header={`Revertir operación #${plan?.operacion?.correlativo ?? correlativo ?? ""}`}
-        style={{ width: "92vw", maxWidth: "1150px" }}
+        style={{ width: "95vw", maxWidth: "1250px" }}
         footer={footer}
         modal
         maximizable
       >
         {cargando && (
-          <div className="flex flex-column align-items-center p-5 gap-2">
-            <ProgressSpinner style={{ width: "46px", height: "46px" }} />
-            <span className="text-600">🔍 Revisando todo lo que tocó esta operación...</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, padding: 32 }}>
+            <ProgressSpinner style={{ width: "46px", height: "46px", margin: 0 }} />
+            <span style={{ color: "#607d8b" }}>🔍 Revisando todo lo que tocó esta operación...</span>
           </div>
         )}
 
-        {errorPlan && <Message severity="error" className="w-full" text={errorPlan} />}
+        {errorPlan && <Message severity="error" style={{ width: "100%" }} text={errorPlan} />}
 
         {plan && (
           <>
@@ -151,12 +155,12 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
               />
             )}
 
-            <div className="flex flex-wrap gap-2 mb-3">
+            <FilaHorizontal>
               <TarjetaCifra emoji="💸" cifra={plan.movimientos.length} etiqueta="movimientos de caja se eliminan" color="rojo" />
               <TarjetaCifra emoji="📒" cifra={plan.asientos.length} etiqueta="asientos contables se eliminan" color="rojo" />
               <TarjetaCifra emoji="♻️" cifra={nDeudas + plan.prestamos.length + plan.asignaciones.length} etiqueta="deudas, impuestos o préstamos se restauran" color="verde" />
               <TarjetaCifra emoji="🏦" cifra={plan.cuentas.length} etiqueta="cuentas con saldo recalculado" color="azul" />
-            </div>
+            </FilaHorizontal>
 
             <PasosReversion
               pasos={[
@@ -178,13 +182,13 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
                 <Column field="id" header="Mov." style={{ width: "5rem" }} />
                 <Column field="tipo" header="Tipo" body={(m) => <Tag value={m.tipo} severity="danger" />} />
                 <Column field="empresa" header="Empresa" />
-                <Column header="Monto" body={(m) => <b>{m.simbolo} {formatearNumero(m.monto, 2)}</b>} style={{ textAlign: "right" }} />
+                <Column header="Monto" body={(m) => <b>{m.simbolo} {formatearNumero(m.monto, 2)}</b>} align="right" alignHeader="right" style={{ width: "10rem" }} />
                 <Column field="descripcion" header="Descripción" />
               </DataTable>
               {plan.asientos.length > 0 && (
-                <div className="mt-3">
+                <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
                   <b>📒 Asientos contables:</b>
-                  <div className="flex flex-wrap gap-2 mt-2">
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {plan.asientos.map((a) => (
                       <Tag key={a.numeroAsiento} value={a.numeroAsiento} severity="danger" icon="pi pi-book" />
                     ))}
@@ -198,18 +202,18 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
                 {plan.deudas.length > 0 && tablaCambios("🧾 Deudas", plan.deudas)}
                 {plan.impuestos.length > 0 && tablaCambios("🏛️ Impuestos (detracción, retención, percepción)", plan.impuestos)}
                 {plan.prestamos.length > 0 && (
-                  <div className="flex flex-column gap-2 mb-2">
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 8 }}>
                     {plan.prestamos.map((p) => (
-                      <div key={String(p.id)} className="p-2 border-round surface-0" style={{ border: "1px solid #c8e6c9" }}>
+                      <div key={String(p.id)} style={{ padding: 8, borderRadius: 6, background: "#fff", border: "1px solid #c8e6c9" }}>
                         🤝 <b>{p.etiqueta || "Préstamo"} {p.numeroPrestamo}:</b> {p.accion}
                       </div>
                     ))}
                   </div>
                 )}
                 {plan.asignaciones.length > 0 && (
-                  <div className="flex flex-column gap-2">
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {plan.asignaciones.map((a) => (
-                      <div key={String(a.id)} className="p-2 border-round surface-0" style={{ border: "1px solid #c8e6c9" }}>
+                      <div key={String(a.id)} style={{ padding: 8, borderRadius: 6, background: "#fff", border: "1px solid #c8e6c9" }}>
                         📦 <b>Asignación #{a.id}</b> ({formatearNumero(a.monto, 2)}) vuelve a "por entregar"
                       </div>
                     ))}
@@ -222,8 +226,8 @@ const RevertirOperacionDialog = ({ visible, onHide, movimientoId = null, empresa
               <BloqueColor emoji="🏦" titulo="SALDOS DE LAS CUENTAS" descripcion="Los saldos bancarios se corrigen y se recalculan los registros posteriores." color="azul">
                 <DataTable value={plan.cuentas} size="small" stripedRows showGridlines>
                   <Column field="cuenta" header="Cuenta" />
-                  <Column header="Saldo" body={(c) => <Cambio antes={c.saldoAntes} despues={c.saldoDespues} simbolo={c.simbolo} />} />
-                  <Column header="Registros posteriores a recalcular" body={(c) => <Tag value={c.posteriores} severity="info" />} style={{ textAlign: "center" }} />
+                  <Column header="Saldo" body={(c) => <Cambio antes={c.saldoAntes} despues={c.saldoDespues} simbolo={c.simbolo} />} align="right" alignHeader="right" />
+                  <Column header="Registros posteriores a recalcular" body={(c) => <Tag value={c.posteriores} severity="info" />} align="center" alignHeader="center" style={{ width: "16rem" }} />
                 </DataTable>
               </BloqueColor>
             )}

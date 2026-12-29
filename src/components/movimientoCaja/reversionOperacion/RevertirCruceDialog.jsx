@@ -17,7 +17,7 @@ import { getPlanReversionCruce, revertirCobroCruceSueldo } from "../../../api/re
 import { mensajeDeError } from "../../../utils/mensajeError";
 import { formatearNumero, formatearFecha } from "../../../utils/utils";
 import { EVENTO_OPERACION_REVERTIDA } from "./RevertirOperacionDialog";
-import { BannerReversion, TarjetaCifra, BloqueColor, Cambio, CajaMensajes, PasosReversion } from "./ComponentesReversion";
+import { BannerReversion, TarjetaCifra, BloqueColor, Cambio, CajaMensajes, PasosReversion, FilaHorizontal, PieReversion, estiloCasilla } from "./ComponentesReversion";
 
 const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
   const toast = useRef(null);
@@ -70,16 +70,20 @@ const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
   };
 
   const footer = (
-    <div className="flex flex-wrap align-items-center justify-content-between gap-3">
-      <label className="flex align-items-center gap-2" style={{ cursor: plan?.puedeRevertir ? "pointer" : "not-allowed", opacity: plan?.puedeRevertir ? 1 : 0.5 }}>
-        <Checkbox inputId="entiendoCruce" checked={entiendo} onChange={(e) => setEntiendo(e.checked)} disabled={!plan?.puedeRevertir || ejecutando} />
-        <span>Entiendo lo que se eliminará y se restaurará, y quiero revertir este cobro</span>
-      </label>
-      <div className="flex gap-2">
-        <Button label="Mejor no" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
-        <Button label="Sí, revertir cobro" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
-      </div>
-    </div>
+    <PieReversion
+      casilla={
+        <label style={estiloCasilla(plan?.puedeRevertir)}>
+          <Checkbox inputId="entiendoCruce" checked={entiendo} onChange={(e) => setEntiendo(e.checked)} disabled={!plan?.puedeRevertir || ejecutando} />
+          <span>Entiendo lo que se eliminará y se restaurará, y quiero revertir este cobro</span>
+        </label>
+      }
+      botones={
+        <>
+          <Button label="Mejor no" icon="pi pi-times" severity="secondary" onClick={onHide} disabled={ejecutando} />
+          <Button label="Sí, revertir cobro" icon="pi pi-undo" severity="danger" onClick={revertir} disabled={!puedeEjecutar} loading={ejecutando} />
+        </>
+      }
+    />
   );
 
   return (
@@ -89,18 +93,18 @@ const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
         visible={visible}
         onHide={ejecutando ? () => {} : onHide}
         header={plan ? `Revertir cobro por cruce · ${plan.prestamo}` : "Revertir cobro por cruce"}
-        style={{ width: "92vw", maxWidth: "1050px" }}
+        style={{ width: "95vw", maxWidth: "1200px" }}
         footer={footer}
         modal
         maximizable
       >
         {cargando && (
-          <div className="flex flex-column align-items-center p-5 gap-2">
-            <ProgressSpinner style={{ width: "46px", height: "46px" }} />
-            <span className="text-600">🔍 Revisando el cobro y su asiento...</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, padding: 32 }}>
+            <ProgressSpinner style={{ width: "46px", height: "46px", margin: 0 }} />
+            <span style={{ color: "#607d8b" }}>🔍 Revisando el cobro y su asiento...</span>
           </div>
         )}
-        {errorPlan && <Message severity="error" className="w-full" text={errorPlan} />}
+        {errorPlan && <Message severity="error" style={{ width: "100%" }} text={errorPlan} />}
 
         {plan && (
           <>
@@ -114,12 +118,12 @@ const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
               <CajaMensajes emoji="🚧" titulo="Qué lo impide" color="rojo" mensajes={plan.bloqueos} pie="Resuelva lo indicado y vuelva a intentarlo." />
             )}
 
-            <div className="flex flex-wrap gap-2 mb-3">
+            <FilaHorizontal>
               <TarjetaCifra emoji="🧾" cifra={plan.cuotas.length} etiqueta="cobro(s) de cuota se eliminan" color="rojo" />
               <TarjetaCifra emoji="📒" cifra={plan.asiento ? 1 : 0} etiqueta="asiento contable se elimina" color="rojo" />
               <TarjetaCifra emoji="🔁" cifra={plan.cuotas.length} etiqueta="cuota(s) vuelven a deberse" color="verde" />
               <TarjetaCifra emoji={esHonorarios ? "📄" : "💼"} cifra={esHonorarios ? plan.recibos.length : plan.deudas.length} etiqueta={esHonorarios ? "recibo(s) por honorarios se restauran" : "deuda(s) de sueldos se restauran"} color="verde" />
-            </div>
+            </FilaHorizontal>
 
             <PasosReversion
               pasos={[
@@ -134,9 +138,9 @@ const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
                 <DataTable value={[plan.asiento]} size="small" stripedRows showGridlines header={<b>📒 Asiento del cruce</b>}>
                   <Column field="numeroAsiento" header="Asiento" style={{ width: "10rem", fontWeight: "bold" }} />
                   <Column field="glosa" header="Glosa" />
-                  <Column header="Debe" body={(a) => `${simbolo} ${formatearNumero(a.totalDebe, 2)}`} style={{ textAlign: "right", width: "9rem" }} />
-                  <Column header="Haber" body={(a) => `${simbolo} ${formatearNumero(a.totalHaber, 2)}`} style={{ textAlign: "right", width: "9rem" }} />
-                  <Column header="Estado" body={(a) => <Tag value={a.estado} severity={a.estado === "PENDIENTE" ? "warning" : "danger"} />} style={{ width: "8rem" }} />
+                  <Column header="Debe" body={(a) => `${simbolo} ${formatearNumero(a.totalDebe, 2)}`} align="right" alignHeader="right" style={{ width: "9rem" }} />
+                  <Column header="Haber" body={(a) => `${simbolo} ${formatearNumero(a.totalHaber, 2)}`} align="right" alignHeader="right" style={{ width: "9rem" }} />
+                  <Column header="Estado" body={(a) => <Tag value={a.estado} severity={a.estado === "PENDIENTE" ? "warning" : "danger"} />} align="center" alignHeader="center" style={{ width: "8rem" }} />
                 </DataTable>
               ) : (
                 <span>Este cobro no tiene asiento asociado.</span>
@@ -144,23 +148,23 @@ const RevertirCruceDialog = ({ visible, onHide, cobroId, onRevertida }) => {
             </BloqueColor>
 
             <BloqueColor emoji="♻️" titulo="SE RESTAURARÁ" descripcion="Todo vuelve a como estaba antes del cobro." color="verde">
-              <DataTable value={plan.cuotas} size="small" stripedRows showGridlines className="mb-2" header={<b>📅 Cuotas del préstamo</b>}>
+              <DataTable value={plan.cuotas} size="small" stripedRows showGridlines style={{ marginBottom: 8 }} header={<b>📅 Cuotas del préstamo</b>}>
                 <Column header="Cuota" body={(c) => <b>Cuota {c.numeroCuota}</b>} />
-                <Column header="Cobro que se anula" body={(c) => <Tag value={`${simbolo} ${formatearNumero(c.monto, 2)}`} severity="danger" />} style={{ textAlign: "right" }} />
-                <Column header="Saldo de la cuota" body={(c) => <Cambio antes={c.saldoAntes} despues={c.saldoDespues} simbolo={simbolo} />} style={{ textAlign: "right" }} />
+                <Column header="Cobro que se anula" body={(c) => <Tag value={`${simbolo} ${formatearNumero(c.monto, 2)}`} severity="danger" />} align="right" alignHeader="right"  />
+                <Column header="Saldo de la cuota" body={(c) => <Cambio antes={c.saldoAntes} despues={c.saldoDespues} simbolo={simbolo} />} align="right" alignHeader="right" />
               </DataTable>
               {plan.deudas.length > 0 && (
-                <DataTable value={plan.deudas} size="small" stripedRows showGridlines className="mb-2" header={<b>💼 Deudas del trabajador</b>}>
+                <DataTable value={plan.deudas} size="small" stripedRows showGridlines style={{ marginBottom: 8 }} header={<b>💼 Deudas del trabajador</b>}>
                   <Column field="tipo" header="Deuda" />
-                  <Column header="Importe cruzado" body={(d) => `${simbolo} ${formatearNumero(d.monto, 2)}`} style={{ textAlign: "right" }} />
-                  <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} simbolo={simbolo} />} style={{ textAlign: "right" }} />
+                  <Column header="Importe cruzado" body={(d) => `${simbolo} ${formatearNumero(d.monto, 2)}`} align="right" alignHeader="right" />
+                  <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} simbolo={simbolo} />} align="right" alignHeader="right" />
                 </DataTable>
               )}
               {plan.recibos.length > 0 && (
                 <DataTable value={plan.recibos} size="small" stripedRows showGridlines header={<b>📄 Recibos por honorarios</b>}>
                   <Column field="documento" header="Recibo" />
-                  <Column header="Importe cruzado" body={(d) => `${simbolo} ${formatearNumero(d.monto, 2)}`} style={{ textAlign: "right" }} />
-                  <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} simbolo={simbolo} />} style={{ textAlign: "right" }} />
+                  <Column header="Importe cruzado" body={(d) => `${simbolo} ${formatearNumero(d.monto, 2)}`} align="right" alignHeader="right" />
+                  <Column header="Saldo pendiente" body={(d) => <Cambio antes={d.saldoAntes} despues={d.saldoDespues} simbolo={simbolo} />} align="right" alignHeader="right" />
                 </DataTable>
               )}
             </BloqueColor>

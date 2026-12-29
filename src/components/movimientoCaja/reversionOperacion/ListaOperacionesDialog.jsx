@@ -101,11 +101,11 @@ const ListaOperacionesDialog = ({ visible, onHide, empresaIdInicial = null }) =>
   const hayFiltros = Object.values(filtros).some((f) => f.value);
 
   const encabezadoTabla = (
-    <div className="flex flex-wrap align-items-center justify-content-between gap-2">
-      <div className="flex align-items-center gap-2">
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <i className="pi pi-history" />
         <b>{lista.length}</b> operación(es)
-        {hayFiltros && <span className="text-500">de {operaciones.length}</span>}
+        {hayFiltros && <span style={{ color: "#78909c" }}>de {operaciones.length}</span>}
         {totalesPorMoneda.map(([simbolo, total]) => (
           <Tag key={simbolo} value={`${simbolo} ${formatearNumero(total, 2)}`} severity="info" />
         ))}
@@ -146,7 +146,7 @@ const ListaOperacionesDialog = ({ visible, onHide, empresaIdInicial = null }) =>
         visible={visible}
         onHide={onHide}
         header={
-          <div className="flex align-items-center gap-2">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <i className="pi pi-undo" style={{ color: "#c62828" }} />
             <span>Revertir operación</span>
           </div>
@@ -156,7 +156,7 @@ const ListaOperacionesDialog = ({ visible, onHide, empresaIdInicial = null }) =>
         maximizable
       >
         {/* Una sola barra: empresa, fechas y texto; los demás filtros están en la cabecera de la tabla */}
-        <div className="flex flex-wrap align-items-center gap-2 mb-3 p-2 surface-100 border-round">
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 12, padding: 8, background: "#f1f3f5", borderRadius: 8 }}>
           <EmpresaSelector empresaId={empresaId} onEmpresaChange={(id) => setEmpresaId(id)} permitirLimpiar />
           <Calendar
             value={rango}
@@ -229,9 +229,11 @@ const ListaOperacionesDialog = ({ visible, onHide, empresaIdInicial = null }) =>
             header="Monto"
             sortable
             body={(o) => <b>{o.simbolo} {formatearNumero(o.monto, 2)}</b>}
-            style={{ width: "9rem", textAlign: "right" }}
+            align="right"
+            alignHeader="right"
+            style={{ width: "9rem" }}
           />
-          <Column field="movimientos" header="Mov." sortable style={{ width: "5rem", textAlign: "center" }} />
+          <Column field="movimientos" header="Mov." sortable align="center" alignHeader="center" style={{ width: "5rem" }} />
           <Column
             header="Acciones"
             style={{ width: "8.5rem" }}
