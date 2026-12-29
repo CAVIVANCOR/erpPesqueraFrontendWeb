@@ -64,10 +64,13 @@ export default function Plame4taDialog({ visible, onHide, empresaId, mes, toast 
   const generar = async () => {
     try {
       setLoading(true);
-      const { nombreBase, ps4, cuarta } = await getArchivosPlame4ta(empresaId, anio, numeroMes, seleccion.map((r) => r.cuentaPorPagarId));
+      const { nombreBase, ps4, cuarta, avisos = [] } = await getArchivosPlame4ta(empresaId, anio, numeroMes, seleccion.map((r) => r.cuentaPorPagarId));
       descargarTexto(`${nombreBase}.ps4`, ps4);
       descargarTexto(`${nombreBase}.4ta`, cuarta);
       toast.current?.show({ severity: "success", summary: "Éxito", detail: `Archivos generados: ${ps4.length} prestadores y ${cuarta.length} comprobantes`, life: 4000 });
+      if (avisos.length > 0) {
+        toast.current?.show({ severity: "warn", summary: `Revise ${avisos.length} prestador(es)`, detail: avisos.join(" "), life: 20000 });
+      }
       onHide();
     } catch (error) {
       mostrarError(error, "No se pudieron generar los archivos de PLAME de 4ta categoría");

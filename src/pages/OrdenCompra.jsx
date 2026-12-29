@@ -11,6 +11,7 @@ import { Dropdown } from "primereact/dropdown";
 import { MultiSelect } from "primereact/multiselect";
 import { OverlayPanel } from "primereact/overlaypanel";
 import { Calendar } from "primereact/calendar";
+import Plame4taDialog from "../components/planilla/Plame4taDialog";
 import { Tag } from "primereact/tag";
 import { Menu } from 'primereact/menu';
 import { InputText } from "primereact/inputtext";
@@ -173,6 +174,10 @@ export default function OrdenCompra({ ruta }) {
   const [centroCostoSeleccionado, setCentroCostoSeleccionado] = useState(null);
   const [activoSeleccionado, setActivoSeleccionado] = useState(null); // ⭐ AGREGADO: Filtro por activo afecto
   const [periodoSeleccionado, setPeriodoSeleccionado] = useState(null);
+  // PLAME renta 4ta categoría: mes en que se PAGARON los recibos por honorarios (no el mes de la compra) y ventana con la lista de recibos
+  const [plame4taMesVisible, setPlame4taMesVisible] = useState(false);
+  const [plame4taVisible, setPlame4taVisible] = useState(false);
+  const [plame4taMes, setPlame4taMes] = useState(new Date());
   const [showKardexDialog, setShowKardexDialog] = useState(false);
   // Al regenerar: lo elegido al generar el movimiento actual (almacén, direcciones, concepto, guía...) para que el diálogo lo muestre ya lleno
   const [kardexDatosIniciales, setKardexDatosIniciales] = useState(null);
@@ -2207,6 +2212,13 @@ export default function OrdenCompra({ ruta }) {
     );
   };
 
+  // El archivo de PLAME 4ta se arma por el mes en que se pagaron los recibos: se propone el mes del periodo elegido y se puede cambiar
+  const abrirPlame4ta = () => {
+    const periodo = periodosContables.find((p) => Number(p.id) === Number(periodoSeleccionado));
+    setPlame4taMes(periodo?.anio && periodo?.mes ? new Date(Number(periodo.anio), Number(periodo.mes) - 1, 1) : new Date());
+    setPlame4taMesVisible(true);
+  };
+
   const menuExportItems = [
     {
       label: 'Formato SUNAT 8.1 (TXT)',
@@ -2222,6 +2234,12 @@ export default function OrdenCompra({ ruta }) {
       label: 'PDF Registro Compras',
       icon: 'pi pi-file-pdf',
       command: () => handleExportar('pdf')
+    },
+    { separator: true },
+    {
+      label: 'PLAME 4ta: recibos por honorarios (.ps4 y .4ta)',
+      icon: 'pi pi-list-check',
+      command: abrirPlame4ta
     },
     { separator: true },
     {
@@ -2837,6 +2855,38 @@ export default function OrdenCompra({ ruta }) {
     <div className="p-fluid">
       <Toast ref={toast} />
       <Menu model={menuExportItems} popup ref={menuExport} />
+
+      <Dialog
+        header="PLAME renta de 4ta categoría - recibos por honorarios"
+        visible={plame4taMesVisible}
+        style={{ width: "min(560px, 96vw)" }}
+        modal
+        onHide={() => setPlame4taMesVisible(false)}
+      >
+        <div style={{ background: "#edf2ff", border: "1px solid #bac8ff", borderRadius: 8, padding: "10px 14px", marginBottom: 14, color: "#364fc7", fontSize: 13 }}>
+          <strong>¿Qué se genera?</strong> Los archivos de importación del PDT PLAME (formulario 0601) con los <b>recibos por honorarios</b> registrados en Compras:
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18, lineHeight: 1.5 }}>
+            <li><b>.ps4</b>: los datos de cada prestador (tipo y número de documento, apellidos y nombres).</li>
+            <li><b>.4ta</b>: el detalle de cada comprobante (serie, número, monto, fecha de emisión y de pago, y si tuvo retención de 4ta categoría).</li>
+            <li>PLAME declara el recibo en el mes en que se <b>paga</b>, no en el mes de la compra: elija el <b>mes de pago</b>.</li>
+            <li>En la siguiente ventana marque los recibos que desea incluir.</li>
+          </ul>
+        </div>
+        <label style={{ fontWeight: "bold", display: "block", marginBottom: 5 }}>Mes de pago de los recibos (periodo del PLAME)</label>
+        <Calendar value={plame4taMes} onChange={(e) => e.value && setPlame4taMes(e.value)} view="month" dateFormat="mm/yy" showIcon style={{ width: "100%" }} />
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
+          <Button type="button" label="Cancelar" icon="pi pi-times" className="p-button-text" onClick={() => setPlame4taMesVisible(false)} />
+          <Button
+            type="button"
+            label="Ver recibos y generar archivos"
+            icon="pi pi-list-check"
+            severity="info"
+            disabled={!plame4taMes}
+            onClick={() => { setPlame4taMesVisible(false); setPlame4taVisible(true); }}
+          />
+        </div>
+      </Dialog>
+      <Plame4taDialog visible={plame4taVisible} onHide={() => setPlame4taVisible(false)} empresaId={empresaIdSelector} mes={plame4taMes || new Date()} toast={toast} />
 
       <Dialog
         header="Documentos que no saldrán en el Registro de Compras"
