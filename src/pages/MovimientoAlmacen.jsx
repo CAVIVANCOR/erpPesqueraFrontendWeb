@@ -25,6 +25,7 @@ import {
   reactivarDocumentoAlmacen,
 } from "../api/movimientoAlmacen";
 import { generarKardex, regenerarKardexSAP } from "../api/generarKardex";
+import RegenerarKardexMasivoDialog from "../components/movimientoAlmacen/RegenerarKardexMasivoDialog";
 import { getEmpresas } from "../api/empresa";
 import { getTiposDocumento } from "../api/tipoDocumento";
 import { getEntidadesComerciales } from "../api/entidadComercial";
@@ -95,6 +96,7 @@ export default function MovimientoAlmacen({ ruta }) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [toDelete, setToDelete] = useState(null);
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState(null);
+  const [showRegenerarKardex, setShowRegenerarKardex] = useState(false);
   const [empresaIdSelector, setEmpresaIdSelector] = useState(null);
   const [entidadComercialSeleccionada, setEntidadComercialSeleccionada] =
     useState(null);
@@ -737,6 +739,7 @@ export default function MovimientoAlmacen({ ruta }) {
   return (
     <div className="p-fluid">
       <Toast ref={toast} />
+      <RegenerarKardexMasivoDialog visible={showRegenerarKardex} onHide={() => setShowRegenerarKardex(false)} empresaId={empresaIdSelector} toast={toast} onGuardado={cargarDatos} />
       <ConfirmDialog
         visible={showConfirm}
         onHide={() => setShowConfirm(false)}
@@ -826,6 +829,19 @@ export default function MovimientoAlmacen({ ruta }) {
                   disabled={!permisos.puedeEditar || loading}
                   onExito={cargarDatos}
                   label="Reemplazar prod."
+                />
+              </div>
+              <div style={{ flex: 1 }}>
+                <Button
+                  label="Regenerar Kardex"
+                  icon="pi pi-sync"
+                  className="p-button-danger"
+                  severity="danger"
+                  outlined
+                  onClick={() => setShowRegenerarKardex(true)}
+                  disabled={loading || !empresaIdSelector || !permisos.puedeEditar}
+                  tooltip="Regenera todo el kardex y los saldos de la empresa a partir de los movimientos de almacén (primero una prueba que no guarda nada)"
+                  tooltipOptions={{ position: "bottom" }}
                 />
               </div>
               <div style={{ flex: 1 }}>

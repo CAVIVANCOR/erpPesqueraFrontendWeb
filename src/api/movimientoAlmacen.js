@@ -148,3 +148,18 @@ export async function eliminarAsientoContable(documentoId, asientoId) {
   const res = await axios.delete(`${API_URL}/${documentoId}/asiento/${asientoId}`, { headers: getAuthHeaders() });
   return res.data;
 }
+
+/**
+ * Regeneración masiva del kardex y los saldos a partir de los movimientos (proceso en segundo plano).
+ * Body: { empresaId, guardar, confirmar }. guardar = false es una PRUEBA que no guarda nada.
+ */
+export async function iniciarRegeneracionKardexMasiva(datos) {
+  const res = await axios.post(`${API_URL}/regenerar-kardex/iniciar`, datos, { headers: getAuthHeaders() });
+  return res.data;
+}
+
+/** Avance y, al terminar, informe de la regeneración masiva. */
+export async function getEstadoRegeneracionKardexMasiva(jobId) {
+  const res = await axios.get(`${API_URL}/regenerar-kardex/estado/${jobId}`, { headers: getAuthHeaders() });
+  return res.data;
+}
