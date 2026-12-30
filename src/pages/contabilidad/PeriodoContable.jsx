@@ -11,6 +11,7 @@ import { InputText } from "primereact/inputtext";
 import { Dropdown } from "primereact/dropdown";
 import { Tag } from "primereact/tag";
 import PeriodoContableForm from "../../components/contabilidad/PeriodoContableForm";
+import CierreEjercicioDialog from "../../components/contabilidad/CierreEjercicioDialog";
 import {
   getPeriodosContables,
   getPeriodoContableById,
@@ -43,6 +44,7 @@ export default function PeriodoContable({ ruta }) {
   const [itemsFiltrados, setItemsFiltrados] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
+  const [showCierre, setShowCierre] = useState(false);
   const [selected, setSelected] = useState(null);
   const [isEdit, setIsEdit] = useState(false);
   const [confirmState, setConfirmState] = useState({
@@ -455,6 +457,7 @@ export default function PeriodoContable({ ruta }) {
   return (
     <div className="p-m-4">
       <Toast ref={toast} />
+      <CierreEjercicioDialog visible={showCierre} onHide={() => setShowCierre(false)} empresaId={empresaFilter} toast={toast} />
       <ConfirmDialog
         visible={confirmState.visible}
         onHide={() => setConfirmState({ visible: false, row: null })}
@@ -570,6 +573,18 @@ export default function PeriodoContable({ ruta }) {
                   tooltip="Nuevo Período Contable"
                   outlined
                   onClick={onNew}
+                />
+              </div>
+              <div style={{ flex: 0.7 }}>
+                <Button
+                  label="Cierre del ejercicio"
+                  icon="pi pi-lock"
+                  className="p-button-warning"
+                  size="small"
+                  outlined
+                  disabled={!permisos.puedeCrear || !empresaFilter}
+                  tooltip="Genera el asiento de cierre (6, 7, 8 y 9 contra la 89) y la apertura del año siguiente"
+                  onClick={() => setShowCierre(true)}
                 />
               </div>
               <div style={{ flex: 0.5 }}>
