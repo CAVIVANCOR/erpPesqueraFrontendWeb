@@ -139,6 +139,7 @@ import PeriodoContable from "../../pages/contabilidad/PeriodoContable";
 import AsientoContable from "../../pages/contabilidad/AsientoContable";
 import ConciliacionRelacionadas from "../../pages/contabilidad/ConciliacionRelacionadas";
 import LiquidacionImpuestos from "../../pages/contabilidad/LiquidacionImpuestos";
+import ParteProduccion from "../../pages/ParteProduccion";
 import DiarioContable from "../../pages/contabilidad/DiarioContable";
 import MayorContable from "../../pages/contabilidad/MayorContable";
 import BalanceComprobacion from "../../pages/contabilidad/BalanceComprobacion";
@@ -457,6 +458,10 @@ export default function BaseLayout({ children, onLogout }) {
     movimientoAlmacen: {
       label: "Movimientos Almacén",
       componente: <MovimientoAlmacen ruta="movimientoAlmacen" />,
+    },
+    "parte-produccion": {
+      label: "Parte de Producción",
+      componente: <ParteProduccion ruta="parte-produccion" />,
     },
     kardexAlmacen: {
       label: "Kardex Almacén",

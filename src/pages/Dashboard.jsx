@@ -345,6 +345,12 @@ export default function Dashboard() {
           tab: "operaciones",
         },
         {
+          label: "Parte de Producción",
+          key: "parte-produccion",
+          icon: "pi-cog",
+          tab: "operaciones",
+        },
+        {
           label: "Conceptos Movimientos",
           key: "conceptoMovAlmacen",
           icon: "pi-tags",
