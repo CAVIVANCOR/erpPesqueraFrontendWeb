@@ -531,7 +531,7 @@ export default function DetalleDialog({
                   onValueChange={(e) => handleChange("valorUnitarioSinIGV", e.value)}
                   mode="decimal"
                   minFractionDigits={2}
-                  maxFractionDigits={6}
+                  maxFractionDigits={8}
                   min={esLineaAnticipo ? -999999999 : 0}
                   prefix={codigoMoneda ? `${codigoMoneda} ` : ""}
                   disabled={saving || !puedeEditarDetalles}
@@ -553,7 +553,7 @@ export default function DetalleDialog({
                     onValueChange={(e) => handleChange("precioUnitarioConIGV", e.value)}
                     mode="decimal"
                     minFractionDigits={2}
-                    maxFractionDigits={6}
+                    maxFractionDigits={8}
                     min={0}
                     prefix={codigoMoneda ? `${codigoMoneda} ` : ""}
                     disabled={saving || !puedeEditarDetalles}

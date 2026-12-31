@@ -113,7 +113,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         setLineas(p.detalles.map((d) => ({
           clave: nuevaClave(), seccion: d.seccion, origen: d.origen, saldoDetProductoClienteId: d.saldoDetProductoClienteId, detalleOrdenCompraId: d.detalleOrdenCompraId,
           producto: d.producto, proveedor: d.proveedor, proveedorId: d.proveedorId, almacenOrigen: d.almacenOrigen, factura: d.factura, unidad: d.unidad,
-          cantidad: d.cantidad, precioUnitario: d.precioUnitario, costoKardexReferencia: d.costoKardexReferencia, razonIgv: d.subtotal > 0 ? d.igv / d.subtotal : 0,
+          cantidad: d.origen === "COMPRA" ? 1 : d.cantidad, precioUnitario: d.origen === "COMPRA" ? d.subtotal : d.precioUnitario, costoKardexReferencia: d.costoKardexReferencia, razonIgv: d.subtotal > 0 ? d.igv / d.subtotal : 0,
           pesoKg: d.pesoKg, guiaIngresoPlanta: d.guiaIngresoPlanta, guiaFactura: d.guiaFactura, fechaIngresoPlanta: d.fechaIngresoPlanta ? new Date(d.fechaIngresoPlanta) : null, cubetas: d.cubetas, kgPorCubeta: d.kgPorCubeta,
         })));
       })
@@ -137,9 +137,9 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   const agregarFacturas = (items) => {
     setLineas((prev) => [
       ...prev,
-      ...items.map(({ linea, cantidad, precio }) => ({
+      ...items.map(({ linea, monto }) => ({
         clave: nuevaClave(), seccion: ["MAQUILA", "OTRO_INSUMO"].includes(seccionNueva) ? seccionNueva : "OTRO_INSUMO", origen: "COMPRA", detalleOrdenCompraId: linea.detalleOrdenCompraId, producto: linea.producto, proveedor: linea.proveedor, proveedorId: linea.proveedorId, factura: linea.factura, unidad: linea.unidad,
-        cantidad, precioUnitario: precio, razonIgv: linea.razonIgv, pesoKg: null,
+        cantidad: 1, precioUnitario: monto, razonIgv: linea.razonIgv, pesoKg: null,
       })),
     ]);
     setVerFacturas(false);
@@ -203,7 +203,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         empresaId, fechaParte: fechaParte.toISOString(), etiqueta, almacenProcesoId, responsableId, observaciones,
         productos: productos.map((p) => ({ productoId: p.productoId, almacenId: p.almacenId, cantidad: p.cantidad, porcentajeCosto: repartoManual ? p.porcentajeCosto : null })),
         detalles: lineas.map((l) => ({
-          seccion: l.seccion, origen: l.origen, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario,
+          seccion: l.seccion, origen: l.origen, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario, monto: l.origen === "COMPRA" ? l.precioUnitario : undefined,
           pesoKg: l.pesoKg, proveedorId: l.proveedorId, costoKardexReferencia: l.costoKardexReferencia, guiaIngresoPlanta: l.guiaIngresoPlanta, guiaFactura: l.guiaFactura,
           fechaIngresoPlanta: l.fechaIngresoPlanta ? l.fechaIngresoPlanta.toISOString() : null, cubetas: l.cubetas, kgPorCubeta: l.kgPorCubeta,
         })),
@@ -387,8 +387,8 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         <Column header="Origen" style={{ width: 90 }} body={(l) => <Tag severity={l.origen === "STOCK" ? "info" : "help"} value={l.origen === "STOCK" ? "STOCK" : "FACTURA"} />} />
         <Column header="Producto / servicio" style={{ minWidth: 220 }} body={(l) => <span>{l.producto}<br /><small>{l.origen === "STOCK" ? `${l.almacenOrigen}${l.factura ? ` · ${l.factura}` : ""}` : `Factura ${l.factura}`}</small></span>} />
         <Column header="Proveedor" field="proveedor" style={{ minWidth: 170 }} />
-        <Column header="Cantidad" style={{ width: 130 }} body={celdaNumero((l) => l.clave, "cantidad")} />
-        <Column header="Costo unitario S/" style={{ width: 150 }} body={(l) => (
+        <Column header="Cantidad" style={{ width: 130 }} body={(l) => (l.origen === "COMPRA" ? <small className="campo-ayuda" data-pr-tooltip="Las facturas de gasto se descuentan por monto global: no llevan cantidad.">Monto global</small> : celdaNumero((x) => x.clave, "cantidad")(l))} />
+        <Column header="Costo unitario / monto S/" style={{ width: 170 }} body={(l) => (
           <div>
             <InputNumber value={l.precioUnitario} onValueChange={(e) => cambiarLinea(l.clave, "precioUnitario", e.value)} min={0} minFractionDigits={2} maxFractionDigits={6} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
             {l.origen === "STOCK" && l.costoKardexReferencia !== null && l.costoKardexReferencia !== undefined && Math.abs(num(l.precioUnitario) - num(l.costoKardexReferencia)) > 0.00005 && (

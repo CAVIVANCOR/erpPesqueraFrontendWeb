@@ -21,7 +21,7 @@ export default function SeleccionarFacturasCompraDialog({ visible, onHide, empre
   const [hasta, setHasta] = useState(hoy);
   const [lineas, setLineas] = useState([]);
   const [cargando, setCargando] = useState(false);
-  const [elegidos, setElegidos] = useState({}); // detalleOrdenCompraId -> { cantidad, precio }
+  const [elegidos, setElegidos] = useState({}); // detalleOrdenCompraId -> monto a descontar (S/ sin IGV)
 
   const buscar = useCallback(async () => {
     if (!empresaId) return;
@@ -46,19 +46,18 @@ export default function SeleccionarFacturasCompraDialog({ visible, onHide, empre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const cambiar = (l, campo, valor) =>
-    setElegidos((prev) => ({ ...prev, [l.detalleOrdenCompraId]: { cantidad: null, precio: l.precioUnitario, ...(prev[l.detalleOrdenCompraId] || {}), [campo]: valor } }));
-  const marcadas = lineas.filter((l) => elegidos[l.detalleOrdenCompraId]?.cantidad > 0);
+  const cambiar = (l, monto) => setElegidos((prev) => ({ ...prev, [l.detalleOrdenCompraId]: monto }));
+  const marcadas = lineas.filter((l) => elegidos[l.detalleOrdenCompraId] > 0);
 
   const confirmar = () => {
     for (const l of marcadas) {
-      const e = elegidos[l.detalleOrdenCompraId];
-      if (e.cantidad > l.disponible + 0.0005) {
-        toast?.current?.show({ severity: "warn", summary: "Cantidad mayor a lo disponible", detail: `Factura ${l.factura} (${l.producto}): quedan ${formatearNumero(l.disponible, 2)} por cargar y usted indicó ${formatearNumero(e.cantidad, 2)}.`, life: 8000 });
+      const monto = elegidos[l.detalleOrdenCompraId];
+      if (monto > l.montoDisponible + 0.01) {
+        toast?.current?.show({ severity: "warn", summary: "Monto mayor a lo disponible", detail: `Factura ${l.factura} (${l.producto}): quedan S/ ${formatearNumero(l.montoDisponible, 2)} por descontar y usted indicó S/ ${formatearNumero(monto, 2)}.`, life: 8000 });
         return;
       }
     }
-    onConfirmar(marcadas.map((l) => ({ linea: l, cantidad: elegidos[l.detalleOrdenCompraId].cantidad, precio: elegidos[l.detalleOrdenCompraId].precio ?? l.precioUnitario })));
+    onConfirmar(marcadas.map((l) => ({ linea: l, monto: elegidos[l.detalleOrdenCompraId] })));
   };
 
   return (
@@ -70,8 +69,8 @@ export default function SeleccionarFacturasCompraDialog({ visible, onHide, empre
         </div>
       }>
       <div style={{ background: "#e3f2fd", border: "1px solid #1e88e5", borderLeft: "6px solid #1e88e5", borderRadius: 8, padding: "8px 14px", color: "#0d47a1", fontSize: "0.88rem", marginBottom: 10 }}>
-        Aquí van los <b>servicios y gastos</b> que no pasan por el almacén (maquila, ayudín, sal, gasa, etiquetas...). Escriba la <b>cantidad a consumir</b> de cada línea; el precio es el de la factura en
-        soles (una factura en dólares entra al tipo de cambio de su propia fecha) y puede ajustarlo. El IGV se muestra aparte y no es costo.
+        Aquí van los <b>servicios y gastos</b> que no pasan por el almacén (maquila, ayudín, sal, gasa, etiquetas...). Son montos globales: escriba el <b>monto a descontar</b> de cada línea (S/ sin IGV), que puede ser parte del importe de la factura. Se muestra lo ya
+        descontado en otros partes para no cargarlo dos veces; una factura en dólares entra en soles al tipo de cambio de su propia fecha. El IGV se muestra aparte y no es costo.
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8, alignItems: "end" }}>
         <div><label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Desde</label><Calendar value={desde} onChange={(e) => setDesde(e.value)} dateFormat="dd/mm/yy" showIcon /></div>
@@ -87,14 +86,14 @@ export default function SeleccionarFacturasCompraDialog({ visible, onHide, empre
         <Column header="Fecha" body={(l) => formatearFecha(l.fecha)} style={{ width: 95 }} />
         <Column field="proveedor" header="Proveedor" style={{ minWidth: 190 }} />
         <Column field="producto" header="Producto / servicio" style={{ minWidth: 200 }} />
-        <Column header="Cantidad" body={(l) => `${formatearNumero(l.cantidad, 2)} ${l.unidad}`} align="right" alignHeader="right" style={{ width: 110 }} />
-        <Column header="Ya cargado" body={(l) => formatearNumero(l.yaCargado, 2)} align="right" alignHeader="right" style={{ width: 90 }} />
-        <Column header="Disponible" body={(l) => <b>{formatearNumero(l.disponible, 2)}</b>} align="right" alignHeader="right" style={{ width: 90 }} />
-        <Column header="Precio S/" style={{ width: 130 }} body={(l) => (
-          <InputNumber value={elegidos[l.detalleOrdenCompraId]?.precio ?? l.precioUnitario} onValueChange={(e) => cambiar(l, "precio", e.value)} min={0} minFractionDigits={2} maxFractionDigits={6} inputStyle={{ width: "100%", textAlign: "right" }} />
-        )} />
-        <Column header="Cantidad a consumir" style={{ width: 150 }} body={(l) => (
-          <InputNumber value={elegidos[l.detalleOrdenCompraId]?.cantidad ?? null} onValueChange={(e) => cambiar(l, "cantidad", e.value)} min={0} max={l.disponible} minFractionDigits={2} maxFractionDigits={4} disabled={l.disponible <= 0} inputStyle={{ width: "100%", textAlign: "right" }} />
+        <Column header="Monto factura S/" body={(l) => formatearNumero(l.montoLinea, 2)} align="right" alignHeader="right" style={{ width: 120 }} />
+        <Column header="Ya descontado" body={(l) => formatearNumero(l.montoCargado, 2)} align="right" alignHeader="right" style={{ width: 110 }} />
+        <Column header="Disponible" body={(l) => <b>{formatearNumero(l.montoDisponible, 2)}</b>} align="right" alignHeader="right" style={{ width: 110 }} />
+        <Column header="Monto a descontar S/" style={{ width: 210 }} body={(l) => (
+          <div style={{ display: "flex", gap: 4 }}>
+            <InputNumber value={elegidos[l.detalleOrdenCompraId] ?? null} onValueChange={(e) => cambiar(l, e.value)} min={0} max={l.montoDisponible} minFractionDigits={2} maxFractionDigits={2} disabled={l.montoDisponible <= 0} inputStyle={{ width: "100%", textAlign: "right" }} />
+            <Button type="button" label="Todo" size="small" outlined disabled={l.montoDisponible <= 0} onClick={() => cambiar(l, l.montoDisponible)} tooltip="Descontar todo lo disponible de esta línea" style={{ width: "auto" }} />
+          </div>
         )} />
       </DataTable>
     </Dialog>

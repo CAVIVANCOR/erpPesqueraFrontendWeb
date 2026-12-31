@@ -51,7 +51,7 @@ export const armarParteReporte = (parte) => {
       titulo: s.titulo,
       cantidad: s.cantidad,
       precio: s.precio,
-      lineas: s.lineas.map((d) => ({ producto: d.producto || d.descripcion, proveedor: d.proveedor || "", cantidad: f2(d.cantidad), precio: f4(d.precioUnitario), subtotal: f2(d.subtotal), igv: f2(d.igv), total: f2(d.total) })),
+      lineas: s.lineas.map((d) => ({ producto: d.producto || d.descripcion, proveedor: d.proveedor || "", cantidad: d.origen === "COMPRA" ? "" : f2(d.cantidad), precio: d.origen === "COMPRA" ? "" : f4(d.precioUnitario), subtotal: f2(d.subtotal), igv: f2(d.igv), total: f2(d.total) })),
       subtotal: f2(s.lineas.reduce((a, d) => a + num(d.subtotal), 0)),
       igv: f2(s.lineas.reduce((a, d) => a + num(d.igv), 0)),
       total: f2(s.lineas.reduce((a, d) => a + num(d.total), 0)),
