@@ -183,7 +183,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     }
   };
   const cambiarProd = (clave, campo, valor) => setProductos((prev) => prev.map((p) => (p.clave === clave ? { ...p, [campo]: valor } : p)));
-  const agregarProducto = () => setProductos((prev) => [...prev, { clave: nuevaClave(), productoId: null, almacenId: prev[prev.length - 1]?.almacenId || null, cantidad: null, porcentajeCosto: null }]);
+  const agregarProducto = () => setProductos((prev) => [...prev, { clave: nuevaClave(), productoId: null, almacenId: prev[prev.length - 1]?.almacenId || (destinoPT.opciones.length === 1 ? destinoPT.opciones[0].value : null), cantidad: null, porcentajeCosto: null }]);
   // Al pasar a reparto manual se parte de los porcentajes automáticos para que el usuario solo los ajuste
   const alternarReparto = (manual) => {
     if (manual) setProductos((prev) => prev.map((p, i) => ({ ...p, porcentajeCosto: Math.round(num(calculo.filasProducto[i]?.porcentaje) * 10000) / 10000 })));
@@ -279,10 +279,17 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   // Al cambiar el almacén de proceso se quitan los destinos que ya no pertenecen a su planta
   const cambiarAlmacenProceso = (id) => {
     setAlmacenProcesoId(id);
-    const validos = new Set(almacenesProductoTerminado(id).opciones.map((o) => o.value));
-    const habia = productos.some((p) => p.almacenId && !validos.has(Number(p.almacenId)));
-    setProductos((prev) => prev.map((p) => (p.almacenId && !validos.has(Number(p.almacenId)) ? { ...p, almacenId: null } : p)));
-    if (habia) mostrar("info", "Almacenes de destino", "Se quitaron los almacenes de destino que no pertenecen a la planta del nuevo almacén de proceso: elíjalos de nuevo.");
+    const opciones = almacenesProductoTerminado(id).opciones;
+    const validos = new Set(opciones.map((o) => o.value));
+    // Si la planta tiene un solo almacén de producto terminado, se asigna solo a los productos que aún no tienen destino
+    const unico = opciones.length === 1 ? opciones[0].value : null;
+    const quitados = productos.some((p) => p.almacenId && !validos.has(Number(p.almacenId)));
+    setProductos((prev) => prev.map((p) => {
+      const invalido = p.almacenId && !validos.has(Number(p.almacenId));
+      return !p.almacenId || invalido ? { ...p, almacenId: unico } : p;
+    }));
+    if (quitados && !unico) mostrar("info", "Almacenes de destino", "Se quitaron los almacenes de destino que no pertenecen a la planta del nuevo almacén de proceso: elíjalos de nuevo.");
+    if (unico) mostrar("info", "Almacén de destino", `La planta tiene un solo almacén de producto terminado: se seleccionó ${opciones[0].label}.`);
   };
   const celdaNumero = (clave, campo, dec = 4) => (l) => (
     <InputNumber value={l[campo]} onValueChange={(e) => cambiarLinea(clave(l), campo, e.value)} min={0} minFractionDigits={2} maxFractionDigits={dec} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
