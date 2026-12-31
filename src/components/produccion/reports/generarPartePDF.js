@@ -94,7 +94,7 @@ export async function generarPartePDF(parte) {
     );
   });
   // Resumen de costos
-  tabla([{ titulo: "RESUMEN DE COSTOS", ancho: 3 }, { titulo: "S/", ancho: 1, alinear: "derecha" }], r.resumen.map(([k, v]) => [k, v]), { resaltarUltima: true });
+  tabla([{ titulo: "RESUMEN DE COSTOS Y RENDIMIENTO", ancho: 3 }, { titulo: "S/", ancho: 1, alinear: "derecha" }], r.resumen.map(([k, v]) => [k, v]), { resaltarUltima: true });
   asegurar(60);
   texto("OBSERVACION:", MARGEN, y - 9, { fuente: negrita });
   texto(r.observaciones, MARGEN + 80, y - 9, { ancho: util - 80 });

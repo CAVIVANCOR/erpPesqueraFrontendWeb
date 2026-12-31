@@ -63,7 +63,7 @@ export const generarParteExcel = async (parte) => {
       { totales: ["", "", "", "TOTAL SECCION", s.subtotal, s.igv, s.total], numericas: [2, 3, 4, 5, 6] },
     );
   });
-  tabla(["RESUMEN DE COSTOS", "S/"], r.resumen, { resaltarUltima: true, numericas: [1] });
+  tabla(["RESUMEN DE COSTOS Y RENDIMIENTO", "S/"], r.resumen, { resaltarUltima: true, numericas: [1] });
   hoja.getCell(fila, 1).value = "OBSERVACION:";
   hoja.getCell(fila, 1).font = { bold: true };
   hoja.getCell(fila, 2).value = r.observaciones;

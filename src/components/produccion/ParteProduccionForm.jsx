@@ -16,6 +16,8 @@ import { Column } from "primereact/column";
 import { Tag } from "primereact/tag";
 import { Tooltip } from "primereact/tooltip";
 import { Checkbox } from "primereact/checkbox";
+import { ColumnGroup } from "primereact/columngroup";
+import { Row } from "primereact/row";
 import ProductoSelector from "../common/ProductoSelector";
 import SeleccionarLotesStockDialog from "./SeleccionarLotesStockDialog";
 import SeleccionarFacturasCompraDialog from "./SeleccionarFacturasCompraDialog";
@@ -156,10 +158,16 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     const filasProducto = productos.map((p, i) => {
       const costo = i === productos.length - 1 ? r2(costoTotal - acumulado) : r2((costoTotal * pct[i]) / 100);
       acumulado = r2(acumulado + costo);
-      return { ...p, porcentaje: pct[i], costo, costoUnitario: num(p.cantidad) > 0 ? costo / num(p.cantidad) : 0 };
+      // Rendimiento de cada producto: sus unidades por tonelada de materia prima
+      return { ...p, porcentaje: pct[i], costo, costoUnitario: num(p.cantidad) > 0 ? costo / num(p.cantidad) : 0, rendimiento: pesoKg > 0 ? num(p.cantidad) / (pesoKg / 1000) : null };
     });
     const totalCantidad = productos.reduce((a, p) => a + num(p.cantidad), 0);
-    return { filas, filasProducto, sumaPorcentajes: pct.reduce((a, b) => a + b, 0), totalCantidad, costoTotal, igvTotal, pesoKg, costoCaja: totalCantidad > 0 ? costoTotal / totalCantidad : 0, rendimiento: pesoKg > 0 && totalCantidad > 0 ? totalCantidad / (pesoKg / 1000) : null };
+    // Subtotales por sección (en el orden del parte) para el pie del detalle de líneas
+    const subtotales = SECCIONES.map((sec) => {
+      const delaSeccion = filas.filter((l) => l.seccion === sec.value);
+      return { ...sec, hay: delaSeccion.length > 0, subtotal: r2(delaSeccion.reduce((a, l) => a + l.subtotal, 0)), igv: r2(delaSeccion.reduce((a, l) => a + l.igv, 0)), total: r2(delaSeccion.reduce((a, l) => a + l.total, 0)) };
+    }).filter((x) => x.hay);
+    return { subtotales, filas, filasProducto, sumaPorcentajes: pct.reduce((a, b) => a + b, 0), totalCantidad, costoTotal, igvTotal, pesoKg, costoCaja: totalCantidad > 0 ? costoTotal / totalCantidad : 0, rendimiento: pesoKg > 0 && totalCantidad > 0 ? totalCantidad / (pesoKg / 1000) : null };
   }, [lineas, productos, infoProd, repartoManual]);
 
   // Al elegir un producto terminado se consulta su unidad de medida (base del reparto del costo)
@@ -224,6 +232,44 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     return { opciones: lista.map((a) => ({ label: a.nombre, value: Number(a.id) })), sinTipo: finales.length === 0 };
   };
   const destinoPT = almacenesProductoTerminado(almacenProcesoId);
+
+  // Pie de las líneas: un subtotal por sección y el total del costo. El IGV de las facturas es crédito fiscal, no costo.
+  const celdaPie = (texto, extra = {}) => <Column footer={texto} footerStyle={{ textAlign: "right", fontWeight: 700, ...extra }} />;
+  const relleno = soloLectura ? null : <Column footer="" />;
+  const pieLineas = (
+    <ColumnGroup>
+      {calculo.subtotales.map((sec) => (
+        <Row key={sec.value}>
+          <Column footer={`Subtotal ${sec.label}${sec.value === "MATERIA_PRIMA" ? ` (${formatearNumero(calculo.pesoKg, 2)} kg · ${formatearNumero(calculo.pesoKg / 1000, 2)} TN)` : ""}`} colSpan={7} footerStyle={{ textAlign: "right" }} />
+          {celdaPie(formatearNumero(sec.subtotal, 2), { fontWeight: 400 })}
+          {celdaPie(formatearNumero(sec.igv, 2), { fontWeight: 400 })}
+          {celdaPie(formatearNumero(sec.total, 2), { fontWeight: 400 })}
+          {relleno}
+        </Row>
+      ))}
+      <Row>
+        <Column footer="TOTAL COSTO (sin IGV: el IGV es crédito fiscal, no es costo)" colSpan={7} footerStyle={{ textAlign: "right", fontWeight: 700, background: "#e8f5e9" }} />
+        {celdaPie(formatearNumero(calculo.costoTotal, 2), { background: "#e8f5e9" })}
+        {celdaPie(formatearNumero(calculo.igvTotal, 2), { background: "#e8f5e9" })}
+        {celdaPie(formatearNumero(calculo.costoTotal + calculo.igvTotal, 2), { background: "#e8f5e9" })}
+        {soloLectura ? null : <Column footer="" footerStyle={{ background: "#e8f5e9" }} />}
+      </Row>
+    </ColumnGroup>
+  );
+  // Pie de los productos terminados: unidades totales, rendimiento total, costo total y costo medio por unidad
+  const pieProductos = (
+    <ColumnGroup>
+      <Row>
+        <Column footer="TOTAL" colSpan={2} footerStyle={{ textAlign: "right", fontWeight: 700, background: "#e8f5e9" }} />
+        {celdaPie(formatearNumero(calculo.totalCantidad, 2), { background: "#e8f5e9" })}
+        {celdaPie(`${formatearNumero(calculo.sumaPorcentajes, 2)} %`, { background: "#e8f5e9" })}
+        {celdaPie(calculo.rendimiento === null ? "-" : formatearNumero(calculo.rendimiento, 2), { background: "#e8f5e9" })}
+        {celdaPie(formatearNumero(calculo.costoTotal, 2), { background: "#e8f5e9" })}
+        {celdaPie(formatearNumero(calculo.costoCaja, 4), { background: "#e8f5e9" })}
+        {soloLectura ? null : <Column footer="" footerStyle={{ background: "#e8f5e9" }} />}
+      </Row>
+    </ColumnGroup>
+  );
   // Al cambiar el almacén de proceso se quitan los destinos que ya no pertenecen a su planta
   const cambiarAlmacenProceso = (id) => {
     setAlmacenProcesoId(id);
@@ -272,7 +318,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
           </div>
         )}
       </div>
-      <DataTable value={calculo.filasProducto} size="small" stripedRows showGridlines dataKey="clave" style={{ marginBottom: 10 }} emptyMessage="Agregue al menos un producto terminado">
+      <DataTable value={calculo.filasProducto} footerColumnGroup={pieProductos} size="small" stripedRows showGridlines dataKey="clave" style={{ marginBottom: 10 }} emptyMessage="Agregue al menos un producto terminado">
         <Column header="Producto terminado *" style={{ minWidth: 300 }} body={(p) => <ProductoSelector value={p.productoId} onChange={(id) => cambiarProducto(p.clave, id)} label="" disabled={soloLectura} placeholder="Seleccione el producto terminado" />} />
         <Column header="Almacén donde ingresa *" style={{ minWidth: 260 }} body={(p) => (
           <div className="campo-ayuda" data-pr-tooltip="Solo se ofrecen los almacenes de producto terminado del mismo centro de almacén (planta) que el almacén de proceso. Elija primero el almacén de proceso.">
@@ -289,6 +335,11 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         <Column header="% del costo" style={{ width: 120 }} body={(p) => (repartoManual
           ? <InputNumber value={p.porcentajeCosto ?? p.porcentaje} onValueChange={(e) => cambiarProd(p.clave, "porcentajeCosto", e.value)} min={0} max={100} minFractionDigits={2} maxFractionDigits={4} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
           : <span style={{ display: "block", textAlign: "right" }}>{formatearNumero(p.porcentaje, 2)} %</span>)} />
+        <Column header="Rendimiento" align="right" alignHeader="right" style={{ width: 125 }} body={(p) => (
+          <span className="campo-ayuda" data-pr-tooltip="Unidades de este producto por tonelada de materia prima: su cantidad entre las toneladas de la sección Materia prima. El rendimiento total del parte es la suma de todos los productos.">
+            {p.rendimiento === null ? "-" : formatearNumero(p.rendimiento, 2)}
+          </span>
+        )} />
         <Column header="Costo S/" body={(p) => formatearNumero(p.costo, 2)} align="right" alignHeader="right" style={{ width: 120 }} />
         <Column header="Costo unitario S/" body={(p) => formatearNumero(p.costoUnitario, 4)} align="right" alignHeader="right" style={{ width: 130 }} />
         {!soloLectura && <Column header="" style={{ width: 50 }} body={(p) => <Button type="button" icon="pi pi-trash" text severity="danger" disabled={productos.length === 1} onClick={() => quitarProducto(p.clave)} />} />}
@@ -306,7 +357,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         </div>
       )}
 
-      <DataTable value={calculo.filas} size="small" stripedRows showGridlines dataKey="clave" emptyMessage="Aún no agregó líneas: use los botones de arriba"
+      <DataTable value={calculo.filas} footerColumnGroup={pieLineas} size="small" stripedRows showGridlines dataKey="clave" emptyMessage="Aún no agregó líneas: use los botones de arriba"
         expandedRows={expandidas} onRowToggle={(e) => setExpandidas(e.data)}
         rowExpansionTemplate={(l) => (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
@@ -339,12 +390,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       </DataTable>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
-        <Caja color="verde" titulo="Costo del producto terminado">
-          Costo total (sin IGV): <b>S/ {formatearNumero(calculo.costoTotal, 2)}</b> · Costo medio por unidad: <b>S/ {formatearNumero(calculo.costoCaja, 4)}</b> ({formatearNumero(calculo.totalCantidad, 2)} unidades en total)<br />
-          Materia prima: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento (total de todos los productos): <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} unidades por TN`}</b><br />
-          IGV de las facturas (crédito fiscal, no es costo): S/ {formatearNumero(calculo.igvTotal, 2)}
-        </Caja>
-        <div className="campo-ayuda" data-pr-tooltip="Notas del parte. Salen en el reporte impreso." style={{ flex: "2 1 320px" }}>
+        <div className="campo-ayuda" data-pr-tooltip="Notas del parte. Salen en el reporte impreso." style={{ flex: "1 1 100%" }}>
           <label style={{ fontWeight: 600 }}>Observaciones</label>
           <InputTextarea value={observaciones} onChange={(e) => setObservaciones(e.target.value)} rows={3} disabled={soloLectura} style={{ width: "100%" }} />
         </div>

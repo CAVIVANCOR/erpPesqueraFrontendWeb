@@ -46,7 +46,7 @@ export const armarParteReporte = (parte) => {
       precio: f4(d.precioUnitario),
       total: f2(d.subtotal),
     })),
-    productos: (parte.productos || []).map((x, i) => ({ nombre: x.producto, almacen: x.almacen, unidad: x.unidad, cantidad: f2(x.cantidad), porcentaje: f2(x.porcentajeCosto), costo: f2(x.costoTotal), costoUnitario: f4(x.costoUnitario), rendimiento: i === 0 && parte.rendimiento !== null ? f2(parte.rendimiento) : "" })),
+    productos: (parte.productos || []).map((x, i) => ({ nombre: x.producto, almacen: x.almacen, unidad: x.unidad, cantidad: f2(x.cantidad), porcentaje: f2(x.porcentajeCosto), costo: f2(x.costoTotal), costoUnitario: f4(x.costoUnitario), rendimiento: num(parte.pesoMateriaPrimaKg) > 0 ? f2(num(x.cantidad) / (num(parte.pesoMateriaPrimaKg) / 1000)) : "" })),
     secciones: secciones.map((s) => ({
       titulo: s.titulo,
       cantidad: s.cantidad,
@@ -59,8 +59,9 @@ export const armarParteReporte = (parte) => {
     resumen: [
       ["COSTO TOTAL (SIN IGV)", f2(parte.costoTotal)],
       ["IGV (CREDITO FISCAL, NO ES COSTO)", f2(totalIgv)],
-      ["CAJAS PRODUCIDAS", f2(parte.cajas)],
-      ["COSTO POR CAJA", f4(parte.costoUnitarioCaja)],
+      ["UNIDADES PRODUCIDAS (TOTAL)", f2(parte.cajas)],
+      ["COSTO MEDIO POR UNIDAD", f4(parte.costoUnitarioCaja)],
+      ["RENDIMIENTO TOTAL (UNIDADES POR TN)", parte.rendimiento === null ? "" : f2(parte.rendimiento)],
     ],
     observaciones: parte.observaciones || "",
     responsable: parte.responsable || "",
