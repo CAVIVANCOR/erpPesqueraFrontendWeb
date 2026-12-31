@@ -15,12 +15,13 @@ import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Tag } from "primereact/tag";
 import { Tooltip } from "primereact/tooltip";
+import { Checkbox } from "primereact/checkbox";
 import ProductoSelector from "../common/ProductoSelector";
 import SeleccionarLotesStockDialog from "./SeleccionarLotesStockDialog";
 import SeleccionarFacturasCompraDialog from "./SeleccionarFacturasCompraDialog";
 import { getAlmacenes } from "../../api/almacen";
 import { getPersonalActivoPorEmpresa } from "../../api/personal";
-import { getParteProduccion, crearParteProduccion, actualizarParteProduccion } from "../../api/parteProduccion";
+import { getParteProduccion, crearParteProduccion, actualizarParteProduccion, getProductoInfoParte } from "../../api/parteProduccion";
 import { formatearNumero } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
@@ -35,6 +36,17 @@ export const SECCIONES = [
 ];
 
 const num = (v) => Number(v || 0);
+
+// Reparto automático del costo entre productos terminados: proporcional a la cantidad en la unidad de medida de cada producto; si las unidades difieren,
+// por su peso equivalente (cantidad x factor de conversión). Debe coincidir con el cálculo del servidor, que es el que vale al guardar.
+const repartoAutomatico = (productos, info) => {
+  const filas = productos.filter((p) => p.productoId && num(p.cantidad) > 0);
+  if (filas.length !== productos.length || filas.some((p) => !info[p.productoId])) return null;
+  const mismas = new Set(filas.map((p) => info[p.productoId].unidadMedidaId)).size === 1;
+  const bases = filas.map((p) => (mismas ? num(p.cantidad) : num(p.cantidad) * num(info[p.productoId].factorConversion)));
+  const total = bases.reduce((a, b) => a + b, 0);
+  return total > 0 ? bases.map((b) => (b / total) * 100) : null;
+};
 const r2 = (v) => Math.round((num(v) + Number.EPSILON) * 100) / 100;
 let contador = 0;
 const nuevaClave = () => `l${(contador += 1)}`;
@@ -55,10 +67,10 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   const [fechaParte, setFechaParte] = useState(new Date());
   const [etiqueta, setEtiqueta] = useState("");
   const [almacenProcesoId, setAlmacenProcesoId] = useState(null);
-  const [almacenPtId, setAlmacenPtId] = useState(null);
-  const [productoTerminadoId, setProductoTerminadoId] = useState(null);
-  const [cajas, setCajas] = useState(null);
-  const [latas, setLatas] = useState(null);
+  // Productos terminados (uno o varios): cada uno con su almacén de destino y su cantidad en su unidad de medida
+  const [productos, setProductos] = useState([]);
+  const [repartoManual, setRepartoManual] = useState(false);
+  const [infoProd, setInfoProd] = useState({}); // productoId -> { unidad, unidadMedidaId, factorConversion }
   const [responsableId, setResponsableId] = useState(null);
   const [observaciones, setObservaciones] = useState("");
   const [lineas, setLineas] = useState([]);
@@ -79,15 +91,23 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     getPersonalActivoPorEmpresa(empresaId).then(setPersonal).catch(() => setPersonal([]));
     setExpandidas({});
     if (!parteId) {
-      setFechaParte(new Date()); setEtiqueta(""); setAlmacenProcesoId(null); setAlmacenPtId(null); setProductoTerminadoId(null); setCajas(null); setLatas(null);
+      setFechaParte(new Date()); setEtiqueta(""); setAlmacenProcesoId(null); setProductos([{ clave: nuevaClave(), productoId: null, almacenId: null, cantidad: null, latas: null, porcentajeCosto: null }]); setRepartoManual(false);
       setResponsableId(null); setObservaciones(""); setLineas([]); setNumeroParte(null); setEstado("BORRADOR"); setSeccionNueva("PESCA");
       return;
     }
     getParteProduccion(parteId)
       .then((p) => {
-        setFechaParte(new Date(p.fechaParte)); setEtiqueta(p.etiqueta || ""); setAlmacenProcesoId(p.almacenProcesoId); setAlmacenPtId(p.almacenProductoTerminadoId);
-        setProductoTerminadoId(p.productoTerminadoId); setCajas(p.cajas); setLatas(p.latas); setResponsableId(p.responsableId); setObservaciones(p.observaciones || "");
+        setFechaParte(new Date(p.fechaParte)); setEtiqueta(p.etiqueta || ""); setAlmacenProcesoId(p.almacenProcesoId);
+        setResponsableId(p.responsableId); setObservaciones(p.observaciones || "");
         setNumeroParte(p.numeroParte); setEstado(p.estado);
+        setProductos(p.productos.map((x) => ({ clave: nuevaClave(), productoId: x.productoId, almacenId: x.almacenId, cantidad: x.cantidad, latas: x.latas, porcentajeCosto: x.porcentajeCosto })));
+        // Si los porcentajes guardados no son los del reparto automático, el parte se había repartido a mano: se conserva
+        Promise.all(p.productos.map((x) => getProductoInfoParte(x.productoId))).then((infos) => {
+          const mapa = Object.fromEntries(infos.map((i) => [i.id, i]));
+          setInfoProd((prev) => ({ ...prev, ...mapa }));
+          const auto = repartoAutomatico(p.productos.map((x) => ({ productoId: x.productoId, cantidad: x.cantidad })), mapa);
+          setRepartoManual(p.productos.length > 1 && auto !== null && p.productos.some((x, i) => Math.abs(num(x.porcentajeCosto) - auto[i]) > 0.01));
+        }).catch(() => {});
         setLineas(p.detalles.map((d) => ({
           clave: nuevaClave(), seccion: d.seccion, origen: d.origen, saldoDetProductoClienteId: d.saldoDetProductoClienteId, detalleOrdenCompraId: d.detalleOrdenCompraId,
           producto: d.producto, proveedor: d.proveedor, proveedorId: d.proveedorId, almacenOrigen: d.almacenOrigen, factura: d.factura, unidad: d.unidad,
@@ -129,17 +149,51 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     const costoTotal = r2(filas.reduce((a, l) => a + l.subtotal, 0));
     const igvTotal = r2(filas.reduce((a, l) => a + l.igv, 0));
     const pesoKg = filas.filter((l) => l.seccion === "PESCA").reduce((a, l) => a + num(l.pesoKg ?? l.cantidad), 0);
-    return { filas, costoTotal, igvTotal, pesoKg, costoCaja: num(cajas) > 0 ? costoTotal / num(cajas) : 0, rendimiento: pesoKg > 0 && num(cajas) > 0 ? num(cajas) / (pesoKg / 1000) : null };
-  }, [lineas, cajas]);
+    // Reparto del costo entre los productos terminados (el último absorbe el redondeo, igual que el servidor)
+    const auto = repartoAutomatico(productos, infoProd);
+    const pct = productos.map((p, i) => (repartoManual ? num(p.porcentajeCosto) : auto ? auto[i] : 0));
+    let acumulado = 0;
+    const filasProducto = productos.map((p, i) => {
+      const costo = i === productos.length - 1 ? r2(costoTotal - acumulado) : r2((costoTotal * pct[i]) / 100);
+      acumulado = r2(acumulado + costo);
+      return { ...p, porcentaje: pct[i], costo, costoUnitario: num(p.cantidad) > 0 ? costo / num(p.cantidad) : 0 };
+    });
+    const totalCantidad = productos.reduce((a, p) => a + num(p.cantidad), 0);
+    return { filas, filasProducto, sumaPorcentajes: pct.reduce((a, b) => a + b, 0), totalCantidad, costoTotal, igvTotal, pesoKg, costoCaja: totalCantidad > 0 ? costoTotal / totalCantidad : 0, rendimiento: pesoKg > 0 && totalCantidad > 0 ? totalCantidad / (pesoKg / 1000) : null };
+  }, [lineas, productos, infoProd, repartoManual]);
+
+  // Al elegir un producto terminado se consulta su unidad de medida (base del reparto del costo)
+  const cambiarProducto = async (clave, productoId) => {
+    setProductos((prev) => prev.map((p) => (p.clave === clave ? { ...p, productoId } : p)));
+    if (productoId && !infoProd[productoId]) {
+      try {
+        const i = await getProductoInfoParte(productoId);
+        setInfoProd((prev) => ({ ...prev, [i.id]: i }));
+      } catch (e) {
+        mostrar("error", "No se pudo leer el producto", mensajeDeError(e, "No se pudo leer la unidad de medida del producto"));
+      }
+    }
+  };
+  const cambiarProd = (clave, campo, valor) => setProductos((prev) => prev.map((p) => (p.clave === clave ? { ...p, [campo]: valor } : p)));
+  const agregarProducto = () => setProductos((prev) => [...prev, { clave: nuevaClave(), productoId: null, almacenId: prev[prev.length - 1]?.almacenId || null, cantidad: null, latas: null, porcentajeCosto: null }]);
+  // Al pasar a reparto manual se parte de los porcentajes automáticos para que el usuario solo los ajuste
+  const alternarReparto = (manual) => {
+    if (manual) setProductos((prev) => prev.map((p, i) => ({ ...p, porcentajeCosto: Math.round(num(calculo.filasProducto[i]?.porcentaje) * 10000) / 10000 })));
+    setRepartoManual(manual);
+  };
+  const quitarProducto = (clave) => setProductos((prev) => prev.filter((p) => p.clave !== clave));
 
   const guardar = async () => {
-    const falta = !fechaParte ? "la fecha del parte" : !almacenProcesoId ? "el almacén de proceso de la planta" : !almacenPtId ? "el almacén del producto terminado" : !productoTerminadoId ? "el producto terminado" : !(num(cajas) > 0) ? "las cajas producidas" : lineas.length === 0 ? "al menos una línea (lote del stock o factura de compra)" : null;
+    const sinCompletar = productos.findIndex((p) => !p.productoId || !p.almacenId || !(num(p.cantidad) > 0));
+    const falta = !fechaParte ? "la fecha del parte" : !almacenProcesoId ? "el almacén de proceso de la planta" : productos.length === 0 ? "al menos un producto terminado" : sinCompletar >= 0 ? `el producto, el almacén de destino y la cantidad del producto terminado ${sinCompletar + 1}` : lineas.length === 0 ? "al menos una línea (lote del stock o factura de compra)" : null;
     if (falta) return mostrar("warn", "Falta un dato obligatorio", `Indique ${falta}.`);
+    if (repartoManual && Math.abs(calculo.sumaPorcentajes - 100) > 0.01) return mostrar("warn", "El reparto del costo no suma 100 %", `Los porcentajes de los productos terminados suman ${formatearNumero(calculo.sumaPorcentajes, 2)} %: corríjalos o desmarque el reparto manual.`);
     setGuardando(true);
     try {
       // Las fechas del parte y de ingreso a planta se guardan: ISO (medianoche local), nunca texto YYYY-MM-DD
       const datos = {
-        empresaId, fechaParte: fechaParte.toISOString(), etiqueta, almacenProcesoId, almacenProductoTerminadoId: almacenPtId, productoTerminadoId, cajas, latas, responsableId, observaciones,
+        empresaId, fechaParte: fechaParte.toISOString(), etiqueta, almacenProcesoId, responsableId, observaciones,
+        productos: productos.map((p) => ({ productoId: p.productoId, almacenId: p.almacenId, cantidad: p.cantidad, latas: p.latas, porcentajeCosto: repartoManual ? p.porcentajeCosto : null })),
         detalles: lineas.map((l) => ({
           seccion: l.seccion, origen: l.origen, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario,
           pesoKg: l.pesoKg, proveedorId: l.proveedorId, costoKardexReferencia: l.costoKardexReferencia, guiaIngresoPlanta: l.guiaIngresoPlanta, guiaFactura: l.guiaFactura,
@@ -183,14 +237,39 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         <div className="campo-ayuda" data-pr-tooltip="Fecha en que se produjo el lote. Es también la fecha de los movimientos de almacén que se generan al procesar (transferencia, consumo e ingreso del producto terminado)." style={{ flex: "1 1 150px" }}><label style={{ fontWeight: 600 }}>Fecha *</label><Calendar value={fechaParte} onChange={(e) => setFechaParte(e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} style={{ width: "100%" }} /></div>
         <div className="campo-ayuda" data-pr-tooltip="Marca o etiqueta con la que se envasa este lote (por ejemplo COSTABELLA). Es solo informativa: sale en el encabezado del parte impreso y no mueve stock ni costos." style={{ flex: "1 1 180px" }}><label style={{ fontWeight: 600 }}>Etiqueta (marca)</label><InputText value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={soloLectura} style={{ width: "100%" }} maxLength={100} /></div>
         <div className="campo-ayuda" data-pr-tooltip="Almacén de la planta donde se transforma la mercadería. A él viajan los lotes que consume el parte y de él sale el consumo." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => setAlmacenProcesoId(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Almacén donde ingresa el producto terminado cuando se procesa el parte." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén del producto terminado *</label><Dropdown value={almacenPtId} options={opcionesAlmacen} onChange={(e) => setAlmacenPtId(e.value)} filter disabled={soloLectura} placeholder="Donde ingresa el producto" style={{ width: "100%" }} /></div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-        <div className="campo-ayuda" data-pr-tooltip="Producto que se obtiene (por ejemplo FILETE DE BONITO EN ACEITE VEGETAL). Ingresa al kardex por el número de cajas, al costo por caja que calcula el parte." style={{ flex: "3 1 340px" }}><ProductoSelector value={productoTerminadoId} onChange={setProductoTerminadoId} label="Producto terminado *" disabled={soloLectura} placeholder="Seleccione el producto terminado" /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Cajas producidas. El costo total del parte se divide entre estas cajas para obtener el costo del producto terminado, y con ellas se calcula el rendimiento (cajas por tonelada de pesca)." style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Cajas *</label><InputNumber value={cajas} onValueChange={(e) => setCajas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Total de latas producidas. Es informativo: sale en el reporte del parte." style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Latas</label><InputNumber value={latas} onValueChange={(e) => setLatas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Persona responsable de la producción. Sale al pie del parte impreso." style={{ flex: "2 1 260px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Persona responsable de la producción. Sale al pie del parte impreso." style={{ flex: "1 1 320px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
       </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", marginBottom: 4 }}>
+        <h4 style={{ margin: 0 }}>Productos terminados</h4>
+        {!soloLectura && <Button type="button" label="Agregar producto terminado" icon="pi pi-plus" size="small" outlined onClick={agregarProducto} className="campo-ayuda" data-pr-tooltip="Una misma producción puede dar más de un producto (por ejemplo dos presentaciones). Cada uno ingresa a su almacén, con su cantidad y su parte del costo." style={{ width: "auto" }} />}
+        {productos.length > 1 && (
+          <div className="campo-ayuda" data-pr-tooltip="Por defecto el costo se reparte en proporción a la cantidad de cada producto en su unidad de medida (si las unidades difieren, por su peso equivalente). Márquelo para escribir usted el porcentaje de cada producto; deben sumar 100." style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Checkbox inputId="chkRepartoManual" checked={repartoManual} onChange={(e) => alternarReparto(e.checked)} disabled={soloLectura} />
+            <label htmlFor="chkRepartoManual">Repartir el costo manualmente por porcentaje</label>
+          </div>
+        )}
+      </div>
+      <DataTable value={calculo.filasProducto} size="small" stripedRows showGridlines dataKey="clave" style={{ marginBottom: 10 }} emptyMessage="Agregue al menos un producto terminado">
+        <Column header="Producto terminado *" style={{ minWidth: 300 }} body={(p) => <ProductoSelector value={p.productoId} onChange={(id) => cambiarProducto(p.clave, id)} label="" disabled={soloLectura} placeholder="Seleccione el producto terminado" />} />
+        <Column header="Almacén donde ingresa *" style={{ minWidth: 260 }} body={(p) => <Dropdown value={p.almacenId} options={opcionesAlmacen} onChange={(e) => cambiarProd(p.clave, "almacenId", e.value)} filter disabled={soloLectura} placeholder="Almacén de destino" style={{ width: "100%" }} />} />
+        <Column header="Cantidad *" style={{ width: 170 }} body={(p) => (
+          <div className="campo-ayuda" data-pr-tooltip="Cantidad producida en la unidad de medida del producto (por ejemplo cajas). Con ella se reparte el costo y se calcula el costo unitario.">
+            <InputNumber value={p.cantidad} onValueChange={(e) => cambiarProd(p.clave, "cantidad", e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
+            <small style={{ color: "#607d8b" }}>{infoProd[p.productoId]?.unidad || ""}</small>
+          </div>
+        )} />
+        <Column header="Latas" style={{ width: 130 }} body={(p) => <InputNumber value={p.latas} onValueChange={(e) => cambiarProd(p.clave, "latas", e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />} />
+        <Column header="% del costo" style={{ width: 120 }} body={(p) => (repartoManual
+          ? <InputNumber value={p.porcentajeCosto ?? p.porcentaje} onValueChange={(e) => cambiarProd(p.clave, "porcentajeCosto", e.value)} min={0} max={100} minFractionDigits={2} maxFractionDigits={4} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
+          : <span style={{ display: "block", textAlign: "right" }}>{formatearNumero(p.porcentaje, 2)} %</span>)} />
+        <Column header="Costo S/" body={(p) => formatearNumero(p.costo, 2)} align="right" alignHeader="right" style={{ width: 120 }} />
+        <Column header="Costo unitario S/" body={(p) => formatearNumero(p.costoUnitario, 4)} align="right" alignHeader="right" style={{ width: 130 }} />
+        {!soloLectura && <Column header="" style={{ width: 50 }} body={(p) => <Button type="button" icon="pi pi-trash" text severity="danger" disabled={productos.length === 1} onClick={() => quitarProducto(p.clave)} />} />}
+      </DataTable>
+      {repartoManual && Math.abs(calculo.sumaPorcentajes - 100) > 0.01 && <small style={{ color: "#c62828", display: "block", marginBottom: 8 }}>Los porcentajes suman {formatearNumero(calculo.sumaPorcentajes, 2)} %: deben sumar 100.</small>}
 
       {!soloLectura && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", marginBottom: 8 }}>
@@ -237,8 +316,8 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
         <Caja color="verde" titulo="Costo del producto terminado">
-          Costo total (sin IGV): <b>S/ {formatearNumero(calculo.costoTotal, 2)}</b> · Costo por caja: <b>S/ {formatearNumero(calculo.costoCaja, 4)}</b><br />
-          Pesca: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento: <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} cajas por TN`}</b><br />
+          Costo total (sin IGV): <b>S/ {formatearNumero(calculo.costoTotal, 2)}</b> · Costo medio por unidad: <b>S/ {formatearNumero(calculo.costoCaja, 4)}</b> ({formatearNumero(calculo.totalCantidad, 2)} unidades en total)<br />
+          Pesca: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento (total de todos los productos): <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} unidades por TN`}</b><br />
           IGV de las facturas (crédito fiscal, no es costo): S/ {formatearNumero(calculo.igvTotal, 2)}
         </Caja>
         <div className="campo-ayuda" data-pr-tooltip="Notas del parte. Salen en el reporte impreso." style={{ flex: "2 1 320px" }}>

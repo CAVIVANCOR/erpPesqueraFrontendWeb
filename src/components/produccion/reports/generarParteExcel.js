@@ -55,7 +55,7 @@ export const generarParteExcel = async (parte) => {
       { numericas: [5, 6, 7, 8, 9, 10] },
     );
   }
-  tabla(["PRODUCTO TERMINADO", "", "", "CAJA", "LATA", "CANTIDAD", "RENDIMIENTO"], [[r.producto.nombre, "", "", r.producto.cajas, r.producto.latas, r.producto.cantidad, r.producto.rendimiento]], { numericas: [3, 4, 5, 6] });
+  tabla(["PRODUCTO TERMINADO", "ALMACEN", "CANTIDAD", "UNIDAD", "LATAS", "% COSTO", "COSTO S/", "COSTO UNIT.", "RENDIMIENTO"], r.productos.map((x) => [x.nombre, x.almacen, x.cantidad, x.unidad, x.latas, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]), { numericas: [2, 4, 5, 6, 7, 8] });
   r.secciones.forEach((s) => {
     tabla(
       [s.titulo, "PROVEEDOR", s.cantidad, s.precio, "SUB TOTAL", "IGV", "TOTAL"],

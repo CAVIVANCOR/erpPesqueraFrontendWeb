@@ -82,8 +82,8 @@ export async function generarPartePDF(parte) {
   }
   // Producto terminado
   tabla(
-    [{ titulo: "PRODUCTO TERMINADO", ancho: 4 }, { titulo: "CAJA", ancho: 1, alinear: "derecha" }, { titulo: "LATA", ancho: 1, alinear: "derecha" }, { titulo: "CANTIDAD", ancho: 1, alinear: "derecha" }, { titulo: "RENDIMIENTO", ancho: 1, alinear: "derecha" }],
-    [[r.producto.nombre, r.producto.cajas, r.producto.latas, r.producto.cantidad, r.producto.rendimiento]],
+    [{ titulo: "PRODUCTO TERMINADO", ancho: 3.5 }, { titulo: "ALMACEN", ancho: 2.5 }, { titulo: "CANTIDAD", ancho: 1, alinear: "derecha" }, { titulo: "LATAS", ancho: 1, alinear: "derecha" }, { titulo: "% COSTO", ancho: 0.8, alinear: "derecha" }, { titulo: "COSTO S/", ancho: 1, alinear: "derecha" }, { titulo: "COSTO UNIT.", ancho: 1, alinear: "derecha" }, { titulo: "RENDIMIENTO", ancho: 1, alinear: "derecha" }],
+    r.productos.map((x) => [x.nombre, x.almacen, `${x.cantidad} ${x.unidad}`, x.latas, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]),
   );
   // Secciones de insumos
   r.secciones.forEach((s) => {

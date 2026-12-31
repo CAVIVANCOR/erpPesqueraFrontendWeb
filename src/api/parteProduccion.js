@@ -27,6 +27,12 @@ export async function getLotesStock(params) {
   return res.data;
 }
 
+/** Unidad de medida y factor de conversión de un producto (base del reparto del costo entre productos terminados) */
+export async function getProductoInfoParte(id) {
+  const res = await axios.get(`${API_URL}/producto/${id}`, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Líneas de facturas de compra jalables al parte. Params: empresaId, texto, desde, hasta, excluirParteId (fechas solo para consulta) */
 export async function getFacturasCompraParte(params) {
   const res = await axios.get(`${API_URL}/facturas-compra`, { headers: getAuthHeaders(), params });
