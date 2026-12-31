@@ -1,6 +1,6 @@
 // src/components/produccion/ParteProduccionForm.jsx
 // Ficha del PARTE DE PRODUCCIÓN (borrador). Arma el costo del producto terminado con dos tipos de línea:
-//  - STOCK: lotes del kardex (pesca, aceite, envases...) de cualquier almacén o planta, con el costo que el usuario fija para el parte.
+//  - STOCK: lotes del kardex (materia prima, insumos con stock como envases o aceite...) de cualquier almacén o planta, con el costo que el usuario fija para el parte.
 //  - COMPRA: líneas de facturas de compra (maquila, ayudín, sal, gasa...) que no pasan por el almacén.
 // Los importes, el costo por caja y el rendimiento se calculan en vivo (el servidor los vuelve a calcular al guardar). Un parte procesado solo se consulta.
 import React, { useEffect, useMemo, useState } from "react";
@@ -20,19 +20,17 @@ import ProductoSelector from "../common/ProductoSelector";
 import SeleccionarLotesStockDialog from "./SeleccionarLotesStockDialog";
 import SeleccionarFacturasCompraDialog from "./SeleccionarFacturasCompraDialog";
 import { getAlmacenes } from "../../api/almacen";
+import { getTiposAlmacen } from "../../api/tipoAlmacen";
 import { getPersonalActivoPorEmpresa } from "../../api/personal";
 import { getParteProduccion, crearParteProduccion, actualizarParteProduccion, getProductoInfoParte } from "../../api/parteProduccion";
 import { formatearNumero } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
 export const SECCIONES = [
-  { label: "Pesca (materia prima)", value: "PESCA" },
-  { label: "Envases", value: "ENVASE" },
-  { label: "Aceite", value: "ACEITE" },
+  { label: "Materia prima", value: "MATERIA_PRIMA" },
+  { label: "Insumos con stock", value: "INSUMO_STOCK" },
+  { label: "Otros insumos", value: "OTRO_INSUMO" },
   { label: "Servicio de maquila", value: "MAQUILA" },
-  { label: "Etiquetas", value: "ETIQUETA" },
-  { label: "Insumos de producción", value: "INSUMO" },
-  { label: "Insumos de empaque", value: "EMPAQUE" },
 ];
 
 const num = (v) => Number(v || 0);
@@ -63,6 +61,7 @@ const Caja = ({ color, titulo, children }) => {
 
 export default function ParteProduccionForm({ visible, onHide, empresaId, parteId, toast, onGuardado }) {
   const [almacenes, setAlmacenes] = useState([]);
+  const [tiposAlmacen, setTiposAlmacen] = useState([]);
   const [personal, setPersonal] = useState([]);
   const [fechaParte, setFechaParte] = useState(new Date());
   const [etiqueta, setEtiqueta] = useState("");
@@ -76,7 +75,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   const [lineas, setLineas] = useState([]);
   const [numeroParte, setNumeroParte] = useState(null);
   const [estado, setEstado] = useState("BORRADOR");
-  const [seccionNueva, setSeccionNueva] = useState("PESCA");
+  const [seccionNueva, setSeccionNueva] = useState("MATERIA_PRIMA");
   const [verLotes, setVerLotes] = useState(false);
   const [verFacturas, setVerFacturas] = useState(false);
   const [expandidas, setExpandidas] = useState({});
@@ -88,11 +87,12 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   useEffect(() => {
     if (!visible) return;
     getAlmacenes().then((a) => setAlmacenes(a.filter((x) => x.activo !== false))).catch(() => {});
+    getTiposAlmacen().then(setTiposAlmacen).catch(() => {});
     getPersonalActivoPorEmpresa(empresaId).then(setPersonal).catch(() => setPersonal([]));
     setExpandidas({});
     if (!parteId) {
-      setFechaParte(new Date()); setEtiqueta(""); setAlmacenProcesoId(null); setProductos([{ clave: nuevaClave(), productoId: null, almacenId: null, cantidad: null, latas: null, porcentajeCosto: null }]); setRepartoManual(false);
-      setResponsableId(null); setObservaciones(""); setLineas([]); setNumeroParte(null); setEstado("BORRADOR"); setSeccionNueva("PESCA");
+      setFechaParte(new Date()); setEtiqueta(""); setAlmacenProcesoId(null); setProductos([{ clave: nuevaClave(), productoId: null, almacenId: null, cantidad: null, porcentajeCosto: null }]); setRepartoManual(false);
+      setResponsableId(null); setObservaciones(""); setLineas([]); setNumeroParte(null); setEstado("BORRADOR"); setSeccionNueva("MATERIA_PRIMA");
       return;
     }
     getParteProduccion(parteId)
@@ -100,7 +100,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         setFechaParte(new Date(p.fechaParte)); setEtiqueta(p.etiqueta || ""); setAlmacenProcesoId(p.almacenProcesoId);
         setResponsableId(p.responsableId); setObservaciones(p.observaciones || "");
         setNumeroParte(p.numeroParte); setEstado(p.estado);
-        setProductos(p.productos.map((x) => ({ clave: nuevaClave(), productoId: x.productoId, almacenId: x.almacenId, cantidad: x.cantidad, latas: x.latas, porcentajeCosto: x.porcentajeCosto })));
+        setProductos(p.productos.map((x) => ({ clave: nuevaClave(), productoId: x.productoId, almacenId: x.almacenId, cantidad: x.cantidad, porcentajeCosto: x.porcentajeCosto })));
         // Si los porcentajes guardados no son los del reparto automático, el parte se había repartido a mano: se conserva
         Promise.all(p.productos.map((x) => getProductoInfoParte(x.productoId))).then((infos) => {
           const mapa = Object.fromEntries(infos.map((i) => [i.id, i]));
@@ -126,8 +126,8 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     setLineas((prev) => [
       ...prev,
       ...items.map(({ lote, cantidad, costo }) => ({
-        clave: nuevaClave(), seccion: seccionNueva, origen: "STOCK", saldoDetProductoClienteId: lote.saldoId, producto: lote.producto, proveedor: lote.proveedor, proveedorId: lote.proveedorId, almacenOrigen: lote.almacen, factura: lote.compra, unidad: lote.unidad,
-        cantidad, precioUnitario: costo, costoKardexReferencia: lote.costoPromedio, razonIgv: 0, pesoKg: seccionNueva === "PESCA" ? cantidad : null, guiaIngresoPlanta: lote.guia || "", guiaFactura: "", fechaIngresoPlanta: lote.fechaIngreso ? new Date(lote.fechaIngreso) : null,
+        clave: nuevaClave(), seccion: ["MAQUILA", "OTRO_INSUMO"].includes(seccionNueva) ? "INSUMO_STOCK" : seccionNueva, origen: "STOCK", saldoDetProductoClienteId: lote.saldoId, producto: lote.producto, proveedor: lote.proveedor, proveedorId: lote.proveedorId, almacenOrigen: lote.almacen, factura: lote.compra, unidad: lote.unidad,
+        cantidad, precioUnitario: costo, costoKardexReferencia: lote.costoPromedio, razonIgv: 0, pesoKg: seccionNueva === "MATERIA_PRIMA" ? cantidad : null, guiaIngresoPlanta: lote.guia || "", guiaFactura: "", fechaIngresoPlanta: lote.fechaIngreso ? new Date(lote.fechaIngreso) : null,
       })),
     ]);
     setVerLotes(false);
@@ -136,7 +136,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     setLineas((prev) => [
       ...prev,
       ...items.map(({ linea, cantidad, precio }) => ({
-        clave: nuevaClave(), seccion: seccionNueva, origen: "COMPRA", detalleOrdenCompraId: linea.detalleOrdenCompraId, producto: linea.producto, proveedor: linea.proveedor, proveedorId: linea.proveedorId, factura: linea.factura, unidad: linea.unidad,
+        clave: nuevaClave(), seccion: ["MAQUILA", "OTRO_INSUMO"].includes(seccionNueva) ? seccionNueva : "OTRO_INSUMO", origen: "COMPRA", detalleOrdenCompraId: linea.detalleOrdenCompraId, producto: linea.producto, proveedor: linea.proveedor, proveedorId: linea.proveedorId, factura: linea.factura, unidad: linea.unidad,
         cantidad, precioUnitario: precio, razonIgv: linea.razonIgv, pesoKg: null,
       })),
     ]);
@@ -148,7 +148,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     const filas = lineas.map((l) => { const subtotal = r2(num(l.cantidad) * num(l.precioUnitario)); const igv = l.origen === "COMPRA" ? r2(subtotal * num(l.razonIgv)) : 0; return { ...l, subtotal, igv, total: r2(subtotal + igv) }; });
     const costoTotal = r2(filas.reduce((a, l) => a + l.subtotal, 0));
     const igvTotal = r2(filas.reduce((a, l) => a + l.igv, 0));
-    const pesoKg = filas.filter((l) => l.seccion === "PESCA").reduce((a, l) => a + num(l.pesoKg ?? l.cantidad), 0);
+    const pesoKg = filas.filter((l) => l.seccion === "MATERIA_PRIMA").reduce((a, l) => a + num(l.pesoKg ?? l.cantidad), 0);
     // Reparto del costo entre los productos terminados (el último absorbe el redondeo, igual que el servidor)
     const auto = repartoAutomatico(productos, infoProd);
     const pct = productos.map((p, i) => (repartoManual ? num(p.porcentajeCosto) : auto ? auto[i] : 0));
@@ -175,7 +175,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     }
   };
   const cambiarProd = (clave, campo, valor) => setProductos((prev) => prev.map((p) => (p.clave === clave ? { ...p, [campo]: valor } : p)));
-  const agregarProducto = () => setProductos((prev) => [...prev, { clave: nuevaClave(), productoId: null, almacenId: prev[prev.length - 1]?.almacenId || null, cantidad: null, latas: null, porcentajeCosto: null }]);
+  const agregarProducto = () => setProductos((prev) => [...prev, { clave: nuevaClave(), productoId: null, almacenId: prev[prev.length - 1]?.almacenId || null, cantidad: null, porcentajeCosto: null }]);
   // Al pasar a reparto manual se parte de los porcentajes automáticos para que el usuario solo los ajuste
   const alternarReparto = (manual) => {
     if (manual) setProductos((prev) => prev.map((p, i) => ({ ...p, porcentajeCosto: Math.round(num(calculo.filasProducto[i]?.porcentaje) * 10000) / 10000 })));
@@ -193,7 +193,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       // Las fechas del parte y de ingreso a planta se guardan: ISO (medianoche local), nunca texto YYYY-MM-DD
       const datos = {
         empresaId, fechaParte: fechaParte.toISOString(), etiqueta, almacenProcesoId, responsableId, observaciones,
-        productos: productos.map((p) => ({ productoId: p.productoId, almacenId: p.almacenId, cantidad: p.cantidad, latas: p.latas, porcentajeCosto: repartoManual ? p.porcentajeCosto : null })),
+        productos: productos.map((p) => ({ productoId: p.productoId, almacenId: p.almacenId, cantidad: p.cantidad, porcentajeCosto: repartoManual ? p.porcentajeCosto : null })),
         detalles: lineas.map((l) => ({
           seccion: l.seccion, origen: l.origen, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario,
           pesoKg: l.pesoKg, proveedorId: l.proveedorId, costoKardexReferencia: l.costoKardexReferencia, guiaIngresoPlanta: l.guiaIngresoPlanta, guiaFactura: l.guiaFactura,
@@ -212,6 +212,26 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   };
 
   const opcionesAlmacen = almacenes.map((a) => ({ label: a.nombre, value: Number(a.id) }));
+  // El producto terminado ingresa a un almacén de PRODUCTO FINAL del mismo centro de almacén (planta) que el almacén de proceso. Si el centro no tiene
+  // almacenes de ese tipo se ofrecen todos los de la planta (el usuario decide) y se le avisa.
+  const almacenesProductoTerminado = (procesoId) => {
+    const proceso = almacenes.find((a) => Number(a.id) === Number(procesoId));
+    if (!proceso) return { opciones: [], sinTipo: false };
+    const tipoFinal = tiposAlmacen.find((t) => String(t.nombre).trim().toUpperCase() === "PRODUCTO FINAL");
+    const delCentro = almacenes.filter((a) => Number(a.centroAlmacenId) === Number(proceso.centroAlmacenId));
+    const finales = tipoFinal ? delCentro.filter((a) => Number(a.tipoAlmacenId) === Number(tipoFinal.id)) : [];
+    const lista = finales.length ? finales : delCentro;
+    return { opciones: lista.map((a) => ({ label: a.nombre, value: Number(a.id) })), sinTipo: finales.length === 0 };
+  };
+  const destinoPT = almacenesProductoTerminado(almacenProcesoId);
+  // Al cambiar el almacén de proceso se quitan los destinos que ya no pertenecen a su planta
+  const cambiarAlmacenProceso = (id) => {
+    setAlmacenProcesoId(id);
+    const validos = new Set(almacenesProductoTerminado(id).opciones.map((o) => o.value));
+    const habia = productos.some((p) => p.almacenId && !validos.has(Number(p.almacenId)));
+    setProductos((prev) => prev.map((p) => (p.almacenId && !validos.has(Number(p.almacenId)) ? { ...p, almacenId: null } : p)));
+    if (habia) mostrar("info", "Almacenes de destino", "Se quitaron los almacenes de destino que no pertenecen a la planta del nuevo almacén de proceso: elíjalos de nuevo.");
+  };
   const celdaNumero = (clave, campo, dec = 4) => (l) => (
     <InputNumber value={l[campo]} onValueChange={(e) => cambiarLinea(clave(l), campo, e.value)} min={0} minFractionDigits={2} maxFractionDigits={dec} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
   );
@@ -227,7 +247,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       <Tooltip target=".campo-ayuda" position="top" showDelay={250} style={{ maxWidth: 380 }} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <Caja color="azul" titulo="Cómo se arma el parte">
-          <b>1)</b> Datos de la producción. <b>2)</b> Agregue los <b>lotes del stock</b> que consume (pesca, envases, aceite): de cualquier almacén o planta, de una o varias compras, escribiendo el <b>costo con el que se trabaja</b>.
+          <b>1)</b> Datos de la producción. <b>2)</b> Agregue los <b>lotes del stock</b> que consume (materia prima, envases, aceite): de cualquier almacén o planta, de una o varias compras, escribiendo el <b>costo con el que se trabaja</b>.
           <b> 3)</b> Agregue las <b>facturas de compra</b> de maquila y gastos. <b>4)</b> Guarde y, ya revisado, pulse <b>Procesar</b> en la lista: se generan la transferencia a proceso, la salida por consumo y el ingreso del producto terminado.
         </Caja>
         {soloLectura && <Caja color="naranja" titulo="Parte procesado">Está en modo consulta. Para corregirlo, use "Revertir" en la lista: elimina sus movimientos de almacén y lo devuelve a borrador.</Caja>}
@@ -236,7 +256,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div className="campo-ayuda" data-pr-tooltip="Fecha en que se produjo el lote. Es también la fecha de los movimientos de almacén que se generan al procesar (transferencia, consumo e ingreso del producto terminado)." style={{ flex: "1 1 150px" }}><label style={{ fontWeight: 600 }}>Fecha *</label><Calendar value={fechaParte} onChange={(e) => setFechaParte(e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} style={{ width: "100%" }} /></div>
         <div className="campo-ayuda" data-pr-tooltip="Marca o etiqueta con la que se envasa este lote (por ejemplo COSTABELLA). Es solo informativa: sale en el encabezado del parte impreso y no mueve stock ni costos." style={{ flex: "1 1 180px" }}><label style={{ fontWeight: 600 }}>Etiqueta (marca)</label><InputText value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={soloLectura} style={{ width: "100%" }} maxLength={100} /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Almacén de la planta donde se transforma la mercadería. A él viajan los lotes que consume el parte y de él sale el consumo." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => setAlmacenProcesoId(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Almacén de la planta donde se transforma la mercadería. A él viajan los lotes que consume el parte y de él sale el consumo." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => cambiarAlmacenProceso(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div className="campo-ayuda" data-pr-tooltip="Persona responsable de la producción. Sale al pie del parte impreso." style={{ flex: "1 1 320px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
@@ -254,14 +274,18 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       </div>
       <DataTable value={calculo.filasProducto} size="small" stripedRows showGridlines dataKey="clave" style={{ marginBottom: 10 }} emptyMessage="Agregue al menos un producto terminado">
         <Column header="Producto terminado *" style={{ minWidth: 300 }} body={(p) => <ProductoSelector value={p.productoId} onChange={(id) => cambiarProducto(p.clave, id)} label="" disabled={soloLectura} placeholder="Seleccione el producto terminado" />} />
-        <Column header="Almacén donde ingresa *" style={{ minWidth: 260 }} body={(p) => <Dropdown value={p.almacenId} options={opcionesAlmacen} onChange={(e) => cambiarProd(p.clave, "almacenId", e.value)} filter disabled={soloLectura} placeholder="Almacén de destino" style={{ width: "100%" }} />} />
+        <Column header="Almacén donde ingresa *" style={{ minWidth: 260 }} body={(p) => (
+          <div className="campo-ayuda" data-pr-tooltip="Solo se ofrecen los almacenes de producto terminado del mismo centro de almacén (planta) que el almacén de proceso. Elija primero el almacén de proceso.">
+            <Dropdown value={p.almacenId} options={destinoPT.opciones} onChange={(e) => cambiarProd(p.clave, "almacenId", e.value)} filter disabled={soloLectura || !almacenProcesoId} placeholder={almacenProcesoId ? "Almacén de destino" : "Elija primero el almacén de proceso"} emptyMessage="No hay almacenes en esa planta" style={{ width: "100%" }} />
+            {destinoPT.sinTipo && almacenProcesoId && <small style={{ color: "#e65100" }}>La planta no tiene almacén de producto final: se muestran todos sus almacenes.</small>}
+          </div>
+        )} />
         <Column header="Cantidad *" style={{ width: 170 }} body={(p) => (
           <div className="campo-ayuda" data-pr-tooltip="Cantidad producida en la unidad de medida del producto (por ejemplo cajas). Con ella se reparte el costo y se calcula el costo unitario.">
             <InputNumber value={p.cantidad} onValueChange={(e) => cambiarProd(p.clave, "cantidad", e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
             <small style={{ color: "#607d8b" }}>{infoProd[p.productoId]?.unidad || ""}</small>
           </div>
         )} />
-        <Column header="Latas" style={{ width: 130 }} body={(p) => <InputNumber value={p.latas} onValueChange={(e) => cambiarProd(p.clave, "latas", e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />} />
         <Column header="% del costo" style={{ width: 120 }} body={(p) => (repartoManual
           ? <InputNumber value={p.porcentajeCosto ?? p.porcentaje} onValueChange={(e) => cambiarProd(p.clave, "porcentajeCosto", e.value)} min={0} max={100} minFractionDigits={2} maxFractionDigits={4} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
           : <span style={{ display: "block", textAlign: "right" }}>{formatearNumero(p.porcentaje, 2)} %</span>)} />
@@ -273,7 +297,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
 
       {!soloLectura && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", marginBottom: 8 }}>
-          <div className="campo-ayuda" data-pr-tooltip="Sección del reporte donde se ubicarán las líneas que agregue a continuación (pesca, envases, aceite, maquila...). Solo agrupa el reporte; también puede cambiarla en cada línea." style={{ minWidth: 230 }}>
+          <div className="campo-ayuda" data-pr-tooltip="Sección en la que se ubicarán las líneas que agregue: Materia prima (define el rendimiento), Insumos con stock (envases, aceite... del kardex), Otros insumos (ayudín, sal, gasa, etiquetas... facturados) o Servicio de maquila. Los lotes del stock van a Materia prima o Insumos con stock; las facturas, a Otros insumos o Servicio de maquila. También puede cambiarla en cada línea." style={{ minWidth: 230 }}>
             <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Sección de las líneas que agregue</label>
             <Dropdown value={seccionNueva} options={SECCIONES} onChange={(e) => setSeccionNueva(e.value)} style={{ width: "100%" }} />
           </div>
@@ -286,15 +310,15 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         expandedRows={expandidas} onRowToggle={(e) => setExpandidas(e.data)}
         rowExpansionTemplate={(l) => (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            <div className="campo-ayuda" data-pr-tooltip="Fecha en que la pesca llegó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Fecha ingreso a planta</label><Calendar value={l.fechaIngresoPlanta} onChange={(e) => cambiarLinea(l.clave, "fechaIngresoPlanta", e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} /></div>
-            <div className="campo-ayuda" data-pr-tooltip="Número de la guía con la que la pesca ingresó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Guía ingreso a planta</label><InputText value={l.guiaIngresoPlanta || ""} onChange={(e) => cambiarLinea(l.clave, "guiaIngresoPlanta", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Fecha en que la materia prima llegó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Fecha ingreso a planta</label><Calendar value={l.fechaIngresoPlanta} onChange={(e) => cambiarLinea(l.clave, "fechaIngresoPlanta", e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Número de la guía con la que la materia prima ingresó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Guía ingreso a planta</label><InputText value={l.guiaIngresoPlanta || ""} onChange={(e) => cambiarLinea(l.clave, "guiaIngresoPlanta", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
             <div className="campo-ayuda" data-pr-tooltip="Número de la guía que figura en la factura del proveedor."><label style={{ display: "block", fontSize: "0.8rem" }}>N° guía factura</label><InputText value={l.guiaFactura || ""} onChange={(e) => cambiarLinea(l.clave, "guiaFactura", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
-            <div className="campo-ayuda" data-pr-tooltip="Cantidad de cubetas (cubos) de pesca recibidas."><label style={{ display: "block", fontSize: "0.8rem" }}>N° cubetas</label><InputNumber value={l.cubetas} onValueChange={(e) => cambiarLinea(l.clave, "cubetas", e.value)} min={0} disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Cantidad de cubetas o envases de materia prima recibidos."><label style={{ display: "block", fontSize: "0.8rem" }}>N° cubetas</label><InputNumber value={l.cubetas} onValueChange={(e) => cambiarLinea(l.clave, "cubetas", e.value)} min={0} disabled={soloLectura} /></div>
             <div className="campo-ayuda" data-pr-tooltip="Kilos que contiene cada cubeta."><label style={{ display: "block", fontSize: "0.8rem" }}>Kg por cubeta</label><InputNumber value={l.kgPorCubeta} onValueChange={(e) => cambiarLinea(l.clave, "kgPorCubeta", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
-            <div className="campo-ayuda" data-pr-tooltip="Kilos totales de pesca de esta línea. Con la suma de la sección Pesca se calcula el rendimiento. Si lo deja vacío se usa la cantidad."><label style={{ display: "block", fontSize: "0.8rem" }}>Peso total (kg)</label><InputNumber value={l.pesoKg} onValueChange={(e) => cambiarLinea(l.clave, "pesoKg", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Kilos totales de materia prima de esta línea. Con la suma de la sección Pesca se calcula el rendimiento. Si lo deja vacío se usa la cantidad."><label style={{ display: "block", fontSize: "0.8rem" }}>Peso total (kg)</label><InputNumber value={l.pesoKg} onValueChange={(e) => cambiarLinea(l.clave, "pesoKg", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
           </div>
         )}>
-        <Column expander={(l) => l.seccion === "PESCA"} style={{ width: 40 }} />
+        <Column expander={(l) => l.seccion === "MATERIA_PRIMA"} style={{ width: 40 }} />
         <Column header="Sección" style={{ width: 190 }} body={(l) => <Dropdown value={l.seccion} options={SECCIONES} onChange={(e) => cambiarLinea(l.clave, "seccion", e.value)} disabled={soloLectura} style={{ width: "100%" }} />} />
         <Column header="Origen" style={{ width: 90 }} body={(l) => <Tag severity={l.origen === "STOCK" ? "info" : "help"} value={l.origen === "STOCK" ? "STOCK" : "FACTURA"} />} />
         <Column header="Producto / servicio" style={{ minWidth: 220 }} body={(l) => <span>{l.producto}<br /><small>{l.origen === "STOCK" ? `${l.almacenOrigen}${l.factura ? ` · ${l.factura}` : ""}` : `Factura ${l.factura}`}</small></span>} />
@@ -317,7 +341,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
         <Caja color="verde" titulo="Costo del producto terminado">
           Costo total (sin IGV): <b>S/ {formatearNumero(calculo.costoTotal, 2)}</b> · Costo medio por unidad: <b>S/ {formatearNumero(calculo.costoCaja, 4)}</b> ({formatearNumero(calculo.totalCantidad, 2)} unidades en total)<br />
-          Pesca: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento (total de todos los productos): <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} unidades por TN`}</b><br />
+          Materia prima: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento (total de todos los productos): <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} unidades por TN`}</b><br />
           IGV de las facturas (crédito fiscal, no es costo): S/ {formatearNumero(calculo.igvTotal, 2)}
         </Caja>
         <div className="campo-ayuda" data-pr-tooltip="Notas del parte. Salen en el reporte impreso." style={{ flex: "2 1 320px" }}>

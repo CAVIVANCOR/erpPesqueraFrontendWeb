@@ -48,14 +48,14 @@ export const generarParteExcel = async (parte) => {
     fila += 1;
   };
 
-  if (r.pesca.length) {
+  if (r.materiaPrima.length) {
     tabla(
-      ["PESCA", "PROVEEDOR", "FECHA INGRESO A PLANTA", "GUIA INGRESO PLANTA", "N° GUIA FAC", "No. CUB", "KG x CUB.", "PESO TOTAL (KG)", "PESO TOTAL (TN)", "PRECIO", "TOTAL"],
-      r.pesca.map((p) => [p.producto, p.proveedor, p.fechaIngreso, p.guiaIngreso, p.guiaFactura, p.cubetas, p.kgPorCubeta, p.pesoKg, p.pesoTn, p.precio, p.total]),
+      ["MATERIA PRIMA", "PROVEEDOR", "FECHA INGRESO A PLANTA", "GUIA INGRESO PLANTA", "N° GUIA FAC", "No. CUB", "KG x CUB.", "PESO TOTAL (KG)", "PESO TOTAL (TN)", "PRECIO", "TOTAL"],
+      r.materiaPrima.map((p) => [p.producto, p.proveedor, p.fechaIngreso, p.guiaIngreso, p.guiaFactura, p.cubetas, p.kgPorCubeta, p.pesoKg, p.pesoTn, p.precio, p.total]),
       { numericas: [5, 6, 7, 8, 9, 10] },
     );
   }
-  tabla(["PRODUCTO TERMINADO", "ALMACEN", "CANTIDAD", "UNIDAD", "LATAS", "% COSTO", "COSTO S/", "COSTO UNIT.", "RENDIMIENTO"], r.productos.map((x) => [x.nombre, x.almacen, x.cantidad, x.unidad, x.latas, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]), { numericas: [2, 4, 5, 6, 7, 8] });
+  tabla(["PRODUCTO TERMINADO", "ALMACEN", "CANTIDAD", "UNIDAD DE MEDIDA", "% COSTO", "COSTO S/", "COSTO UNIT.", "RENDIMIENTO"], r.productos.map((x) => [x.nombre, x.almacen, x.cantidad, x.unidad, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]), { numericas: [2, 4, 5, 6, 7] });
   r.secciones.forEach((s) => {
     tabla(
       [s.titulo, "PROVEEDOR", s.cantidad, s.precio, "SUB TOTAL", "IGV", "TOTAL"],

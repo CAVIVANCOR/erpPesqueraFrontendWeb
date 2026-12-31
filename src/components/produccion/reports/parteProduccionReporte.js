@@ -1,5 +1,5 @@
 // parteProduccionReporte.js
-// Arma el contenido del PARTE DE PRODUCCIÓN con el formato que usa la planta: encabezado, pesca, producto terminado, servicio de maquila y un cuadro por
+// Arma el contenido del PARTE DE PRODUCCIÓN con el formato que usa la planta: encabezado, materia prima, producto terminado, servicio de maquila y un cuadro por
 // cada sección de insumos (envases, aceite, etiquetas, insumos de producción, insumos de empaque), con proveedor, consumo, precio, subtotal, IGV y total.
 // Lo usan el PDF y el Excel para que ambos muestren exactamente lo mismo.
 
@@ -14,17 +14,14 @@ export const fFecha = (v) => {
 
 // Orden y título de las secciones de insumos tal como salen en el parte de la planta
 export const SECCIONES_INSUMOS = [
-  { clave: "MAQUILA", titulo: "SERVICIO DE MAQUILA", cantidad: "CANTIDAD", precio: "P.P. CAJA" },
-  { clave: "ENVASE", titulo: "ENVASES", cantidad: "ENV. UTILIZADOS", precio: "P.P. UNIDAD" },
-  { clave: "ACEITE", titulo: "ACEITE", cantidad: "TOTAL LT. UTIL.", precio: "P.P. LITRO" },
-  { clave: "ETIQUETA", titulo: "ETIQUETAS", cantidad: "TOTAL ETIQ.", precio: "P.P. MILLAR" },
-  { clave: "INSUMO", titulo: "INSUMOS DE PRODUCCION", cantidad: "CONS. TOTAL", precio: "P.P. UNIDAD" },
-  { clave: "EMPAQUE", titulo: "INSUMOS DE EMPAQUE", cantidad: "CONS. TOTAL", precio: "P.P. UNIDAD" },
+  { clave: "MAQUILA", titulo: "SERVICIO DE MAQUILA", cantidad: "CANTIDAD", precio: "P.P. UNIDAD" },
+  { clave: "INSUMO_STOCK", titulo: "INSUMOS CON STOCK", cantidad: "CONS. TOTAL", precio: "P.P. UNIDAD" },
+  { clave: "OTRO_INSUMO", titulo: "OTROS INSUMOS", cantidad: "CONS. TOTAL", precio: "P.P. UNIDAD" },
 ];
 
 export const armarParteReporte = (parte) => {
   const detalles = parte.detalles || [];
-  const pesca = detalles.filter((d) => d.seccion === "PESCA");
+  const materiaPrima = detalles.filter((d) => d.seccion === "MATERIA_PRIMA");
   const secciones = SECCIONES_INSUMOS.map((s) => ({ ...s, lineas: detalles.filter((d) => d.seccion === s.clave) })).filter((s) => s.lineas.length > 0);
   const totalIgv = detalles.reduce((a, d) => a + num(d.igv), 0);
   return {
@@ -36,7 +33,7 @@ export const armarParteReporte = (parte) => {
       ["N°", parte.numeroParte],
       ["FECHA", fFecha(parte.fechaParte)],
     ],
-    pesca: pesca.map((d) => ({
+    materiaPrima: materiaPrima.map((d) => ({
       producto: d.producto || d.descripcion,
       proveedor: d.proveedor || "",
       fechaIngreso: fFecha(d.fechaIngresoPlanta),
@@ -49,7 +46,7 @@ export const armarParteReporte = (parte) => {
       precio: f4(d.precioUnitario),
       total: f2(d.subtotal),
     })),
-    productos: (parte.productos || []).map((x, i) => ({ nombre: x.producto, almacen: x.almacen, unidad: x.unidad, cantidad: f2(x.cantidad), latas: x.latas === null ? "" : f2(x.latas), porcentaje: f2(x.porcentajeCosto), costo: f2(x.costoTotal), costoUnitario: f4(x.costoUnitario), rendimiento: i === 0 && parte.rendimiento !== null ? f2(parte.rendimiento) : "" })),
+    productos: (parte.productos || []).map((x, i) => ({ nombre: x.producto, almacen: x.almacen, unidad: x.unidad, cantidad: f2(x.cantidad), porcentaje: f2(x.porcentajeCosto), costo: f2(x.costoTotal), costoUnitario: f4(x.costoUnitario), rendimiento: i === 0 && parte.rendimiento !== null ? f2(parte.rendimiento) : "" })),
     secciones: secciones.map((s) => ({
       titulo: s.titulo,
       cantidad: s.cantidad,

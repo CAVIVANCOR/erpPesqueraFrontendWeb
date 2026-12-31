@@ -70,20 +70,20 @@ export async function generarPartePDF(parte) {
   });
   y -= 6;
 
-  // Pesca
-  if (r.pesca.length) {
+  // Materia prima
+  if (r.materiaPrima.length) {
     tabla(
       [
-        { titulo: "PESCA", ancho: 1.3 }, { titulo: "PROVEEDOR", ancho: 2 }, { titulo: "F. INGRESO A PLANTA", ancho: 1 }, { titulo: "GUIA INGRESO", ancho: 1 }, { titulo: "N° GUIA FAC", ancho: 1 }, { titulo: "No. CUB", ancho: 0.7, alinear: "derecha" },
+        { titulo: "MATERIA PRIMA", ancho: 1.3 }, { titulo: "PROVEEDOR", ancho: 2 }, { titulo: "F. INGRESO A PLANTA", ancho: 1 }, { titulo: "GUIA INGRESO", ancho: 1 }, { titulo: "N° GUIA FAC", ancho: 1 }, { titulo: "No. CUB", ancho: 0.7, alinear: "derecha" },
         { titulo: "KG x CUB.", ancho: 0.8, alinear: "derecha" }, { titulo: "PESO TOTAL (KG)", ancho: 1, alinear: "derecha" }, { titulo: "PESO (TN)", ancho: 0.8, alinear: "derecha" }, { titulo: "PRECIO", ancho: 0.8, alinear: "derecha" }, { titulo: "TOTAL", ancho: 1, alinear: "derecha" },
       ],
-      r.pesca.map((p) => [p.producto, p.proveedor, p.fechaIngreso, p.guiaIngreso, p.guiaFactura, p.cubetas, p.kgPorCubeta, p.pesoKg, p.pesoTn, p.precio, p.total]),
+      r.materiaPrima.map((p) => [p.producto, p.proveedor, p.fechaIngreso, p.guiaIngreso, p.guiaFactura, p.cubetas, p.kgPorCubeta, p.pesoKg, p.pesoTn, p.precio, p.total]),
     );
   }
   // Producto terminado
   tabla(
-    [{ titulo: "PRODUCTO TERMINADO", ancho: 3.5 }, { titulo: "ALMACEN", ancho: 2.5 }, { titulo: "CANTIDAD", ancho: 1, alinear: "derecha" }, { titulo: "LATAS", ancho: 1, alinear: "derecha" }, { titulo: "% COSTO", ancho: 0.8, alinear: "derecha" }, { titulo: "COSTO S/", ancho: 1, alinear: "derecha" }, { titulo: "COSTO UNIT.", ancho: 1, alinear: "derecha" }, { titulo: "RENDIMIENTO", ancho: 1, alinear: "derecha" }],
-    r.productos.map((x) => [x.nombre, x.almacen, `${x.cantidad} ${x.unidad}`, x.latas, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]),
+    [{ titulo: "PRODUCTO TERMINADO", ancho: 3.5 }, { titulo: "ALMACEN", ancho: 2.5 }, { titulo: "CANTIDAD", ancho: 1, alinear: "derecha" }, { titulo: "% COSTO", ancho: 0.8, alinear: "derecha" }, { titulo: "COSTO S/", ancho: 1, alinear: "derecha" }, { titulo: "COSTO UNIT.", ancho: 1, alinear: "derecha" }, { titulo: "RENDIMIENTO", ancho: 1, alinear: "derecha" }],
+    r.productos.map((x) => [x.nombre, x.almacen, `${x.cantidad} ${x.unidad}`, x.porcentaje, x.costo, x.costoUnitario, x.rendimiento]),
   );
   // Secciones de insumos
   r.secciones.forEach((s) => {
