@@ -6,6 +6,7 @@ import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
 import { Dropdown } from 'primereact/dropdown';
 import { Checkbox } from 'primereact/checkbox';
+import { descripcionSinTildes } from '../../utils/utils';
 
 export default function ConceptoMovAlmacenForm({
   isEdit,
@@ -206,13 +207,14 @@ export default function ConceptoMovAlmacenForm({
             <InputTextarea 
               id="descripcion" 
               value={descripcion} 
-              onChange={e => setDescripcion(e.target.value)} 
+              onChange={e => setDescripcion(descripcionSinTildes(e.target.value))} 
               disabled={loading || readOnly}
               rows={1}
               style={{ fontWeight: 'bold' }}
               maxLength={200}
               required
             />
+            <small style={{ color: '#607d8b' }}>Siempre en MAYÚSCULAS, sin tildes ni caracteres especiales: se corrige al escribir.</small>
           </div>
         </div>
         <div className="p-col-12">

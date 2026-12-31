@@ -54,6 +54,12 @@ export async function eliminarParteProduccion(id) {
   return res.data;
 }
 
+/** Conceptos de movimiento que usará el parte al procesarse y cuáles se crearán (no deja ningún dato) */
+export async function getVistaPreviaProcesoParte(id) {
+  const res = await axios.get(`${API_URL}/${id}/vista-previa-proceso`, { headers: getAuthHeaders() });
+  return res.data;
+}
+
 /** Genera la transferencia a proceso, la salida por consumo y el ingreso del producto terminado */
 export async function procesarParteProduccion(id) {
   const res = await axios.post(`${API_URL}/${id}/procesar`, {}, { headers: getAuthHeaders() });

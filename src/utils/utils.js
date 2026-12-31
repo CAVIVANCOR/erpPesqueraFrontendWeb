@@ -57,6 +57,17 @@ export const toUpperCaseSafe = (value) => {
  * @param {number} numeroDecimales - Cantidad de decimales a mostrar (por defecto 2)
  * @returns {string} Número formateado con decimales, comas para miles y apóstrofes para millones
  */
+/**
+ * Descripciones de catálogos (conceptos de movimiento): siempre en mayúsculas, sin tildes ni caracteres especiales. Se aplica mientras el usuario escribe, por eso
+ * no recorta espacios. Solo se conservan letras, números, espacio y . , : ; ( ) / & > + -
+ */
+export const descripcionSinTildes = (texto) =>
+  String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9 .,:;()/&>+-]/g, "");
+
 export const formatearNumero = (numero, numeroDecimales = 2) => {
     const num = Number(numero);
     if (isNaN(num)) return "";
