@@ -236,12 +236,13 @@ export default function PagarCuentaPorPagarEspecializadoDialog({
         setAplicaDetraccion(false);
       }
 
+      // Retención de COMPRA (la empresa es agente de retención): la compra ya nace neta de retención y el comprobante se genera en SUNAT DESPUÉS, ya pagadas las facturas,
+      // y se asigna en Retención > Asignar comprobante (uno por factura o por varias del mismo proveedor). Por eso NO se activa sola ni se exige el comprobante al pagar.
+      // Los datos de la retención quedan cargados por si el usuario decide registrarla aquí manualmente.
+      setAplicaRetencion(false);
       if (cuentaPorPagar.tieneRetencion) {
-        setAplicaRetencion(true);
         setTasaRetencion(Number(cuentaPorPagar.porcentajeRetencion || 0));
         setImporteTotalRetencion(Number(cuentaPorPagar.saldoPendiente || 0));
-      } else {
-        setAplicaRetencion(false);
       }
 
       if (cuentaPorPagar.tienePercepcion) {
@@ -2058,6 +2059,14 @@ export default function PagarCuentaPorPagarEspecializadoDialog({
     return (
       <Panel header="📋 Retención SUNAT" className="mb-3" toggleable collapsed>
         <div className="grid">
+          {cuentaPorPagar?.tieneRetencion && !aplicaRetencion && (
+            <div className="col-12">
+              <div style={{ backgroundColor: '#e3f2fd', padding: '0.75rem', borderRadius: '4px', fontSize: '0.9rem' }}>
+                <strong>Esta compra tiene retención de IGV.</strong> Pague el neto al proveedor: el comprobante de retención se genera en SUNAT cuando las facturas ya están pagadas y se asigna
+                después en <b>Retención &gt; Asignar comprobante</b>, por lo que aquí no se pide su número. Active "Aplica Retención" solo si ya tiene el comprobante y quiere registrarlo ahora.
+              </div>
+            </div>
+          )}
           <div className="col-12">
             <div className="field">
               <BooleanToggleButton
