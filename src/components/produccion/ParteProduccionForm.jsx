@@ -233,6 +233,12 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   };
   const destinoPT = almacenesProductoTerminado(almacenProcesoId);
 
+  // El almacén de proceso (que identifica la planta) se elige entre los almacenes de MATERIA PRIMA. Si el parte ya guardado tiene otro tipo de almacén, se conserva
+  // en la lista para no perder su valor. Si no hay tipo "MATERIA PRIMA" en el catálogo se ofrecen todos.
+  const tipoMateriaPrima = tiposAlmacen.find((t) => String(t.nombre).trim().toUpperCase() === "MATERIA PRIMA");
+  const almacenesProceso = tipoMateriaPrima ? almacenes.filter((a) => Number(a.tipoAlmacenId) === Number(tipoMateriaPrima.id) || Number(a.id) === Number(almacenProcesoId)) : almacenes;
+  const opcionesProceso = almacenesProceso.map((a) => ({ label: a.nombre, value: Number(a.id) }));
+
   // Pie de las líneas: un subtotal por sección y el total del costo. El IGV de las facturas es crédito fiscal, no costo.
   const celdaPie = (texto, extra = {}) => <Column footer={texto} footerStyle={{ textAlign: "right", fontWeight: 700, ...extra }} />;
   const relleno = soloLectura ? null : <Column footer="" />;
@@ -302,7 +308,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div className="campo-ayuda" data-pr-tooltip="Fecha en que se produjo el lote. Es también la fecha de los movimientos de almacén que se generan al procesar (transferencia, consumo e ingreso del producto terminado)." style={{ flex: "1 1 150px" }}><label style={{ fontWeight: 600 }}>Fecha *</label><Calendar value={fechaParte} onChange={(e) => setFechaParte(e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} style={{ width: "100%" }} /></div>
         <div className="campo-ayuda" data-pr-tooltip="Marca o etiqueta con la que se envasa este lote (por ejemplo COSTABELLA). Es solo informativa: sale en el encabezado del parte impreso y no mueve stock ni costos." style={{ flex: "1 1 180px" }}><label style={{ fontWeight: 600 }}>Etiqueta (marca)</label><InputText value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={soloLectura} style={{ width: "100%" }} maxLength={100} /></div>
-        <div className="campo-ayuda" data-pr-tooltip="Almacén de la planta donde se transforma la mercadería. A él viajan los lotes que consume el parte y de él sale el consumo." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => cambiarAlmacenProceso(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Solo se ofrecen los almacenes de MATERIA PRIMA. Identifica la planta: a él viajan los lotes que consume el parte y de él sale el consumo; el producto terminado ingresa a un almacén de producto final de su misma planta." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesProceso} onChange={(e) => cambiarAlmacenProceso(e.value)} filter disabled={soloLectura} placeholder="Almacén de materia prima de la planta" style={{ width: "100%" }} /></div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <div className="campo-ayuda" data-pr-tooltip="Persona responsable de la producción. Sale al pie del parte impreso." style={{ flex: "1 1 320px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
