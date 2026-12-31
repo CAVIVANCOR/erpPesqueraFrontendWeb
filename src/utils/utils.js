@@ -90,7 +90,8 @@ export const formatearNumero = (numero, numeroDecimales = 2) => {
         }
     }
     
-    return `${enteroFormateado}.${decimal}`;
+    // Con 0 decimales toFixed no devuelve parte decimal: no se agrega punto (antes salía "84.undefined")
+    return decimal === undefined ? enteroFormateado : `${enteroFormateado}.${decimal}`;
 };
 
 /**
