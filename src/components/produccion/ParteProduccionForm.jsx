@@ -14,6 +14,7 @@ import { InputNumber } from "primereact/inputnumber";
 import { DataTable } from "primereact/datatable";
 import { Column } from "primereact/column";
 import { Tag } from "primereact/tag";
+import { Tooltip } from "primereact/tooltip";
 import ProductoSelector from "../common/ProductoSelector";
 import SeleccionarLotesStockDialog from "./SeleccionarLotesStockDialog";
 import SeleccionarFacturasCompraDialog from "./SeleccionarFacturasCompraDialog";
@@ -169,6 +170,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
           {!soloLectura && <Button type="button" label="Guardar borrador" icon="pi pi-save" loading={guardando} onClick={guardar} />}
         </div>
       }>
+      <Tooltip target=".campo-ayuda" position="top" showDelay={250} style={{ maxWidth: 380 }} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
         <Caja color="azul" titulo="Cómo se arma el parte">
           <b>1)</b> Datos de la producción. <b>2)</b> Agregue los <b>lotes del stock</b> que consume (pesca, envases, aceite): de cualquier almacén o planta, de una o varias compras, escribiendo el <b>costo con el que se trabaja</b>.
@@ -178,26 +180,26 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-        <div style={{ flex: "1 1 150px" }}><label style={{ fontWeight: 600 }}>Fecha *</label><Calendar value={fechaParte} onChange={(e) => setFechaParte(e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} style={{ width: "100%" }} /></div>
-        <div style={{ flex: "1 1 180px" }}><label style={{ fontWeight: 600 }}>Etiqueta (marca)</label><InputText value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={soloLectura} style={{ width: "100%" }} maxLength={100} /></div>
-        <div style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => setAlmacenProcesoId(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
-        <div style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén del producto terminado *</label><Dropdown value={almacenPtId} options={opcionesAlmacen} onChange={(e) => setAlmacenPtId(e.value)} filter disabled={soloLectura} placeholder="Donde ingresa el producto" style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Fecha en que se produjo el lote. Es también la fecha de los movimientos de almacén que se generan al procesar (transferencia, consumo e ingreso del producto terminado)." style={{ flex: "1 1 150px" }}><label style={{ fontWeight: 600 }}>Fecha *</label><Calendar value={fechaParte} onChange={(e) => setFechaParte(e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Marca o etiqueta con la que se envasa este lote (por ejemplo COSTABELLA). Es solo informativa: sale en el encabezado del parte impreso y no mueve stock ni costos." style={{ flex: "1 1 180px" }}><label style={{ fontWeight: 600 }}>Etiqueta (marca)</label><InputText value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={soloLectura} style={{ width: "100%" }} maxLength={100} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Almacén de la planta donde se transforma la mercadería. A él viajan los lotes que consume el parte y de él sale el consumo." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén de proceso (planta) *</label><Dropdown value={almacenProcesoId} options={opcionesAlmacen} onChange={(e) => setAlmacenProcesoId(e.value)} filter disabled={soloLectura} placeholder="Almacén donde se produce" style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Almacén donde ingresa el producto terminado cuando se procesa el parte." style={{ flex: "2 1 300px" }}><label style={{ fontWeight: 600 }}>Almacén del producto terminado *</label><Dropdown value={almacenPtId} options={opcionesAlmacen} onChange={(e) => setAlmacenPtId(e.value)} filter disabled={soloLectura} placeholder="Donde ingresa el producto" style={{ width: "100%" }} /></div>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-        <div style={{ flex: "3 1 340px" }}><ProductoSelector value={productoTerminadoId} onChange={setProductoTerminadoId} label="Producto terminado *" disabled={soloLectura} placeholder="Seleccione el producto terminado" /></div>
-        <div style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Cajas *</label><InputNumber value={cajas} onValueChange={(e) => setCajas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
-        <div style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Latas</label><InputNumber value={latas} onValueChange={(e) => setLatas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
-        <div style={{ flex: "2 1 260px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Producto que se obtiene (por ejemplo FILETE DE BONITO EN ACEITE VEGETAL). Ingresa al kardex por el número de cajas, al costo por caja que calcula el parte." style={{ flex: "3 1 340px" }}><ProductoSelector value={productoTerminadoId} onChange={setProductoTerminadoId} label="Producto terminado *" disabled={soloLectura} placeholder="Seleccione el producto terminado" /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Cajas producidas. El costo total del parte se divide entre estas cajas para obtener el costo del producto terminado, y con ellas se calcula el rendimiento (cajas por tonelada de pesca)." style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Cajas *</label><InputNumber value={cajas} onValueChange={(e) => setCajas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Total de latas producidas. Es informativo: sale en el reporte del parte." style={{ flex: "1 1 130px" }}><label style={{ fontWeight: 600 }}>Latas</label><InputNumber value={latas} onValueChange={(e) => setLatas(e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} /></div>
+        <div className="campo-ayuda" data-pr-tooltip="Persona responsable de la producción. Sale al pie del parte impreso." style={{ flex: "2 1 260px" }}><label style={{ fontWeight: 600 }}>Responsable de producción</label><Dropdown value={responsableId} options={personal.map((p) => ({ label: `${p.apellidos} ${p.nombres}`, value: Number(p.id) }))} onChange={(e) => setResponsableId(e.value)} filter showClear disabled={soloLectura} style={{ width: "100%" }} /></div>
       </div>
 
       {!soloLectura && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", marginBottom: 8 }}>
-          <div style={{ minWidth: 230 }}>
+          <div className="campo-ayuda" data-pr-tooltip="Sección del reporte donde se ubicarán las líneas que agregue a continuación (pesca, envases, aceite, maquila...). Solo agrupa el reporte; también puede cambiarla en cada línea." style={{ minWidth: 230 }}>
             <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Sección de las líneas que agregue</label>
             <Dropdown value={seccionNueva} options={SECCIONES} onChange={(e) => setSeccionNueva(e.value)} style={{ width: "100%" }} />
           </div>
-          <Button type="button" label="Agregar lotes del stock" icon="pi pi-box" outlined onClick={() => setVerLotes(true)} />
-          <Button type="button" label="Agregar facturas de compra" icon="pi pi-file" outlined severity="help" onClick={() => setVerFacturas(true)} />
+          <Button type="button" label="Agregar lotes del stock" icon="pi pi-box" outlined onClick={() => setVerLotes(true)} className="campo-ayuda" data-pr-tooltip="Consume mercadería del kardex (pesca, envases, aceite...) de cualquier almacén o planta. Usted escribe la cantidad y el costo con el que se trabaja en el parte." />
+          <Button type="button" label="Agregar facturas de compra" icon="pi pi-file" outlined severity="help" onClick={() => setVerFacturas(true)} className="campo-ayuda" data-pr-tooltip="Carga al costo del parte los servicios y gastos facturados (maquila, ayudín, sal, gasa, etiquetas...) que no pasan por el almacén. Usted elige la cantidad a consumir de cada factura." />
         </div>
       )}
 
@@ -205,12 +207,12 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         expandedRows={expandidas} onRowToggle={(e) => setExpandidas(e.data)}
         rowExpansionTemplate={(l) => (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>Fecha ingreso a planta</label><Calendar value={l.fechaIngresoPlanta} onChange={(e) => cambiarLinea(l.clave, "fechaIngresoPlanta", e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} /></div>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>Guía ingreso a planta</label><InputText value={l.guiaIngresoPlanta || ""} onChange={(e) => cambiarLinea(l.clave, "guiaIngresoPlanta", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>N° guía factura</label><InputText value={l.guiaFactura || ""} onChange={(e) => cambiarLinea(l.clave, "guiaFactura", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>N° cubetas</label><InputNumber value={l.cubetas} onValueChange={(e) => cambiarLinea(l.clave, "cubetas", e.value)} min={0} disabled={soloLectura} /></div>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>Kg por cubeta</label><InputNumber value={l.kgPorCubeta} onValueChange={(e) => cambiarLinea(l.clave, "kgPorCubeta", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
-            <div><label style={{ display: "block", fontSize: "0.8rem" }}>Peso total (kg)</label><InputNumber value={l.pesoKg} onValueChange={(e) => cambiarLinea(l.clave, "pesoKg", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Fecha en que la pesca llegó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Fecha ingreso a planta</label><Calendar value={l.fechaIngresoPlanta} onChange={(e) => cambiarLinea(l.clave, "fechaIngresoPlanta", e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Número de la guía con la que la pesca ingresó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Guía ingreso a planta</label><InputText value={l.guiaIngresoPlanta || ""} onChange={(e) => cambiarLinea(l.clave, "guiaIngresoPlanta", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Número de la guía que figura en la factura del proveedor."><label style={{ display: "block", fontSize: "0.8rem" }}>N° guía factura</label><InputText value={l.guiaFactura || ""} onChange={(e) => cambiarLinea(l.clave, "guiaFactura", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Cantidad de cubetas (cubos) de pesca recibidas."><label style={{ display: "block", fontSize: "0.8rem" }}>N° cubetas</label><InputNumber value={l.cubetas} onValueChange={(e) => cambiarLinea(l.clave, "cubetas", e.value)} min={0} disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Kilos que contiene cada cubeta."><label style={{ display: "block", fontSize: "0.8rem" }}>Kg por cubeta</label><InputNumber value={l.kgPorCubeta} onValueChange={(e) => cambiarLinea(l.clave, "kgPorCubeta", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
+            <div className="campo-ayuda" data-pr-tooltip="Kilos totales de pesca de esta línea. Con la suma de la sección Pesca se calcula el rendimiento. Si lo deja vacío se usa la cantidad."><label style={{ display: "block", fontSize: "0.8rem" }}>Peso total (kg)</label><InputNumber value={l.pesoKg} onValueChange={(e) => cambiarLinea(l.clave, "pesoKg", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
           </div>
         )}>
         <Column expander={(l) => l.seccion === "PESCA"} style={{ width: 40 }} />
@@ -239,13 +241,13 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
           Pesca: <b>{formatearNumero(calculo.pesoKg, 2)} kg</b> ({formatearNumero(calculo.pesoKg / 1000, 2)} TN) · Rendimiento: <b>{calculo.rendimiento === null ? "-" : `${formatearNumero(calculo.rendimiento, 2)} cajas por TN`}</b><br />
           IGV de las facturas (crédito fiscal, no es costo): S/ {formatearNumero(calculo.igvTotal, 2)}
         </Caja>
-        <div style={{ flex: "2 1 320px" }}>
+        <div className="campo-ayuda" data-pr-tooltip="Notas del parte. Salen en el reporte impreso." style={{ flex: "2 1 320px" }}>
           <label style={{ fontWeight: 600 }}>Observaciones</label>
           <InputTextarea value={observaciones} onChange={(e) => setObservaciones(e.target.value)} rows={3} disabled={soloLectura} style={{ width: "100%" }} />
         </div>
       </div>
 
-      <SeleccionarLotesStockDialog visible={verLotes} onHide={() => setVerLotes(false)} empresaId={empresaId} toast={toast} onConfirmar={agregarLotes} pedirCosto excluirSaldoIds={lineas.map((l) => l.saldoDetProductoClienteId).filter(Boolean)} titulo="Lotes del stock que consume el parte" />
+      <SeleccionarLotesStockDialog visible={verLotes} onHide={() => setVerLotes(false)} empresaId={empresaId} toast={toast} onConfirmar={agregarLotes} pedirCosto almacenInicialId={almacenProcesoId} excluirSaldoIds={lineas.map((l) => l.saldoDetProductoClienteId).filter(Boolean)} titulo="Lotes del stock que consume el parte" />
       <SeleccionarFacturasCompraDialog visible={verFacturas} onHide={() => setVerFacturas(false)} empresaId={empresaId} parteId={parteId} toast={toast} onConfirmar={agregarFacturas} excluirDetalleIds={lineas.map((l) => l.detalleOrdenCompraId).filter(Boolean)} />
     </Dialog>
   );

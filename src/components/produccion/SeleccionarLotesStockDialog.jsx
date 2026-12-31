@@ -10,22 +10,30 @@ import { Column } from "primereact/column";
 import { InputText } from "primereact/inputtext";
 import { InputNumber } from "primereact/inputnumber";
 import { Tag } from "primereact/tag";
+import { Dropdown } from "primereact/dropdown";
 import { getLotesStock } from "../../api/parteProduccion";
+import { getAlmacenes } from "../../api/almacen";
+import { getCentrosAlmacen } from "../../api/centrosAlmacen";
 import { formatearNumero, formatearFecha } from "../../utils/utils";
 import { mensajeDeError } from "../../utils/mensajeError";
 
-export default function SeleccionarLotesStockDialog({ visible, onHide, empresaId, toast, onConfirmar, pedirCosto = false, titulo = "Seleccionar lotes del stock", excluirSaldoIds = [] }) {
+export default function SeleccionarLotesStockDialog({ visible, onHide, empresaId, toast, onConfirmar, pedirCosto = false, titulo = "Seleccionar lotes del stock", excluirSaldoIds = [], almacenInicialId = null }) {
   const [texto, setTexto] = useState("");
   const [lotes, setLotes] = useState([]);
   const [limitado, setLimitado] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [elegidos, setElegidos] = useState({}); // saldoId -> { cantidad, costo }
+  const [almacenes, setAlmacenes] = useState([]);
+  const [centros, setCentros] = useState([]);
+  const [centroId, setCentroId] = useState(null);
+  const [almacenId, setAlmacenId] = useState(null);
 
-  const buscar = useCallback(async () => {
+  const buscar = useCallback(async (filtros = {}) => {
     if (!empresaId) return;
     setCargando(true);
     try {
-      const r = await getLotesStock({ empresaId, texto });
+      // Sin filtro de centro ni de almacén se listan TODOS los almacenes y plantas
+      const r = await getLotesStock({ empresaId, texto, centroAlmacenId: (filtros.centroId ?? centroId) || undefined, almacenId: (filtros.almacenId ?? almacenId) || undefined });
       setLotes(r.lotes.filter((l) => !excluirSaldoIds.includes(l.saldoId)));
       setLimitado(r.limitado);
     } catch (error) {
@@ -33,13 +41,25 @@ export default function SeleccionarLotesStockDialog({ visible, onHide, empresaId
     } finally {
       setCargando(false);
     }
-  }, [empresaId, texto, toast, excluirSaldoIds]);
+  }, [empresaId, texto, centroId, almacenId, toast, excluirSaldoIds]);
 
   useEffect(() => {
-    if (visible) {
-      setElegidos({});
-      buscar();
-    }
+    if (!visible) return;
+    setElegidos({});
+    // Por defecto se muestra el almacén que el usuario eligió en el parte (y su planta); con "Todos" se ve el resto
+    Promise.all([getAlmacenes(), getCentrosAlmacen()])
+      .then(([a, c]) => {
+        const activos = a.filter((x) => x.activo !== false);
+        setAlmacenes(activos);
+        setCentros(c.filter((x) => x.activo !== false));
+        const inicial = almacenInicialId ? activos.find((x) => Number(x.id) === Number(almacenInicialId)) : null;
+        const centro = inicial ? Number(inicial.centroAlmacenId) : null;
+        const almacen = inicial ? Number(inicial.id) : null;
+        setCentroId(centro);
+        setAlmacenId(almacen);
+        buscar({ centroId: centro, almacenId: almacen });
+      })
+      .catch(() => buscar({ centroId: null, almacenId: null }));
     // Solo al abrir: la búsqueda posterior es manual
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -75,13 +95,23 @@ export default function SeleccionarLotesStockDialog({ visible, onHide, empresaId
         Se listan los lotes con saldo de <b>todos los almacenes y plantas</b>. Para usar un lote, <b>escriba la cantidad</b> en su fila.
         {pedirCosto ? " Escriba también el costo unitario con el que se trabajará en el parte (por defecto, el costo con el que ingresó el lote)." : " La mercadería viaja al costo promedio de su almacén de origen."}
       </div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <span className="p-input-icon-left" style={{ flex: 1 }}>
-          <i className="pi pi-search" />
-          <InputText value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Producto, almacén o lote" style={{ width: "100%" }} />
-        </span>
-        <Button type="button" label="Buscar" icon="pi pi-search" onClick={buscar} loading={cargando} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8, alignItems: "end" }}>
+        <div style={{ flex: "1 1 240px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Centro de almacén (planta)</label>
+          <Dropdown value={centroId} options={centros.map((c) => ({ label: c.nombre, value: Number(c.id) }))} onChange={(e) => { setCentroId(e.value); setAlmacenId(null); buscar({ centroId: e.value, almacenId: null }); }} filter showClear placeholder="Todos los centros" style={{ width: "100%" }} />
+        </div>
+        <div style={{ flex: "1 1 280px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Almacén</label>
+          <Dropdown value={almacenId} options={almacenes.filter((a) => !centroId || Number(a.centroAlmacenId) === centroId).map((a) => ({ label: a.nombre, value: Number(a.id) }))} onChange={(e) => { setAlmacenId(e.value); buscar({ almacenId: e.value }); }} filter showClear placeholder="Todos los almacenes" style={{ width: "100%" }} />
+        </div>
+        <div style={{ flex: "2 1 260px" }}>
+          <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem" }}>Producto, almacén o lote</label>
+          <InputText value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => e.key === "Enter" && buscar()} placeholder="Escriba y pulse Buscar" style={{ width: "100%" }} />
+        </div>
+        <Button type="button" label="Buscar" icon="pi pi-search" onClick={() => buscar()} loading={cargando} style={{ width: "auto" }} />
+        <Button type="button" label="Ver todos" icon="pi pi-filter-slash" outlined severity="secondary" style={{ width: "auto" }} onClick={() => { setCentroId(null); setAlmacenId(null); buscar({ centroId: null, almacenId: null }); }} tooltip="Quita los filtros de centro y almacén: muestra todos los almacenes y plantas" />
       </div>
+      <small style={{ color: "#607d8b" }}>{lotes.length} lote(s) con saldo{centroId || almacenId ? " en el filtro elegido" : " en todos los almacenes"}.</small>
       {limitado && <small style={{ color: "#e65100" }}>Se muestran los primeros resultados: afine la búsqueda para ver otros lotes.</small>}
       <DataTable value={lotes} size="small" stripedRows showGridlines scrollable scrollHeight="380px" loading={cargando} dataKey="saldoId" emptyMessage="No hay lotes con saldo para esa búsqueda">
         <Column field="almacen" header="Almacén" style={{ minWidth: 190 }} />
@@ -102,7 +132,7 @@ export default function SeleccionarLotesStockDialog({ visible, onHide, empresaId
             const dif = costo - (l.costoPromedio || 0);
             return (
               <div>
-                <InputNumber value={costo} onValueChange={(ev) => cambiar(l, "costo", ev.value)} min={0} minFractionDigits={2} maxFractionDigits={6} mode="decimal" disabled={!(e?.cantidad > 0)} inputStyle={{ width: "100%", textAlign: "right" }} />
+                <InputNumber value={costo} onValueChange={(ev) => cambiar(l, "costo", ev.value)} min={0} minFractionDigits={2} maxFractionDigits={6} mode="decimal" inputStyle={{ width: "100%", textAlign: "right" }} />
                 {e?.cantidad > 0 && Math.abs(dif) > 0.00005 && <Tag severity={dif > 0 ? "warning" : "info"} value={`${dif > 0 ? "+" : ""}${formatearNumero(dif, 4)} vs promedio`} style={{ fontSize: "0.65rem" }} />}
               </div>
             );
