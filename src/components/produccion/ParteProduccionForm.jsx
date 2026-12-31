@@ -36,6 +36,10 @@ export const SECCIONES = [
 ];
 
 const num = (v) => Number(v || 0);
+// Control de envases (insumos con stock): el total utilizado es la suma de estos cuatro conceptos, en unidades (latas)
+const CAMPOS_CONTROL = ["mermaMaquina", "mermaCierre", "abolladasFabrica", "produccionBuena"];
+const conControl = (l) => CAMPOS_CONTROL.some((c) => l[c] !== null && l[c] !== undefined && l[c] !== "");
+const totalControl = (l) => CAMPOS_CONTROL.reduce((a, c) => a + num(l[c]), 0);
 
 // Reparto automático del costo entre productos terminados: proporcional a la cantidad en la unidad de medida de cada producto; si las unidades difieren,
 // por su peso equivalente (cantidad x factor de conversión). Debe coincidir con el cálculo del servidor, que es el que vale al guardar.
@@ -111,10 +115,10 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
           setRepartoManual(p.productos.length > 1 && auto !== null && p.productos.some((x, i) => Math.abs(num(x.porcentajeCosto) - auto[i]) > 0.01));
         }).catch(() => {});
         setLineas(p.detalles.map((d) => ({
-          clave: nuevaClave(), seccion: d.seccion, origen: d.origen, saldoDetProductoClienteId: d.saldoDetProductoClienteId, detalleOrdenCompraId: d.detalleOrdenCompraId,
+          clave: nuevaClave(), productoId: d.productoId, seccion: d.seccion, origen: d.origen, saldoDetProductoClienteId: d.saldoDetProductoClienteId, detalleOrdenCompraId: d.detalleOrdenCompraId,
           producto: d.producto, proveedor: d.proveedor, proveedorId: d.proveedorId, almacenOrigen: d.almacenOrigen, factura: d.factura, unidad: d.unidad,
           cantidad: d.origen === "COMPRA" ? 1 : d.cantidad, precioUnitario: d.origen === "COMPRA" ? d.subtotal : d.precioUnitario, costoKardexReferencia: d.costoKardexReferencia, razonIgv: d.subtotal > 0 ? d.igv / d.subtotal : 0,
-          pesoKg: d.pesoKg, guiaIngresoPlanta: d.guiaIngresoPlanta, guiaFactura: d.guiaFactura, fechaIngresoPlanta: d.fechaIngresoPlanta ? new Date(d.fechaIngresoPlanta) : null, cubetas: d.cubetas, kgPorCubeta: d.kgPorCubeta,
+          pesoKg: d.pesoKg, mermaMaquina: d.mermaMaquina, mermaCierre: d.mermaCierre, abolladasFabrica: d.abolladasFabrica, produccionBuena: d.produccionBuena, unidadesPorEmpaque: d.unidadesPorEmpaque, guiaIngresoPlanta: d.guiaIngresoPlanta, guiaFactura: d.guiaFactura, fechaIngresoPlanta: d.fechaIngresoPlanta ? new Date(d.fechaIngresoPlanta) : null, cubetas: d.cubetas, kgPorCubeta: d.kgPorCubeta,
         })));
       })
       .catch((e) => mostrar("error", "No se pudo abrir el parte", mensajeDeError(e, "No se pudo cargar el parte de producción")));
@@ -148,8 +152,13 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   // Importes en vivo: el IGV solo existe en líneas de compra y NO es costo
   const calculo = useMemo(() => {
     const filas = lineas.map((l) => { const subtotal = r2(num(l.cantidad) * num(l.precioUnitario)); const igv = l.origen === "COMPRA" ? r2(subtotal * num(l.razonIgv)) : 0; return { ...l, subtotal, igv, total: r2(subtotal + igv) }; });
-    const costoTotal = r2(filas.reduce((a, l) => a + l.subtotal, 0));
-    const igvTotal = r2(filas.reduce((a, l) => a + l.igv, 0));
+    // El consumo de insumos sin stock (origen CONSUMO) es un control: no suma al costo, que son los consumos de stock y las facturas descontadas
+    const costeables = filas.filter((l) => l.origen !== "CONSUMO");
+    const costoTotal = r2(costeables.reduce((a, l) => a + l.subtotal, 0));
+    const igvTotal = r2(costeables.reduce((a, l) => a + l.igv, 0));
+    const consumoOtros = r2(filas.filter((l) => l.origen === "CONSUMO").reduce((a, l) => a + l.subtotal, 0));
+    const facturasOtros = r2(costeables.filter((l) => l.origen === "COMPRA" && l.seccion === "OTRO_INSUMO").reduce((a, l) => a + l.subtotal, 0));
+    const controlInsumos = { hay: filas.some((l) => l.origen === "CONSUMO"), consumo: consumoOtros, facturas: facturasOtros, diferencia: r2(consumoOtros - facturasOtros), cuadra: Math.abs(consumoOtros - facturasOtros) <= 0.05 };
     const pesoKg = filas.filter((l) => l.seccion === "MATERIA_PRIMA").reduce((a, l) => a + num(l.pesoKg ?? l.cantidad), 0);
     // Reparto del costo entre los productos terminados (el último absorbe el redondeo, igual que el servidor)
     const auto = repartoAutomatico(productos, infoProd);
@@ -164,10 +173,12 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     const totalCantidad = productos.reduce((a, p) => a + num(p.cantidad), 0);
     // Subtotales por sección (en el orden del parte) para el pie del detalle de líneas
     const subtotales = SECCIONES.map((sec) => {
-      const delaSeccion = filas.filter((l) => l.seccion === sec.value);
-      return { ...sec, hay: delaSeccion.length > 0, subtotal: r2(delaSeccion.reduce((a, l) => a + l.subtotal, 0)), igv: r2(delaSeccion.reduce((a, l) => a + l.igv, 0)), total: r2(delaSeccion.reduce((a, l) => a + l.total, 0)) };
+      const delaSeccion = costeables.filter((l) => l.seccion === sec.value);
+      const suma = (campo) => delaSeccion.reduce((a, l) => a + num(l[campo]), 0);
+      const control = delaSeccion.some((l) => conControl(l));
+      return { ...sec, control, mermaMaquina: suma("mermaMaquina"), mermaCierre: suma("mermaCierre"), abolladasFabrica: suma("abolladasFabrica"), produccionBuena: suma("produccionBuena"), hay: delaSeccion.length > 0, subtotal: r2(delaSeccion.reduce((a, l) => a + l.subtotal, 0)), igv: r2(delaSeccion.reduce((a, l) => a + l.igv, 0)), total: r2(delaSeccion.reduce((a, l) => a + l.total, 0)) };
     }).filter((x) => x.hay);
-    return { subtotales, filas, filasProducto, sumaPorcentajes: pct.reduce((a, b) => a + b, 0), totalCantidad, costoTotal, igvTotal, pesoKg, costoCaja: totalCantidad > 0 ? costoTotal / totalCantidad : 0, rendimiento: pesoKg > 0 && totalCantidad > 0 ? totalCantidad / (pesoKg / 1000) : null };
+    return { controlInsumos, subtotales, filas, filasProducto, sumaPorcentajes: pct.reduce((a, b) => a + b, 0), totalCantidad, costoTotal, igvTotal, pesoKg, costoCaja: totalCantidad > 0 ? costoTotal / totalCantidad : 0, rendimiento: pesoKg > 0 && totalCantidad > 0 ? totalCantidad / (pesoKg / 1000) : null };
   }, [lineas, productos, infoProd, repartoManual]);
 
   // Al elegir un producto terminado se consulta su unidad de medida (base del reparto del costo)
@@ -203,12 +214,13 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
         empresaId, fechaParte: fechaParte.toISOString(), etiqueta, almacenProcesoId, responsableId, observaciones,
         productos: productos.map((p) => ({ productoId: p.productoId, almacenId: p.almacenId, cantidad: p.cantidad, porcentajeCosto: repartoManual ? p.porcentajeCosto : null })),
         detalles: lineas.map((l) => ({
-          seccion: l.seccion, origen: l.origen, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario, monto: l.origen === "COMPRA" ? l.precioUnitario : undefined,
-          pesoKg: l.pesoKg, proveedorId: l.proveedorId, costoKardexReferencia: l.costoKardexReferencia, guiaIngresoPlanta: l.guiaIngresoPlanta, guiaFactura: l.guiaFactura,
+          seccion: l.seccion, origen: l.origen, productoId: l.origen === "CONSUMO" ? l.productoId : undefined, saldoDetProductoClienteId: l.saldoDetProductoClienteId, detalleOrdenCompraId: l.detalleOrdenCompraId, cantidad: l.cantidad, precioUnitario: l.precioUnitario, monto: l.origen === "COMPRA" ? l.precioUnitario : undefined,
+          pesoKg: l.pesoKg, mermaMaquina: l.mermaMaquina, mermaCierre: l.mermaCierre, abolladasFabrica: l.abolladasFabrica, produccionBuena: l.produccionBuena, unidadesPorEmpaque: l.unidadesPorEmpaque, proveedorId: l.proveedorId, costoKardexReferencia: l.costoKardexReferencia, guiaIngresoPlanta: l.guiaIngresoPlanta, guiaFactura: l.guiaFactura,
           fechaIngresoPlanta: l.fechaIngresoPlanta ? l.fechaIngresoPlanta.toISOString() : null, cubetas: l.cubetas, kgPorCubeta: l.kgPorCubeta,
         })),
       };
       const r = parteId ? await actualizarParteProduccion(parteId, datos) : await crearParteProduccion(datos);
+      (r.avisos || []).forEach((a) => mostrar("warn", "Insumos sin stock", a));
       mostrar("success", "Parte guardado", `Parte ${r.numeroParte || numeroParte} guardado en BORRADOR. Revíselo y use "Procesar" en la lista para generar los movimientos de almacén.`);
       onGuardado?.();
       onHide();
@@ -233,6 +245,53 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
   };
   const destinoPT = almacenesProductoTerminado(almacenProcesoId);
 
+  // Insumos SIN stock: se agrega una fila para elegir el producto y escribir cantidad usada y costo unitario
+  const agregarConsumo = () => setLineas((prev) => [...prev, { clave: nuevaClave(), seccion: "OTRO_INSUMO", origen: "CONSUMO", productoId: null, producto: "", unidad: "", cantidad: null, precioUnitario: null, razonIgv: 0 }]);
+  const cambiarProductoConsumo = async (clave, productoId) => {
+    setLineas((prev) => prev.map((l) => (l.clave === clave ? { ...l, productoId } : l)));
+    if (!productoId) return;
+    try {
+      const i = await getProductoInfoParte(productoId);
+      setLineas((prev) => prev.map((l) => (l.clave === clave ? { ...l, producto: i.descripcion, unidad: i.unidad } : l)));
+    } catch (e) {
+      mostrar("error", "No se pudo leer el insumo", mensajeDeError(e, "No se pudo leer la unidad de medida del insumo"));
+    }
+  };
+
+  // Al escribir el control de envases la cantidad del kardex se recalcula sola: total utilizado entre las unidades por caja
+  const cambiarControlEnvase = (clave, campo, valor) =>
+    setLineas((prev) => prev.map((l) => {
+      if (l.clave !== clave) return l;
+      const n = { ...l, [campo]: valor };
+      if (conControl(n) && num(n.unidadesPorEmpaque) > 0) n.cantidad = Math.round((totalControl(n) / num(n.unidadesPorEmpaque)) * 1000) / 1000;
+      return n;
+    }));
+  const plantillaControlEnvases = (l) => {
+    const campo = (clave, etiqueta, ayuda) => (
+      <div className="campo-ayuda" data-pr-tooltip={ayuda} key={clave}>
+        <label style={{ display: "block", fontSize: "0.8rem" }}>{etiqueta}</label>
+        <InputNumber value={l[clave]} onValueChange={(e) => cambiarControlEnvase(l.clave, clave, e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: 130, textAlign: "right" }} />
+      </div>
+    );
+    return (
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+        {campo("mermaMaquina", "Merma por máquina", "Envases (latas) que se perdieron por la máquina durante la producción.")}
+        {campo("mermaCierre", "Merma por cierre", "Envases (latas) que se perdieron en el cierre (cerradora).")}
+        {campo("abolladasFabrica", "Abolladas de fábrica", "Envases (latas) que llegaron abollados de fábrica.")}
+        {campo("produccionBuena", "Producción (buenas)", "Envases (latas) que salieron como producto bueno.")}
+        <div className="campo-ayuda" data-pr-tooltip="Latas por caja del stock (por ejemplo 48). Convierte el total utilizado en la cantidad del kardex.">
+          <label style={{ display: "block", fontSize: "0.8rem" }}>Unidades por caja</label>
+          <InputNumber value={l.unidadesPorEmpaque} onValueChange={(e) => cambiarControlEnvase(l.clave, "unidadesPorEmpaque", e.value)} min={0} minFractionDigits={0} maxFractionDigits={3} disabled={soloLectura} inputStyle={{ width: 110, textAlign: "right" }} />
+        </div>
+        <div className="campo-ayuda" data-pr-tooltip="Suma de merma por máquina, merma por cierre, abolladas de fábrica y producción buena. Todo el total utilizado es costo del producto.">
+          <label style={{ display: "block", fontSize: "0.8rem", fontWeight: 700 }}>Total utilizado (unidades)</label>
+          <b style={{ fontSize: "1.1rem" }}>{formatearNumero(totalControl(l), 0)}</b>
+          {num(l.unidadesPorEmpaque) > 0 && conControl(l) && <small style={{ marginLeft: 8, color: "#607d8b" }}>= {formatearNumero(totalControl(l) / num(l.unidadesPorEmpaque), 3)} cajas en el kardex</small>}
+        </div>
+      </div>
+    );
+  };
+
   // El almacén de proceso (que identifica la planta) se elige entre los almacenes de MATERIA PRIMA. Si el parte ya guardado tiene otro tipo de almacén, se conserva
   // en la lista para no perder su valor. Si no hay tipo "MATERIA PRIMA" en el catálogo se ofrecen todos.
   const tipoMateriaPrima = tiposAlmacen.find((t) => String(t.nombre).trim().toUpperCase() === "MATERIA PRIMA");
@@ -246,13 +305,22 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
     <ColumnGroup>
       {calculo.subtotales.map((sec) => (
         <Row key={sec.value}>
-          <Column footer={`Subtotal ${sec.label}${sec.value === "MATERIA_PRIMA" ? ` (${formatearNumero(calculo.pesoKg, 2)} kg · ${formatearNumero(calculo.pesoKg / 1000, 2)} TN)` : ""}`} colSpan={7} footerStyle={{ textAlign: "right" }} />
+          <Column footer={`Subtotal ${sec.label}${sec.value === "MATERIA_PRIMA" ? ` (${formatearNumero(calculo.pesoKg, 2)} kg · ${formatearNumero(calculo.pesoKg / 1000, 2)} TN)` : ""}${sec.control ? ` (Merma máquina ${formatearNumero(sec.mermaMaquina, 0)} · Merma cierre ${formatearNumero(sec.mermaCierre, 0)} · Abolladas ${formatearNumero(sec.abolladasFabrica, 0)} · Producción buena ${formatearNumero(sec.produccionBuena, 0)} · Total utilizado ${formatearNumero(sec.mermaMaquina + sec.mermaCierre + sec.abolladasFabrica + sec.produccionBuena, 0)} unid.)` : ""}`} colSpan={7} footerStyle={{ textAlign: "right" }} />
           {celdaPie(formatearNumero(sec.subtotal, 2), { fontWeight: 400 })}
           {celdaPie(formatearNumero(sec.igv, 2), { fontWeight: 400 })}
           {celdaPie(formatearNumero(sec.total, 2), { fontWeight: 400 })}
           {relleno}
         </Row>
       ))}
+      {calculo.controlInsumos.hay && (
+        <Row>
+          <Column
+            footer={`Control de insumos sin stock: consumo S/ ${formatearNumero(calculo.controlInsumos.consumo, 2)} · facturas descontadas en Otros insumos S/ ${formatearNumero(calculo.controlInsumos.facturas, 2)} · ${calculo.controlInsumos.cuadra ? "CUADRA" : `NO CUADRA: diferencia S/ ${formatearNumero(Math.abs(calculo.controlInsumos.diferencia), 2)}`}`}
+            colSpan={soloLectura ? 10 : 11}
+            footerStyle={{ textAlign: "right", fontWeight: 700, background: calculo.controlInsumos.cuadra ? "#e8f5e9" : "#fdecea", color: calculo.controlInsumos.cuadra ? "#1b5e20" : "#b71c1c" }}
+          />
+        </Row>
+      )}
       <Row>
         <Column footer="TOTAL COSTO (sin IGV: el IGV es crédito fiscal, no es costo)" colSpan={7} footerStyle={{ textAlign: "right", fontWeight: 700, background: "#e8f5e9" }} />
         {celdaPie(formatearNumero(calculo.costoTotal, 2), { background: "#e8f5e9" })}
@@ -366,13 +434,14 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
             <Dropdown value={seccionNueva} options={SECCIONES} onChange={(e) => setSeccionNueva(e.value)} style={{ width: "100%" }} />
           </div>
           <Button type="button" label="Agregar lotes del stock" icon="pi pi-box" outlined onClick={() => setVerLotes(true)} className="campo-ayuda" data-pr-tooltip="Consume mercadería del kardex (pesca, envases, aceite...) de cualquier almacén o planta. Usted escribe la cantidad y el costo con el que se trabaja en el parte." />
+          <Button type="button" label="Agregar consumo de insumos" icon="pi pi-list" outlined severity="secondary" onClick={agregarConsumo} className="campo-ayuda" data-pr-tooltip="Detalle de los insumos que NO controla en stock (etiquetas, sal, ayudín, gasa, alcohol, sacagrasa, cola sintética...): producto, cantidad usada y costo unitario. Su costo total debe cuadrar con el monto descontado de las facturas de gasto en Otros insumos." style={{ width: "auto" }} />
           <Button type="button" label="Agregar facturas de compra" icon="pi pi-file" outlined severity="help" onClick={() => setVerFacturas(true)} className="campo-ayuda" data-pr-tooltip="Carga al costo del parte los servicios y gastos facturados (maquila, ayudín, sal, gasa, etiquetas...) que no pasan por el almacén. Usted elige la cantidad a consumir de cada factura." />
         </div>
       )}
 
       <DataTable value={calculo.filas} footerColumnGroup={pieLineas} size="small" stripedRows showGridlines dataKey="clave" emptyMessage="Aún no agregó líneas: use los botones de arriba"
         expandedRows={expandidas} onRowToggle={(e) => setExpandidas(e.data)}
-        rowExpansionTemplate={(l) => (
+        rowExpansionTemplate={(l) => l.seccion === "INSUMO_STOCK" ? plantillaControlEnvases(l) : (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             <div className="campo-ayuda" data-pr-tooltip="Fecha en que la materia prima llegó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Fecha ingreso a planta</label><Calendar value={l.fechaIngresoPlanta} onChange={(e) => cambiarLinea(l.clave, "fechaIngresoPlanta", e.value)} dateFormat="dd/mm/yy" showIcon disabled={soloLectura} /></div>
             <div className="campo-ayuda" data-pr-tooltip="Número de la guía con la que la materia prima ingresó a la planta."><label style={{ display: "block", fontSize: "0.8rem" }}>Guía ingreso a planta</label><InputText value={l.guiaIngresoPlanta || ""} onChange={(e) => cambiarLinea(l.clave, "guiaIngresoPlanta", e.target.value)} disabled={soloLectura} maxLength={40} /></div>
@@ -382,12 +451,12 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
             <div className="campo-ayuda" data-pr-tooltip="Kilos totales de materia prima de esta línea. Con la suma de la sección Pesca se calcula el rendimiento. Si lo deja vacío se usa la cantidad."><label style={{ display: "block", fontSize: "0.8rem" }}>Peso total (kg)</label><InputNumber value={l.pesoKg} onValueChange={(e) => cambiarLinea(l.clave, "pesoKg", e.value)} min={0} minFractionDigits={2} disabled={soloLectura} /></div>
           </div>
         )}>
-        <Column expander={(l) => l.seccion === "MATERIA_PRIMA"} style={{ width: 40 }} />
+        <Column expander={(l) => l.seccion === "MATERIA_PRIMA" || (l.seccion === "INSUMO_STOCK" && l.origen === "STOCK")} style={{ width: 40 }} />
         <Column header="Sección" style={{ width: 190 }} body={(l) => <Dropdown value={l.seccion} options={SECCIONES} onChange={(e) => cambiarLinea(l.clave, "seccion", e.value)} disabled={soloLectura} style={{ width: "100%" }} />} />
-        <Column header="Origen" style={{ width: 90 }} body={(l) => <Tag severity={l.origen === "STOCK" ? "info" : "help"} value={l.origen === "STOCK" ? "STOCK" : "FACTURA"} />} />
-        <Column header="Producto / servicio" style={{ minWidth: 220 }} body={(l) => <span>{l.producto}<br /><small>{l.origen === "STOCK" ? `${l.almacenOrigen}${l.factura ? ` · ${l.factura}` : ""}` : `Factura ${l.factura}`}</small></span>} />
+        <Column header="Origen" style={{ width: 90 }} body={(l) => <Tag severity={l.origen === "STOCK" ? "info" : l.origen === "CONSUMO" ? "warning" : "help"} value={l.origen === "STOCK" ? "STOCK" : l.origen === "CONSUMO" ? "CONSUMO" : "FACTURA"} />} />
+        <Column header="Producto / servicio" style={{ minWidth: 220 }} body={(l) => l.origen === "CONSUMO" ? <ProductoSelector value={l.productoId} onChange={(id) => cambiarProductoConsumo(l.clave, id)} label="" disabled={soloLectura} placeholder="Seleccione el insumo" /> : <span>{l.producto}<br /><small>{l.origen === "STOCK" ? `${l.almacenOrigen}${l.factura ? ` · ${l.factura}` : ""}` : `Factura ${l.factura}`}</small></span>} />
         <Column header="Proveedor" field="proveedor" style={{ minWidth: 170 }} />
-        <Column header="Cantidad" style={{ width: 130 }} body={(l) => (l.origen === "COMPRA" ? <small className="campo-ayuda" data-pr-tooltip="Las facturas de gasto se descuentan por monto global: no llevan cantidad.">Monto global</small> : celdaNumero((x) => x.clave, "cantidad")(l))} />
+        <Column header="Cantidad" style={{ width: 130 }} body={(l) => (l.origen === "COMPRA" ? <small className="campo-ayuda" data-pr-tooltip="Las facturas de gasto se descuentan por monto global: no llevan cantidad.">Monto global</small> : conControl(l) ? <span className="campo-ayuda" data-pr-tooltip="Cantidad del kardex = total utilizado entre las unidades por caja (ver el control de envases en la fila desplegable).">{formatearNumero(l.cantidad, 3)}</span> : <div>{celdaNumero((x) => x.clave, "cantidad")(l)}{l.origen === "CONSUMO" && l.unidad ? <small style={{ color: "#607d8b" }}>{l.unidad}</small> : null}</div>)} />
         <Column header="Costo unitario / monto S/" style={{ width: 170 }} body={(l) => (
           <div>
             <InputNumber value={l.precioUnitario} onValueChange={(e) => cambiarLinea(l.clave, "precioUnitario", e.value)} min={0} minFractionDigits={2} maxFractionDigits={6} disabled={soloLectura} inputStyle={{ width: "100%", textAlign: "right" }} />
@@ -396,7 +465,7 @@ export default function ParteProduccionForm({ visible, onHide, empresaId, parteI
             )}
           </div>
         )} />
-        <Column header="Subtotal" body={(l) => formatearNumero(l.subtotal, 2)} align="right" alignHeader="right" style={{ width: 110 }} />
+        <Column header="Subtotal" body={(l) => (l.origen === "CONSUMO" ? <span className="campo-ayuda" style={{ color: "#6a1b9a" }} data-pr-tooltip="Costo total del consumo de este insumo (cantidad por costo unitario). Es un control: no suma al costo del parte y debe cuadrar con el monto descontado de las facturas de gasto en Otros insumos.">{formatearNumero(l.subtotal, 2)}</span> : formatearNumero(l.subtotal, 2))} align="right" alignHeader="right" style={{ width: 110 }} />
         <Column header="IGV" body={(l) => formatearNumero(l.igv, 2)} align="right" alignHeader="right" style={{ width: 90 }} />
         <Column header="Total" body={(l) => formatearNumero(l.total, 2)} align="right" alignHeader="right" style={{ width: 110 }} />
         {!soloLectura && <Column header="" style={{ width: 50 }} body={(l) => <Button type="button" icon="pi pi-trash" text severity="danger" onClick={() => quitarLinea(l.clave)} />} />}

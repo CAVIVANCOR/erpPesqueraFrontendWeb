@@ -19,10 +19,18 @@ export const SECCIONES_INSUMOS = [
   { clave: "OTRO_INSUMO", titulo: "OTROS INSUMOS", cantidad: "CONS. TOTAL", precio: "P.P. UNIDAD" },
 ];
 
+// Control de envases de una línea de insumos con stock: merma por máquina, por cierre, abolladas de fábrica, producción buena y total utilizado (unidades)
+const desgloseEnvases = (d) => {
+  const valores = [d.mermaMaquina, d.mermaCierre, d.abolladasFabrica, d.produccionBuena];
+  const hay = valores.some((v) => v !== null && v !== undefined);
+  const texto = (v) => (v === null || v === undefined ? "" : f2(v));
+  return { mermaMaquina: texto(d.mermaMaquina), mermaCierre: texto(d.mermaCierre), abolladas: texto(d.abolladasFabrica), buenas: texto(d.produccionBuena), totalUtilizado: hay ? f2(valores.reduce((a, v) => a + num(v), 0)) : "" };
+};
+
 export const armarParteReporte = (parte) => {
   const detalles = parte.detalles || [];
   const materiaPrima = detalles.filter((d) => d.seccion === "MATERIA_PRIMA");
-  const secciones = SECCIONES_INSUMOS.map((s) => ({ ...s, lineas: detalles.filter((d) => d.seccion === s.clave) })).filter((s) => s.lineas.length > 0);
+  const secciones = SECCIONES_INSUMOS.map((s) => ({ ...s, lineas: detalles.filter((d) => d.seccion === s.clave && d.origen !== "CONSUMO"), consumos: detalles.filter((d) => d.seccion === s.clave && d.origen === "CONSUMO") })).filter((s) => s.lineas.length > 0 || s.consumos.length > 0);
   const totalIgv = detalles.reduce((a, d) => a + num(d.igv), 0);
   return {
     titulo: `PARTE DE PRODUCCION - ${parte.numeroParte}`,
@@ -48,10 +56,15 @@ export const armarParteReporte = (parte) => {
     })),
     productos: (parte.productos || []).map((x, i) => ({ nombre: x.producto, almacen: x.almacen, unidad: x.unidad, cantidad: f2(x.cantidad), porcentaje: f2(x.porcentajeCosto), costo: f2(x.costoTotal), costoUnitario: f4(x.costoUnitario), rendimiento: num(parte.pesoMateriaPrimaKg) > 0 ? f2(num(x.cantidad) / (num(parte.pesoMateriaPrimaKg) / 1000)) : "" })),
     secciones: secciones.map((s) => ({
+      // Insumos sin stock: producto, unidad, cantidad usada, costo unitario y costo total; el total debe cuadrar con las facturas descontadas de la sección
+      consumos: s.consumos.map((d) => ({ producto: d.producto || d.descripcion, unidad: d.unidad || "", cantidad: f2(d.cantidad), precio: f4(d.precioUnitario), subtotal: f2(d.subtotal) })),
+      consumoTotal: f2(s.consumos.reduce((a, d) => a + num(d.subtotal), 0)),
+      diferenciaConsumo: f2(s.consumos.reduce((a, d) => a + num(d.subtotal), 0) - s.lineas.reduce((a, d) => a + num(d.subtotal), 0)),
       titulo: s.titulo,
       cantidad: s.cantidad,
       precio: s.precio,
-      lineas: s.lineas.map((d) => ({ producto: d.producto || d.descripcion, proveedor: d.proveedor || "", cantidad: d.origen === "COMPRA" ? "" : f2(d.cantidad), precio: d.origen === "COMPRA" ? "" : f4(d.precioUnitario), subtotal: f2(d.subtotal), igv: f2(d.igv), total: f2(d.total) })),
+      control: s.clave === "INSUMO_STOCK" && s.lineas.some((d) => [d.mermaMaquina, d.mermaCierre, d.abolladasFabrica, d.produccionBuena].some((v) => v !== null && v !== undefined)),
+      lineas: s.lineas.map((d) => ({ ...desgloseEnvases(d), producto: d.producto || d.descripcion, proveedor: d.proveedor || "", cantidad: d.origen === "COMPRA" ? "" : f2(d.cantidad), precio: d.origen === "COMPRA" ? "" : f4(d.precioUnitario), subtotal: f2(d.subtotal), igv: f2(d.igv), total: f2(d.total) })),
       subtotal: f2(s.lineas.reduce((a, d) => a + num(d.subtotal), 0)),
       igv: f2(s.lineas.reduce((a, d) => a + num(d.igv), 0)),
       total: f2(s.lineas.reduce((a, d) => a + num(d.total), 0)),

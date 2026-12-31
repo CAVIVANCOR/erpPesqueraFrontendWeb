@@ -87,10 +87,22 @@ export async function generarPartePDF(parte) {
   );
   // Secciones de insumos
   r.secciones.forEach((s) => {
+    // Detalle de insumos sin stock: producto, unidad, cantidad usada, costo unitario y costo total (debe cuadrar con las facturas descontadas)
+    if (s.consumos.length) {
+      tabla(
+        [{ titulo: `${s.titulo} - CONSUMO`, ancho: 4 }, { titulo: "U.M.", ancho: 1 }, { titulo: "CONS. TOTAL", ancho: 1.2, alinear: "derecha" }, { titulo: "P.P. UNIDAD", ancho: 1.2, alinear: "derecha" }, { titulo: "COSTO TOTAL", ancho: 1.2, alinear: "derecha" }],
+        s.consumos.map((c) => [c.producto, c.unidad, c.cantidad, c.precio, c.subtotal]),
+        { totales: ["", "", "", "TOTAL CONSUMO", s.consumoTotal] },
+      );
+    }
+    if (!s.lineas.length) return;
+    // Insumos con stock con control de envases: se agregan las columnas de merma por máquina, por cierre, abolladas de fábrica, producción buena y total utilizado
+    const d = (v) => ({ titulo: v, ancho: 1, alinear: "derecha" });
+    const control = s.control ? [d("POR MAQUINA"), d("POR CIERRE"), d("ABOLLADAS FAB."), d("PRODUCCION"), d("TOTAL UTILIZ.")] : [];
     tabla(
-      [{ titulo: s.titulo, ancho: 3 }, { titulo: "PROVEEDOR", ancho: 2.5 }, { titulo: s.cantidad, ancho: 1, alinear: "derecha" }, { titulo: s.precio, ancho: 1, alinear: "derecha" }, { titulo: "SUB TOTAL", ancho: 1, alinear: "derecha" }, { titulo: "IGV", ancho: 1, alinear: "derecha" }, { titulo: "TOTAL", ancho: 1, alinear: "derecha" }],
-      s.lineas.map((l) => [l.producto, l.proveedor, l.cantidad, l.precio, l.subtotal, l.igv, l.total]),
-      { totales: ["", "", "", "TOTAL SECCION", s.subtotal, s.igv, s.total] },
+      [{ titulo: s.titulo, ancho: 3 }, { titulo: "PROVEEDOR", ancho: 2.5 }, ...control, d(s.cantidad), d(s.precio), d("SUB TOTAL"), d("IGV"), d("TOTAL")],
+      s.lineas.map((l) => [l.producto, l.proveedor, ...(s.control ? [l.mermaMaquina, l.mermaCierre, l.abolladas, l.buenas, l.totalUtilizado] : []), l.cantidad, l.precio, l.subtotal, l.igv, l.total]),
+      { totales: ["", "", ...(s.control ? ["", "", "", "", ""] : []), "", s.consumos.length ? `TOTAL FACTURAS (dif. ${s.diferenciaConsumo})` : "TOTAL SECCION", s.subtotal, s.igv, s.total] },
     );
   });
   // Resumen de costos
