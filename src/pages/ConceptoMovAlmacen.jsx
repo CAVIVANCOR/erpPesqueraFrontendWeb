@@ -8,6 +8,8 @@ import { Toast } from "primereact/toast";
 import { ConfirmDialog } from "primereact/confirmdialog";
 import { Dialog } from "primereact/dialog";
 import { Dropdown } from "primereact/dropdown";
+import { InputText } from "primereact/inputtext";
+import EmpresaSelector from "../components/common/EmpresaSelector";
 import ConceptoMovAlmacenForm from "../components/conceptoMovAlmacen/ConceptoMovAlmacenForm";
 import {
   getConceptosMovAlmacen,
@@ -24,6 +26,16 @@ import { getEntidadesComerciales } from "../api/entidadComercial";
 import { useAuthStore } from "../shared/stores/useAuthStore";
 import { usePermissions } from "../hooks/usePermissions";
 import { getResponsiveFontSize } from "../utils/utils";
+
+// Desplegable de filtro: con buscador y botón de limpiar; sus opciones son las que existen en los datos (con su cantidad de conceptos)
+const FiltroDropdown = ({ id, etiqueta, value, onChange, opciones }) => (
+  <div style={{ flex: 1, minWidth: 150 }}>
+    <label htmlFor={id} style={{ display: "block", marginBottom: "0.5rem", fontWeight: "bold" }}>{etiqueta}</label>
+    <Dropdown id={id} value={value} options={opciones} onChange={(e) => onChange(e.value)} optionLabel="label" optionValue="value" placeholder="Todos" filter showClear emptyMessage="Sin datos" style={{ width: "100%" }} />
+  </div>
+);
+
+const normalizar = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /**
  * Pantalla profesional para gestión de Conceptos de Movimiento de Almacén.
@@ -62,6 +74,8 @@ export default function ConceptoMovAlmacen({ ruta }) {
   const [almacenDestinoSeleccionado, setAlmacenDestinoSeleccionado] = useState(null);
   const [filtroCustodia, setFiltroCustodia] = useState('todos'); // 'todos', 'si', 'no'
   const [filtroActivo, setFiltroActivo] = useState('todos'); // 'todos', 'si', 'no'
+  const [centroSeleccionado, setCentroSeleccionado] = useState(null);
+  const [busqueda, setBusqueda] = useState('');
 
   useEffect(() => {
     cargarDatos();
@@ -112,84 +126,50 @@ export default function ConceptoMovAlmacen({ ruta }) {
     });
   }, [almacenes, empresaSeleccionada]);
 
-  // Filtrar conceptos por todos los criterios
-  const conceptosFiltrados = React.useMemo(() => {
-    let filtrados = items;
-    
-    // Filtrar por empresa
-    if (empresaSeleccionada) {
-      filtrados = filtrados.filter(concepto => {
-        // Verificar si el almacén origen pertenece a la empresa
-        if (concepto.almacenOrigenId) {
-          const almacen = almacenes.find(a => Number(a.id) === Number(concepto.almacenOrigenId));
-          if (almacen && almacen.centroAlmacen && Number(almacen.centroAlmacen.empresaId) === Number(empresaSeleccionada)) {
-            return true;
-          }
-        }
-        
-        // Verificar si el almacén destino pertenece a la empresa
-        if (concepto.almacenDestinoId) {
-          const almacen = almacenes.find(a => Number(a.id) === Number(concepto.almacenDestinoId));
-          if (almacen && almacen.centroAlmacen && Number(almacen.centroAlmacen.empresaId) === Number(empresaSeleccionada)) {
-            return true;
-          }
-        }
-        
-        return false;
+  // Filtros en cascada: cada desplegable ofrece SOLO los valores que existen en los conceptos que cumplen los demás filtros (con su cantidad), de modo que
+  // ninguna combinación devuelve una lista vacía. El valor ya elegido se conserva siempre en su lista.
+  const { conceptosFiltrados, opciones } = React.useMemo(() => {
+    const almacenPorId = new Map(almacenes.map((a) => [Number(a.id), a]));
+    const extremos = (c) => [c.almacenOrigenId, c.almacenDestinoId].filter(Boolean).map(Number);
+    const empresasDe = (c) => extremos(c).map((id) => Number(almacenPorId.get(id)?.centroAlmacen?.empresaId)).filter(Boolean);
+    const centrosDe = (c) => [...new Set(extremos(c).map((id) => Number(almacenPorId.get(id)?.centroAlmacenId)).filter(Boolean))];
+    const texto = normalizar(busqueda).trim();
+    const aplicar = (omitir) =>
+      items.filter((c) => {
+        if (omitir !== "empresa" && empresaSeleccionada && !empresasDe(c).includes(Number(empresaSeleccionada))) return false;
+        if (omitir !== "centro" && centroSeleccionado && !centrosDe(c).includes(Number(centroSeleccionado))) return false;
+        if (omitir !== "tipoConcepto" && tipoConceptoSeleccionado && Number(c.tipoConceptoId) !== Number(tipoConceptoSeleccionado)) return false;
+        if (omitir !== "tipoMovimiento" && tipoMovimientoSeleccionado && Number(c.tipoMovimientoId) !== Number(tipoMovimientoSeleccionado)) return false;
+        if (omitir !== "tipoAlmacen" && tipoAlmacenSeleccionado && Number(c.tipoAlmacenId) !== Number(tipoAlmacenSeleccionado)) return false;
+        if (omitir !== "origen" && almacenOrigenSeleccionado && Number(c.almacenOrigenId) !== Number(almacenOrigenSeleccionado)) return false;
+        if (omitir !== "destino" && almacenDestinoSeleccionado && Number(c.almacenDestinoId) !== Number(almacenDestinoSeleccionado)) return false;
+        if (filtroCustodia !== "todos" && (filtroCustodia === "si") !== (c.esCustodia === true)) return false;
+        if (filtroActivo !== "todos" && (filtroActivo === "si") !== (c.activo === true)) return false;
+        if (texto && !normalizar(`${c.descripcion || ""} ${c.descripcionArmada || ""}`).includes(texto)) return false;
+        return true;
       });
-    }
-    
-    // Filtrar por tipo de concepto
-    if (tipoConceptoSeleccionado) {
-      filtrados = filtrados.filter(concepto => {
-        return Number(concepto.tipoConceptoId) === Number(tipoConceptoSeleccionado);
-      });
-    }
-    
-    // Filtrar por tipo de movimiento
-    if (tipoMovimientoSeleccionado) {
-      filtrados = filtrados.filter(concepto => {
-        return Number(concepto.tipoMovimientoId) === Number(tipoMovimientoSeleccionado);
-      });
-    }
-    
-    // Filtrar por tipo de almacén
-    if (tipoAlmacenSeleccionado) {
-      filtrados = filtrados.filter(concepto => {
-        return Number(concepto.tipoAlmacenId) === Number(tipoAlmacenSeleccionado);
-      });
-    }
-    
-    // Filtrar por almacén origen
-    if (almacenOrigenSeleccionado) {
-      filtrados = filtrados.filter(concepto => {
-        return Number(concepto.almacenOrigenId) === Number(almacenOrigenSeleccionado);
-      });
-    }
-    
-    // Filtrar por almacén destino
-    if (almacenDestinoSeleccionado) {
-      filtrados = filtrados.filter(concepto => {
-        return Number(concepto.almacenDestinoId) === Number(almacenDestinoSeleccionado);
-      });
-    }
-    
-    // Filtrar por custodia
-    if (filtroCustodia !== 'todos') {
-      filtrados = filtrados.filter(concepto => {
-        return filtroCustodia === 'si' ? concepto.esCustodia === true : concepto.esCustodia === false;
-      });
-    }
-    
-    // Filtrar por activo
-    if (filtroActivo !== 'todos') {
-      filtrados = filtrados.filter(concepto => {
-        return filtroActivo === 'si' ? concepto.activo === true : concepto.activo === false;
-      });
-    }
-    
-    return filtrados;
-  }, [items, almacenes, empresaSeleccionada, tipoConceptoSeleccionado, tipoMovimientoSeleccionado, tipoAlmacenSeleccionado, almacenOrigenSeleccionado, almacenDestinoSeleccionado, filtroCustodia, filtroActivo]);
+    const opcionesDe = (omitir, claves, nombreDe, seleccionado) => {
+      const conteo = new Map();
+      aplicar(omitir).forEach((c) => claves(c).forEach((k) => conteo.set(Number(k), (conteo.get(Number(k)) || 0) + 1)));
+      if (seleccionado && !conteo.has(Number(seleccionado))) conteo.set(Number(seleccionado), 0);
+      return [...conteo.entries()].map(([id, n]) => ({ value: id, label: `${nombreDe(id)} (${n})` })).sort((a, b) => a.label.localeCompare(b.label));
+    };
+    const nombreTipo = (lista) => (id) => lista.find((t) => Number(t.id) === Number(id))?.nombre || `#${id}`;
+    const nombreAlmacen = (id) => almacenPorId.get(Number(id))?.nombre || `#${id}`;
+    const nombreCentro = (id) => [...almacenPorId.values()].find((a) => Number(a.centroAlmacenId) === Number(id))?.centroAlmacen?.nombre || `#${id}`;
+    const unico = (valor) => (valor ? [valor] : []);
+    return {
+      conceptosFiltrados: aplicar(null),
+      opciones: {
+        centro: opcionesDe("centro", centrosDe, nombreCentro, centroSeleccionado),
+        tipoConcepto: opcionesDe("tipoConcepto", (c) => unico(c.tipoConceptoId), nombreTipo(tiposConcepto), tipoConceptoSeleccionado),
+        tipoMovimiento: opcionesDe("tipoMovimiento", (c) => unico(c.tipoMovimientoId), nombreTipo(tiposMovimiento), tipoMovimientoSeleccionado),
+        tipoAlmacen: opcionesDe("tipoAlmacen", (c) => unico(c.tipoAlmacenId), nombreTipo(tiposAlmacen), tipoAlmacenSeleccionado),
+        origen: opcionesDe("origen", (c) => unico(c.almacenOrigenId), nombreAlmacen, almacenOrigenSeleccionado),
+        destino: opcionesDe("destino", (c) => unico(c.almacenDestinoId), nombreAlmacen, almacenDestinoSeleccionado),
+      },
+    };
+  }, [items, almacenes, tiposConcepto, tiposMovimiento, tiposAlmacen, empresaSeleccionada, centroSeleccionado, tipoConceptoSeleccionado, tipoMovimientoSeleccionado, tipoAlmacenSeleccionado, almacenOrigenSeleccionado, almacenDestinoSeleccionado, filtroCustodia, filtroActivo, busqueda]);
 
   const limpiarFiltros = () => {
     setEmpresaSeleccionada(null);
@@ -200,6 +180,8 @@ export default function ConceptoMovAlmacen({ ruta }) {
     setAlmacenDestinoSeleccionado(null);
     setFiltroCustodia('todos');
     setFiltroActivo('todos');
+    setCentroSeleccionado(null);
+    setBusqueda('');
   };
 
   const handleEdit = (rowData) => {
@@ -429,28 +411,12 @@ export default function ConceptoMovAlmacen({ ruta }) {
                 <h1>Conceptos de Movimiento de Almacén</h1>
               </div>
               <div style={{ flex: 3 }}>
-                <label
-                  htmlFor="empresaFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Empresa:
-                </label>
-                <Dropdown
-                  id="empresaFilter"
-                  value={empresaSeleccionada}
-                  options={empresas}
-                  onChange={(e) => setEmpresaSeleccionada(e.value)}
-                  optionLabel="razonSocial"
-                  optionValue="id"
-                  placeholder="Todas"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
+                <label style={{ display: "block", marginBottom: "0.5rem", fontWeight: "bold" }}>Empresa:</label>
+                <EmpresaSelector empresaId={empresaSeleccionada} onEmpresaChange={setEmpresaSeleccionada} permitirLimpiar />
+              </div>
+              <div style={{ flex: 3 }}>
+                <label htmlFor="busquedaDescripcion" style={{ display: "block", marginBottom: "0.5rem", fontWeight: "bold" }}>Buscar por descripción:</label>
+                <InputText id="busquedaDescripcion" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Ej.: compra, producción, devolución..." style={{ width: "100%" }} />
               </div>
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
                 <Button
@@ -470,126 +436,12 @@ export default function ConceptoMovAlmacen({ ruta }) {
                 flexDirection: window.innerWidth < 768 ? "column" : "row",
               }}
             >
-              <div style={{ flex: 1 }}>
-                <label
-                  htmlFor="tipoConceptoFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Tipo Concepto:
-                </label>
-                <Dropdown
-                  id="tipoConceptoFilter"
-                  value={tipoConceptoSeleccionado}
-                  options={tiposConcepto}
-                  onChange={(e) => setTipoConceptoSeleccionado(e.value)}
-                  optionLabel="nombre"
-                  optionValue="id"
-                  placeholder="Todos"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label
-                  htmlFor="tipoMovimientoFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Tipo Movimiento:
-                </label>
-                <Dropdown
-                  id="tipoMovimientoFilter"
-                  value={tipoMovimientoSeleccionado}
-                  options={tiposMovimiento}
-                  onChange={(e) => setTipoMovimientoSeleccionado(e.value)}
-                  optionLabel="nombre"
-                  optionValue="id"
-                  placeholder="Todos"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label
-                  htmlFor="tipoAlmacenFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Tipo Almacén:
-                </label>
-                <Dropdown
-                  id="tipoAlmacenFilter"
-                  value={tipoAlmacenSeleccionado}
-                  options={tiposAlmacen}
-                  onChange={(e) => setTipoAlmacenSeleccionado(e.value)}
-                  optionLabel="nombre"
-                  optionValue="id"
-                  placeholder="Todos"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label
-                  htmlFor="almacenOrigenFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Almacén Origen:
-                </label>
-                <Dropdown
-                  id="almacenOrigenFilter"
-                  value={almacenOrigenSeleccionado}
-                  options={almacenesFiltrados}
-                  onChange={(e) => setAlmacenOrigenSeleccionado(e.value)}
-                  optionLabel="nombre"
-                  optionValue="id"
-                  placeholder="Todos"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label
-                  htmlFor="almacenDestinoFilter"
-                  style={{
-                    display: "block",
-                    marginBottom: "0.5rem",
-                    fontWeight: "bold",
-                  }}
-                >
-                  Almacén Destino:
-                </label>
-                <Dropdown
-                  id="almacenDestinoFilter"
-                  value={almacenDestinoSeleccionado}
-                  options={almacenesFiltrados}
-                  onChange={(e) => setAlmacenDestinoSeleccionado(e.value)}
-                  optionLabel="nombre"
-                  optionValue="id"
-                  placeholder="Todos"
-                  filter
-                  showClear
-                  style={{ width: "100%" }}
-                />
-              </div>
+              <FiltroDropdown id="centroFilter" etiqueta="Centro de Almacén:" value={centroSeleccionado} onChange={setCentroSeleccionado} opciones={opciones.centro} />
+              <FiltroDropdown id="tipoConceptoFilter" etiqueta="Tipo Concepto:" value={tipoConceptoSeleccionado} onChange={setTipoConceptoSeleccionado} opciones={opciones.tipoConcepto} />
+              <FiltroDropdown id="tipoMovimientoFilter" etiqueta="Tipo Movimiento:" value={tipoMovimientoSeleccionado} onChange={setTipoMovimientoSeleccionado} opciones={opciones.tipoMovimiento} />
+              <FiltroDropdown id="tipoAlmacenFilter" etiqueta="Tipo Almacén:" value={tipoAlmacenSeleccionado} onChange={setTipoAlmacenSeleccionado} opciones={opciones.tipoAlmacen} />
+              <FiltroDropdown id="almacenOrigenFilter" etiqueta="Almacén Origen:" value={almacenOrigenSeleccionado} onChange={setAlmacenOrigenSeleccionado} opciones={opciones.origen} />
+              <FiltroDropdown id="almacenDestinoFilter" etiqueta="Almacén Destino:" value={almacenDestinoSeleccionado} onChange={setAlmacenDestinoSeleccionado} opciones={opciones.destino} />
               <div style={{ flex: 1 }}>
                 <label
                   style={{
